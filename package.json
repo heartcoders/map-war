@@ -1,0 +1,26 @@
+{
+  "name": "map-war",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kartenkrieg – Eroberungsstrategie auf jeder Karte",
+  "type": "module",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "preview": "bun scripts/preview.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "icons": "bun scripts/icons.ts"
+  },
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "lit": "^3.3.3",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/three": "^0.187.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2"
+  }
+}

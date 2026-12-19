@@ -1,0 +1,125 @@
+import { html, nothing, type TemplateResult } from 'lit';
+import { findSet, humanAttack, playerColor, replay, winP } from '../game/rules.ts';
+import { R } from '../render/ctx.ts';
+import { S, alive, flags, opt } from '../state.ts';
+import { clamp } from '../util.ts';
+import * as A from './actions.ts';
+import { DockedElement } from './base.ts';
+import { openCards } from './dialogs.ts';
+import { screen } from './dock.ts';
+import { icon } from './icons.ts';
+
+const SPEEDS = ['Langsam', 'Normal', 'Schnell'];
+const winner = () => {
+  const G = S.G!;
+  return G.over ? G.owner[alive()[0]!]! : -1;
+};
+
+/** Großer Befehlsknopf unten (#cmd) mit zwei Nebenknöpfen. */
+export class KkCommand extends DockedElement {
+  protected override render() {
+    if (screen() !== 'game') return nothing;
+    const G = S.G!, P = S.P!, pl = G.players[G.cur]!, dis = G.anim, w = winner();
+    const si = ['reinforce', 'attack', 'fortify'].indexOf(G.phase),
+      gems = html`<span class="gems">${[0, 1, 2].map((i) => html`<i class=${i < si ? 'done' : i === si ? 'now' : ''}></i>`)}</span>`,
+      ghost = html`<span class="sat ghost"></span>`,
+      sat = (fn: () => unknown, ic: unknown, l: string, cls = '') =>
+        html`<button class="sat ${cls}" ?disabled=${dis} @click=${fn}><i><span>${ic}</span></i><small>${l}</small></button>`,
+      orb = (fn: () => unknown, core: unknown, l: string, cls = '', off = dis) =>
+        html`<div class="mid">${gems}<button class="orb ${cls}" ?disabled=${off} @click=${fn}><i class="seal"><span class="core">${core}</span></i><small>${l}</small></button></div>`;
+    let hint: TemplateResult | string = '', L = ghost, Rt = ghost, O: TemplateResult;
+    if (G.over) {
+      O = orb(A.resetGame, icon('play'), 'Neues Spiel');
+      hint = `${G.players[w]!.name} herrscht über ${P.name}`;
+    } else if (pl.ai) {
+      O = orb(() => {}, icon('round'), pl.name, 'wait', true);
+      L = sat(A.skipAI, icon('skip'), 'Überspringen');
+      Rt = sat(A.cycleSpeed, icon('next'), SPEEDS[opt.speed]!);
+    } else if (G.phase === 'reinforce') {
+      const set = findSet(pl.cards), lost = (G.recap || []).filter((e) => e.type === 'att' && e.won && e.q === G.cur).length;
+      O = orb(A.reinforceAll, G.left, G.sel >= 0 && G.owner[G.sel] === G.cur ? 'Alle hierhin' : 'Armeen setzen');
+      L = sat(A.cycleStep, G.step === 'all' ? 'alle' : '×' + G.step, 'pro Tipp');
+      Rt = sat(openCards, icon('card'), set ? 'Tausch möglich' : pl.cards.length + (pl.cards.length === 1 ? ' Karte' : ' Karten'), set ? 'glow' : '');
+      hint = html`${G.recap && G.recap.length
+          ? html`<button class="pill" @click=${replay}>${icon('play')}Rückblick${lost ? `: ${lost} verloren` : ''}</button><button class="pill" @click=${A.toggleRecap}>${G.showRecap ? 'Pfeile aus' : 'Pfeile an'}</button>`
+          : ''}<span class="full">Tippe deine Gebiete an, um Armeen zu setzen</span>`;
+    } else if (G.move) {
+      const m = G.move;
+      O = orb(A.confirmMove, m.v, 'Nachrücken');
+      if (m.max > m.min) {
+        L = sat(() => A.nudgeMove(-1), '−', 'weniger');
+        Rt = sat(() => A.nudgeMove(1), '+', 'mehr');
+      }
+      hint = `${P.T[m.d]!.name} ist erobert`;
+    } else if (G.phase === 'attack') {
+      if (G.sel >= 0 && G.tgt >= 0) {
+        O = orb(() => humanAttack(false), icon('dice'), 'Würfeln');
+        L = sat(A.cancelAttack, icon('x'), 'Abbrechen');
+        Rt = sat(() => humanAttack(true), icon('bolt'), 'Blitz');
+      } else {
+        O = orb(A.toFortify, icon('next'), 'Weiter');
+        Rt = sat(A.endTurnAction, icon('check'), 'Zug beenden');
+        hint = G.sel >= 0 ? 'Tippe ein leuchtendes Nachbargebiet an' : 'Wähle ein eigenes Gebiet mit mindestens 2 Armeen';
+      }
+    } else if (G.sel >= 0 && G.tgt >= 0) {
+      G.fv = clamp(G.fv, 1, G.armies[G.sel]! - 1);
+      O = orb(A.doFortify, G.fv, 'Verlegen');
+      L = sat(() => A.nudgeFortify(-1), '−', 'weniger');
+      Rt = sat(() => A.nudgeFortify(1), '+', 'mehr');
+    } else {
+      O = orb(A.endTurnAction, icon('check'), 'Zug beenden');
+      hint = G.sel >= 0 ? 'Tippe das Zielgebiet an' : 'Verlege einmal Armeen zwischen verbundenen Gebieten';
+    }
+    return html`${hint ? html`<div class="hint">${hint}</div>` : ''}<div class="deck">${L}${O}${Rt}</div>`;
+  }
+}
+customElements.define('kk-command', KkCommand);
+
+const WORD = { reinforce: 'Verstärken', attack: 'Angreifen', fortify: 'Verschieben', over: 'Sieg' } as const;
+
+/** Phasentitel oben (#phase), blendet bei jedem Wechsel neu ein. */
+export class KkPhase extends DockedElement {
+  private key = '';
+  protected override render() {
+    if (screen() !== 'game') {
+      this.style.removeProperty('--pc');
+      return nothing;
+    }
+    const G = S.G!, w = winner(), who = G.players[w >= 0 ? w : G.cur]!;
+    this.style.setProperty('--pc', playerColor(w >= 0 ? w : G.cur));
+    return html`<small>${who.name}</small><b>${WORD[G.phase]}</b>`;
+  }
+  protected override updated() {
+    const G = S.G;
+    if (screen() !== 'game' || !G) return;
+    const k = G.cur + '|' + G.phase;
+    if (k !== this.key) {
+      this.key = k;
+      this.classList.remove('in');
+      void this.offsetWidth;
+      this.classList.add('in');
+    }
+  }
+}
+customElements.define('kk-phase', KkPhase);
+
+/** Etikett über dem gewählten Gebiet (#call) mit Siegchance. */
+export class KkCall extends DockedElement {
+  protected override render() {
+    const G = S.G, human = !!G && screen() === 'game' && !G.players[G.cur]!.ai && !G.over;
+    if (!human || G!.sel < 0 || G!.move || G!.phase === 'reinforce') {
+      this.hidden = true;
+      R.callT = -1;
+      return nothing;
+    }
+    const P = S.P!, a = G!.sel, d = G!.tgt, nm = (t: number) => P.T[t]!.name;
+    R.callT = d >= 0 ? d : a;
+    this.hidden = false;
+    flags.dirty = true;
+    if (d < 0) return html`<b>${nm(a)}</b><span>${G!.armies[a]} Armeen</span>`;
+    if (G!.phase === 'attack')
+      return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %</span>`;
+    return html`<b>${nm(a)} nach ${nm(d)}</b><span>${G!.armies[a]! - 1} verfügbar</span>`;
+  }
+}
+customElements.define('kk-call', KkCall);
