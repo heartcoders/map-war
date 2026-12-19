@@ -10,7 +10,7 @@ import { PIPS } from './faces.ts';
 /* ---------- Würfelanzeige: 3D-Tisch, 2D-Tisch oder kompakter Kasten ---------- */
 
 type GLModule = typeof import('./gl.ts');
-let glMod: GLModule | null = null, glLoad: Promise<boolean> | null = null;
+let glMod: GLModule | null = null, glLoad: Promise<boolean> | null = null, glBroken = false;
 
 /** 3D-Würfel nachladen; false, wenn WebGL fehlt oder das Laden zu lange dauert. */
 export function loadGL(): Promise<boolean> {
@@ -132,9 +132,18 @@ export function hideDice(ms = 0) {
 export function installDice() {
   diceHooks.preload = () => void loadGL();
   diceHooks.roll3D = async (a, d, dur) => {
-    if (!(await loadGL()) || !glMod) return null;
+    // Noch nicht geladen: diesen Wurf in 2D zeigen statt zu warten.
+    void loadGL();
+    if (!glMod || glBroken) return null;
     clearTimeout(trayT);
-    return glMod.roll3D(a, d, dur, vis());
+    try {
+      return await glMod.roll3D(a, d, dur, vis());
+    } catch (e) {
+      console.warn('3D-Würfel nicht verfügbar', e);
+      glBroken = true;
+      $('gl').hidden = true;
+      return null;
+    }
   };
   diceHooks.show = showDice;
   bus.hideDice = hideDice;

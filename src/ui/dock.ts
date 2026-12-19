@@ -10,7 +10,7 @@ export type Screen = 'none' | 'title' | 'edit' | 'game' | 'setup';
 export const screen = (): Screen =>
   !S.P || !S.P.lab ? 'none' : S.titleOn ? 'title' : S.mode === 'edit' ? 'edit' : S.G ? 'game' : 'setup';
 
-let namesKey = '', lastScr = '', pending = false;
+let namesKey = '', lastScr = '', scheduled = false;
 
 /** Oberfläche an den Zustand anpassen (ersetzt das alte renderDock). */
 export function dock() {
@@ -23,10 +23,13 @@ export function dock() {
     markNames();
   }
   if (scr !== 'game') R.callT = -1;
-  if (pending) return;
-  pending = true;
-  void updateDocked().then(() => {
-    pending = false;
+  // Jeder Aufruf fordert ein Neurendern an; Lit fasst mehrere Anforderungen zusammen.
+  // Nie verwerfen: sonst bleibt die Oberfläche auf einem veralteten Stand stehen.
+  void updateDocked();
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
     applyInsets();
     const s = screen();
     if (s !== lastScr) {

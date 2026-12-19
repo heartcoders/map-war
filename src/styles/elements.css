@@ -2,3 +2,8 @@
 kk-app,kk-topbar,kk-command,kk-overlay,kk-rail,kk-prop,kk-phase,kk-feed,kk-call,kk-toast,kk-modal{display:block}
 kk-app{height:100%}
 [hidden]{display:none!important}
+
+/* Kein Zoom und keine Textauswahl per Doppeltipp */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,select,textarea{-webkit-user-select:text;user-select:text}

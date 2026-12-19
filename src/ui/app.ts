@@ -91,6 +91,24 @@ export class KkApp extends LightElement {
         doUndo();
       }
     });
+    // Doppeltipp-Zoom auch auf älteren iOS-Versionen unterbinden
+    const editable = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input,select,textarea');
+    let lastTouch = 0;
+    document.addEventListener('dblclick', (e) => {
+      if (!editable(e.target)) e.preventDefault();
+    });
+    document.addEventListener(
+      'touchend',
+      (e) => {
+        const now = e.timeStamp;
+        if (now - lastTouch < 300 && !editable(e.target) && e.target !== cv) {
+          e.preventDefault();
+          (e.target as HTMLElement).closest<HTMLElement>('button')?.click();
+        }
+        lastTouch = now;
+      },
+      { passive: false },
+    );
     startLoop();
     void start();
   }
