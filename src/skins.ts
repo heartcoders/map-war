@@ -70,8 +70,8 @@ export const SKINS: Record<SkinKey, Skin> = {
   },
 };
 
-const initial = (typeof document !== 'undefined' ? document.documentElement.dataset.skin : 'modern') as SkinKey;
-export const skin = { key: (SKINS[initial] ? initial : 'modern') as SkinKey, SK: SKINS[initial] || SKINS.modern };
+const initial = (typeof document !== 'undefined' ? document.documentElement.dataset.skin : 'medieval') as SkinKey;
+export const skin = { key: (SKINS[initial] ? initial : 'medieval') as SkinKey, SK: SKINS[initial] || SKINS.medieval };
 export const SK = () => skin.SK;
 export const PCOL = () => skin.SK.pcol;
 
