@@ -1,0 +1,130 @@
+import type { BossId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
+
+/* ---------- Kronenfeldzug: Inhalte ---------- */
+
+/** Standardlänge eines Runs (offene Frage im Konzept: 20 oder 15). */
+export const RUN_LENGTH = 20;
+/** Züge pro Gefecht */
+export const TURN_LIMIT = 5;
+/** Plätze für Generäle */
+export const GENERAL_SLOTS = 6;
+/** Angebote im Shop */
+export const SHOP_SIZE = 4;
+
+export const STAT_NAMES: Record<StatKey, string> = {
+  heer: 'Heeresgröße',
+  nachschub: 'Nachschub',
+  angriff: 'Angriff',
+  verteidigung: 'Verteidigung',
+  beweglichkeit: 'Beweglichkeit',
+  glueck: 'Glück',
+  steuern: 'Steuern',
+};
+
+export const STAT_INFO: Record<StatKey, string> = {
+  heer: 'Armeen beim Start eines Gefechts',
+  nachschub: 'Armeen pro Zug',
+  angriff: '+1 auf deine Angriffswürfel je Punkt',
+  verteidigung: '+1 auf deine Verteidigungswürfel je Punkt',
+  beweglichkeit: 'wie viele Gebiete weit du verschieben darfst',
+  glueck: 'bessere Shop-Angebote, ab 3 ein Neuwurf pro Zug',
+  steuern: 'Gold zu Beginn jedes Gefechts',
+};
+
+/** Wie viel eine Beförderung bringt */
+export const PROMO_STEP: Record<StatKey, number> = { heer: 3, nachschub: 1, angriff: 1, verteidigung: 1, beweglichkeit: 1, glueck: 2, steuern: 2 };
+
+export const RARITY_NAMES = ['Gewöhnlich', 'Selten', 'Episch', 'Legendär'] as const;
+/** Ab welchem Gefecht eine Stufe im Shop auftauchen kann */
+export const RARITY_FROM = [1, 3, 8, 12] as const;
+export const RARITY_PRICE = [8, 14, 22, 34] as const;
+
+const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angriff: 0, verteidigung: 0, beweglichkeit: 2, glueck: 0, steuern: 1, ...o });
+
+export const VOELKER: Volk[] = [
+  {
+    id: 'land', name: 'Landvolk', staerke: '+1 Auswahl bei jeder Beförderung', schwaeche: 'alle Werte leicht unter Durchschnitt', stil: 'Allrounder, Einstieg',
+    playable: true, stats: base({ heer: 8, steuern: 0 }), promoExtra: 1,
+  },
+  {
+    id: 'stein', name: 'Steinvolk', staerke: '+2 Verteidigung, Festungen in Bergen', schwaeche: 'Verschieben nur 1 Gebiet weit', stil: 'Igel: halten, kontern',
+    playable: true, stats: base({ verteidigung: 2, beweglichkeit: 1 }), bergDef: 1,
+  },
+  { id: 'steppe', name: 'Steppenreiter', staerke: 'Angriff nach Verschieben erlaubt, +1 Angriff im Flachland', schwaeche: '−1 Verteidigung überall', stil: 'schnelle Vorstöße', playable: false, stats: base() },
+  { id: 'asche', name: 'Aschenhorde', staerke: '+50 % Nachschub', schwaeche: 'Verteidiger würfeln mit nur 1 Würfel', stil: 'Masse, Druck, Verluste egal', playable: false, stats: base() },
+  { id: 'hain', name: 'Hainhüter', staerke: 'jede Armee zählt im Wald doppelt', schwaeche: '−50 % Nachschub', stil: 'wenige, starke Stapel', playable: false, stats: base() },
+  { id: 'silber', name: 'Silberbund', staerke: '+30 % Gold, Söldner 50 % billiger', schwaeche: '−1 Angriff mit eigenen Armeen', stil: 'Wirtschaft, Söldner-Builds', playable: false, stats: base() },
+  { id: 'toten', name: 'Totenschwur', staerke: 'besiegte Gegner werden zu eigenen Armeen', schwaeche: 'kein normaler Nachschub', stil: 'Schneeball innerhalb des Gefechts', playable: false, stats: base() },
+  { id: 'kueste', name: 'Küstenfahrer', staerke: 'Angriffe über Seewege, Küste +1 Verteidigung', schwaeche: 'Binnengebiete −1 Verteidigung', stil: 'Inselspringen, Flanken', playable: false, stats: base() },
+];
+export const volkOf = (id: VolkId) => VOELKER.find((v) => v.id === id)!;
+
+export const CLASS_NAMES: Record<GenClass, string> = { ritter: 'Ritter', schuetzen: 'Schützen', taktiker: 'Taktiker', pluenderer: 'Plünderer', magier: 'Magier' };
+
+/** Set-Bonus je Klasse; Stufe 1/2/3 bei 2/4/6 Generälen */
+export const SET_BONUS: Record<GenClass, { text: string; mods: (lv: number) => Mods }> = {
+  ritter: { text: '+1 Angriff je Stufe', mods: (lv) => ({ stats: { angriff: lv } }) },
+  schuetzen: { text: '+1 Verteidigung je Stufe', mods: (lv) => ({ stats: { verteidigung: lv } }) },
+  taktiker: { text: '+2 Nachschub je Stufe', mods: (lv) => ({ stats: { nachschub: 2 * lv } }) },
+  pluenderer: { text: '+20 % Gold je Stufe', mods: (lv) => ({ gold: 0.2 * lv }) },
+  magier: { text: '+1 Sturm je Stufe', mods: (lv) => ({ storms: lv }) },
+};
+
+export const GENERALS: GeneralDef[] = [
+  { id: 'belagerer', name: 'Belagerungsmeister', cls: 'ritter', rarity: 0, text: (t) => `+${t} auf den höchsten Würfel gegen Gebiete mit 5 oder mehr Armeen` },
+  { id: 'bogen', name: 'Bogenhauptmann', cls: 'schuetzen', rarity: 0, text: (t) => `vor jedem Angriff verliert der Verteidiger 1 Armee bei ${t > 1 ? `${7 - t} oder mehr` : 'einer 6'}` },
+  { id: 'quartier', name: 'Quartiermeister', cls: 'taktiker', rarity: 0, text: (t) => `+${2 * t} Nachschub pro Zug` },
+  { id: 'brand', name: 'Brandschatzer', cls: 'pluenderer', rarity: 1, text: (t) => `+${3 * t} Gold pro Eroberung` },
+  { id: 'sturm', name: 'Sturmrufer', cls: 'magier', rarity: 1, text: (t) => `${t >= 3 ? 'zweimal' : 'einmal'} pro Gefecht: ein Gebiet für 1 Zug unangreifbar` },
+];
+export const generalOf = (id: string) => GENERALS.find((g) => g.id === id)!;
+
+export const RELICS: RelicDef[] = [
+  { id: 'trommel', name: 'Kriegstrommel', rarity: 0, text: '+1 Nachschub', mods: { stats: { nachschub: 1 } } },
+  { id: 'rekruten', name: 'Rekrutenliste', rarity: 0, text: '+3 Heeresgröße', mods: { stats: { heer: 3 } } },
+  { id: 'steuerbuch', name: 'Steuerbuch', rarity: 0, text: '+2 Steuern', mods: { stats: { steuern: 2 } } },
+  { id: 'muenze', name: 'Glücksmünze', rarity: 0, text: '+2 Glück', mods: { stats: { glueck: 2 } } },
+  { id: 'blutbanner', name: 'Blutbanner', rarity: 1, text: '+1 Angriff, −1 Verteidigung', mods: { stats: { angriff: 1, verteidigung: -1 } } },
+  { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold, −1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
+  { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung, −1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
+  { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit, −2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
+  { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', mods: { rerolls: 1 } },
+  { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute, −1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
+  { id: 'kronbanner', name: 'Banner der Krone', rarity: 2, text: '+1 Angriff, +1 Verteidigung, −2 Nachschub', mods: { stats: { angriff: 1, verteidigung: 1, nachschub: -2 } } },
+  { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub, halbe Heeresgröße', mods: { nachMul: 1, heerMul: -0.5 } },
+];
+export const relicOf = (id: string) => RELICS.find((r) => r.id === id)!;
+
+export const ORDERS: OrderDef[] = [
+  { id: 'gewaltmarsch', name: 'Gewaltmarsch', rarity: 0, text: 'in diesem Zug zweimal verschieben' },
+  { id: 'hinterhalt', name: 'Hinterhalt', rarity: 0, text: 'der nächste Angreifer greift mit nur einem Würfel an' },
+  { id: 'waffenruhe', name: 'Waffenruhe', rarity: 1, text: 'die stärkste feindliche Fraktion setzt 1 Zug aus' },
+];
+export const orderOf = (id: string) => ORDERS.find((o) => o.id === id)!;
+
+export interface MissionDef {
+  id: MissionId;
+  name: string;
+  ziel: string;
+  lohn: string;
+  /** Gold bei Erfolg */
+  gold: number;
+}
+export const MISSIONS: Record<MissionId, MissionDef> = {
+  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
+  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 14 },
+  region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 6 },
+};
+
+export const BOSSES: Record<BossId, { name: string; rule: string; konter: string }> = {
+  kriegsherr: { name: 'Der Kriegsherr', rule: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', konter: 'ausweichen, Nachschubwege abschneiden' },
+};
+
+export const HORDE_NAME = 'Grenzhorden';
+export const NEUTRAL_NAME = 'Freie Lande';
+export const FACTION_NAMES = ['Haus Vorrn', 'Die Ostmark', 'Fürstin Kael', 'Der Salzbund'];
+
+/** Gefechte mit Elitegegnern und Bossen (bei 20 Gefechten: 5/15 und 10/20) */
+export const isBoss = (n: number, len: number) => n === Math.round(len / 2) || n === len;
+export const isElite = (n: number, len: number) => n === Math.round(len / 4) || n === Math.round((len * 3) / 4);
+

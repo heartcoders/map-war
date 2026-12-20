@@ -1,0 +1,367 @@
+import { html, nothing, type TemplateResult } from 'lit';
+import { bus, redraw } from '../bus.ts';
+import { hideDice } from '../dice/index.ts';
+import { fit } from '../render/camera.ts';
+import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
+import {
+  BOSSES, CLASS_NAMES, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
+  generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
+} from '../run/data.ts';
+import { afterResult, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
+import type { MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
+import { S } from '../state.ts';
+import { DockedElement } from './base.ts';
+import { screen } from './dock.ts';
+import { icon } from './icons.ts';
+import { act, openModal } from './modal.ts';
+
+/* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
+
+const R = () => S.run!;
+const upd = () => {
+  redraw();
+  bus.dock();
+  bus.save();
+};
+
+/* ---------- Aktionen ---------- */
+
+export function startRun() {
+  if (S.G) S.G.tok++;
+  S.G = null;
+  S.run = newRun();
+  S.titleOn = false;
+  S.mode = 'game';
+  upd();
+}
+
+/** Laufenden Feldzug fortsetzen (vom Titelbild). */
+export function resumeRun() {
+  S.titleOn = false;
+  S.mode = 'game';
+  if (S.run?.stage === 'battle' && !S.G?.battle) startBattle();
+  upd();
+  requestAnimationFrame(() => fit(S.fitWhole));
+}
+
+export async function abandonRun() {
+  const k = await openModal(html`<h3>Feldzug aufgeben?</h3><p class="mute">Der Run ist dann vorbei.</p>`, ['Abbrechen', 'Aufgeben']);
+  if (k !== 1 || !S.run) return;
+  if (S.G) {
+    S.G.tok++;
+    S.G.over = true;
+  }
+  hideDice();
+  S.run.stage = 'over';
+  upd();
+}
+
+export function runToTitle() {
+  if (S.run && (S.run.stage === 'over' || S.run.stage === 'won')) {
+    S.run = null;
+    if (S.G) S.G.tok++;
+    S.G = null;
+  }
+  S.titleOn = true;
+  upd();
+}
+
+function pickVolk(id: (typeof VOELKER)[number]['id']) {
+  chooseVolk(R(), id);
+  upd();
+}
+
+function pickMission(i: number) {
+  chooseMission(R(), i);
+  startBattle();
+  upd();
+}
+
+function next() {
+  afterResult(R());
+  upd();
+}
+
+function pickPromo(i: number) {
+  promote(R(), i);
+  upd();
+}
+
+function doBuy(i: number) {
+  const why = canBuy(R(), i);
+  if (why) {
+    bus.toast(why);
+    return;
+  }
+  const o = R().shop[i]!, before = R().generals.length;
+  buy(R(), i);
+  if (o.kind === 'general' && R().generals.length <= before) bus.toast(`${generalOf(o.id).name} zusammengelegt`);
+  upd();
+}
+
+function doReroll() {
+  if (!reroll(R())) bus.toast('Zu wenig Gold');
+  upd();
+}
+
+function nextBattle() {
+  leaveShop(R());
+  upd();
+}
+
+/* ---------- Bausteine ---------- */
+
+const RARITY_CLS = ['r0', 'r1', 'r2', 'r3'];
+const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte' } as const;
+
+function offerInfo(o: { kind: Offer['kind']; id: string }) {
+  if (o.kind === 'general') {
+    const g = generalOf(o.id);
+    return { name: g.name, sub: CLASS_NAMES[g.cls], text: g.text(1) };
+  }
+  if (o.kind === 'relic') {
+    const r = relicOf(o.id);
+    return { name: r.name, sub: '', text: r.text };
+  }
+  const c = orderOf(o.id);
+  return { name: c.name, sub: 'einmalig', text: c.text };
+}
+
+function missionText(m: MissionOffer) {
+  const d = MISSIONS[m.id];
+  return d.ziel.replace('{n}', String(m.target ?? ''));
+}
+
+function status(run: Run): TemplateResult {
+  return html`<div class="rstat">
+    <span>${icon('crown')}Gefecht ${run.n}/${run.length}</span>
+    <span>${icon('coin')}${run.gold} Gold</span>
+    <span>${volkOf(run.volk).name}</span>
+    <button class="chip" @click=${openArmy}>Heer ansehen</button>
+  </div>`;
+}
+
+/** Übersicht über Werte, Generäle, Relikte und Befehlskarten. */
+export function openArmy() {
+  const run = S.run;
+  if (!run) return;
+  const e = eff(run), keys = Object.keys(STAT_NAMES) as StatKey[];
+  void openModal(
+    html`<h3>Dein Heer: ${volkOf(run.volk).name}</h3>
+      <div class="stats">
+        ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}</b></div>`)}
+        ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
+        ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
+      </div>
+      <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
+      ${run.generals.length
+        ? run.generals.map(
+            (g, i) => html`<div class="gen">
+              <b>${generalOf(g.id).name} <small>${['I', 'II', 'III', 'IV'][g.tier - 1]}</small></b>
+              <span class="mute">${CLASS_NAMES[generalOf(g.id).cls]}: ${generalOf(g.id).text(g.tier)}</span>
+              ${run.stage === 'shop'
+                ? html`<button class="chip" @click=${act(() => {
+                    sellGeneral(run, i);
+                    upd();
+                    openArmy();
+                  })}>Verkaufen</button>`
+                : ''}
+            </div>`,
+          )
+        : html`<p class="mute">Noch keine Generäle.</p>`}
+      ${Object.keys(e.sets).length
+        ? html`<p class="mute">Set-Boni: ${Object.entries(e.sets).map(([c, lv]) => `${CLASS_NAMES[c as keyof typeof CLASS_NAMES]} ${lv} (${SET_BONUS[c as keyof typeof SET_BONUS].text})`).join(', ')}</p>`
+        : ''}
+      <h4>Relikte</h4>
+      ${run.relics.length ? html`<p>${run.relics.map((id) => html`<span class="tag">${relicOf(id).name}</span> `)}</p>` : html`<p class="mute">Noch keine Relikte.</p>`}
+      <h4>Befehlskarten</h4>
+      ${run.orders.length ? html`<p>${run.orders.map((id) => html`<span class="tag">${orderOf(id).name}</span> `)}</p>` : html`<p class="mute">Keine.</p>`}`,
+    ['Schließen'],
+  );
+}
+
+/** Befehlskarten und Sturmrufer im Gefecht. */
+export function openOrders() {
+  const run = S.run, G = S.G, B = G?.battle;
+  if (!run || !G || !B) return;
+  const sel = G.sel >= 0 && G.owner[G.sel] === ME ? G.sel : -1;
+  void openModal(
+    html`<h3>Befehle</h3>
+      ${run.orders.length ? '' : html`<p class="mute">Du hast keine Befehlskarten. Es gibt sie im Shop.</p>`}
+      <div class="menu">
+        ${run.orders.map((id, i) => {
+          const why = canUseOrder(id);
+          return html`<button ?disabled=${!!why} @click=${act(() => useOrder(i))}><b>${orderOf(id).name}</b><br /><small class="mute">${why || orderOf(id).text}</small></button>`;
+        })}
+        ${B.storms > 0
+          ? html`<button ?disabled=${sel < 0 || G.cur !== ME} @click=${act(() => useStorm(sel))}>
+              <b>Sturmrufer (${B.storms}×)</b><br /><small class="mute">${sel >= 0 ? `${S.P!.T[sel]!.name} bis zu deinem nächsten Zug unangreifbar machen` : 'Wähle zuerst ein eigenes Gebiet'}</small>
+            </button>`
+          : ''}
+        <button class="pri" @click=${act(() => {})}>Schließen</button>
+      </div>`,
+  );
+}
+
+/* ---------- Bildschirme ---------- */
+
+function volkScreen() {
+  return html`<div class="rsheet">
+    <h1>Wähle dein Volk</h1>
+    <p class="mute">Jedes Volk kann etwas sehr gut und etwas sehr schlecht. Zwei Völker sind im Prototyp spielbar.</p>
+    <div class="cards">
+      ${VOELKER.map(
+        (v) => html`<button class="rcard ${v.playable ? '' : 'off'}" ?disabled=${!v.playable} @click=${() => pickVolk(v.id)}>
+          <b>${v.name}</b>
+          <span class="plus">${v.staerke}</span>
+          <span class="minus">${v.schwaeche}</span>
+          <small>${v.playable ? v.stil : 'später freischaltbar'}</small>
+        </button>`,
+      )}
+    </div>
+  </div>`;
+}
+
+function missionScreen(run: Run) {
+  const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length);
+  return html`<div class="rsheet">
+    ${status(run)}
+    <h1>Gefecht ${run.n}${boss ? ': Boss' : elite ? ': Elite' : ''}</h1>
+    ${boss
+      ? html`<div class="rcard boss">
+            <b>${BOSSES.kriegsherr.name}</b>
+            <span class="minus">${BOSSES.kriegsherr.rule}</span>
+            <small>Konter: ${BOSSES.kriegsherr.konter}</small>
+          </div>
+          <p class="mute">Vor dem Boss gibt es keine Missionswahl: halte deine Hauptstadt bis zum Ende.</p>
+          <button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`
+      : html`<p class="mute">${elite ? 'Elitegegner mit eigener Belohnung. ' : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
+          <div class="cards two">
+            ${run.missions.map(
+              (m, i) => html`<button class="rcard" @click=${() => pickMission(i)}>
+                <b>${MISSIONS[m.id].name}</b>
+                <span>${missionText(m)}</span>
+                <span class="plus">${MISSIONS[m.id].lohn}: ${missionGold(run, m)} Gold${m.id === 'region' ? ' + Relikt' : ''}</span>
+              </button>`,
+            )}
+          </div>`}
+  </div>`;
+}
+
+const OUT = { sieg: 'Sieg!', teil: 'Teilerfolg', niederlage: 'Niederlage' } as const;
+
+function resultScreen(run: Run) {
+  const r = run.result!, G = S.G;
+  return html`<div class="rsheet bottom ${r.outcome}">
+    <h1>${OUT[r.outcome]}</h1>
+    <p class="mute">
+      ${r.outcome === 'niederlage'
+        ? 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
+        : r.outcome === 'teil'
+          ? 'Die Hauptstadt steht, aber die Mission ist nicht erfüllt.'
+          : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
+    </p>
+    <div class="gold">
+      <div><span>Gold aus dem Gefecht</span><b>+${r.earned}</b></div>
+      ${r.bonus ? html`<div><span>Missionsbonus</span><b>+${r.bonus}</b></div>` : ''}
+      ${r.relic ? html`<div><span>Belohnung</span><b>${relicOf(r.relic).name}</b></div>` : ''}
+      <div class="sum"><span>Gold gesamt</span><b>${run.gold}</b></div>
+    </div>
+    <button class="tbtn pri" @click=${next}>Weiter</button>
+  </div>`;
+}
+
+function promoScreen(run: Run) {
+  const e = eff(run);
+  return html`<div class="rsheet">
+    ${status(run)}
+    <h1>Beförderung</h1>
+    <p class="mute">Wähle eine Verbesserung.</p>
+    <div class="cards">
+      ${run.promo.map(
+        (o, i) => html`<button class="rcard" @click=${() => pickPromo(i)}>
+          <b>${STAT_NAMES[o.stat]} +${o.v}</b>
+          <span>${STAT_INFO[o.stat]}</span>
+          <small>jetzt ${e[o.stat]}</small>
+        </button>`,
+      )}
+    </div>
+  </div>`;
+}
+
+function shopScreen(run: Run) {
+  const rc = rerollCost(run), owned = (id: string) => run.generals.filter((g) => g.id === id).map((g) => ['I', 'II', 'III', 'IV'][g.tier - 1]).join(', ');
+  return html`<div class="rsheet">
+    ${status(run)}
+    <h1>Shop</h1>
+    <div class="cards shop">
+      ${run.shop.map((o, i) => {
+        const inf = offerInfo(o), why = o.sold ? null : canBuy(run, i);
+        return html`<div class="rcard offer ${RARITY_CLS[o.rarity]} ${o.sold ? 'sold' : ''}">
+          <small class="kind">${KIND_NAMES[o.kind]} · ${RARITY_NAMES[o.rarity]}</small>
+          <b>${inf.name}</b>
+          ${inf.sub ? html`<small>${inf.sub}${o.kind === 'general' && owned(o.id) ? `, du hast: ${owned(o.id)}` : ''}</small>` : ''}
+          <span>${inf.text}</span>
+          ${o.sold
+            ? html`<em>gekauft</em>`
+            : html`<div class="buyrow">
+                <button class="pri" ?disabled=${!!why && why !== 'Zu wenig Gold'} @click=${() => doBuy(i)}>${icon('coin')}${o.price}</button>
+                <button class="lockb ${o.locked ? 'on' : ''}" aria-label=${o.locked ? 'Entsperren' : 'Sperren'} @click=${() => {
+                  toggleLock(run, i);
+                  upd();
+                }}>${icon(o.locked ? 'lock' : 'unlock')}</button>
+              </div>`}
+        </div>`;
+      })}
+    </div>
+    <div class="row shoprow">
+      <button @click=${doReroll} ?disabled=${run.gold < rc}>${icon('reroll')}Neu würfeln (${rc})</button>
+      <button class="pri" @click=${nextBattle}>Nächstes Gefecht ${icon('next')}</button>
+    </div>
+    <p class="mute small">Gesperrte Angebote bleiben für den nächsten Shop liegen. Zwei gleiche Generäle derselben Stufe werden automatisch zusammengelegt. Generäle im Pool: ${GENERALS.length}.</p>
+  </div>`;
+}
+
+function endScreen(run: Run, won: boolean) {
+  const wins = run.history.filter((h) => h.outcome === 'sieg').length, gold = run.history.reduce((s, h) => s + h.gold, 0);
+  return html`<div class="rsheet">
+    <h1>${won ? 'Die Krone ist dein!' : 'Der Feldzug ist vorbei'}</h1>
+    <p class="mute">${volkOf(run.volk).name}: ${run.history.length} Gefechte, ${wins} Siege, ${gold} Gold erbeutet.</p>
+    <div class="hist">
+      ${run.history.map((h) => html`<span class="h ${h.outcome}" title="Gefecht ${h.n}: ${OUT[h.outcome]}">${h.n}</span>`)}
+    </div>
+    <button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
+    <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>
+  </div>`;
+}
+
+/** Vollbild-Ebene (#runov) für den Feldzug. */
+export class KkRun extends DockedElement {
+  protected override render() {
+    const run = S.run;
+    if (screen() !== 'run' || !run) {
+      document.body.dataset.rstage = '';
+      return nothing;
+    }
+    document.body.dataset.rstage = run.stage;
+    switch (run.stage) {
+      case 'volk':
+        return volkScreen();
+      case 'mission':
+        return missionScreen(run);
+      case 'result':
+        return run.result ? resultScreen(run) : nothing;
+      case 'promo':
+        return promoScreen(run);
+      case 'shop':
+        return shopScreen(run);
+      case 'over':
+        return endScreen(run, false);
+      case 'won':
+        return endScreen(run, true);
+      default:
+        return html`<div class="rsheet"><button class="tbtn pri" @click=${resumeRun}>Gefecht fortsetzen</button></div>`;
+    }
+  }
+}
+customElements.define('kk-run', KkRun);

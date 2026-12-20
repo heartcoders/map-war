@@ -4,6 +4,7 @@ import { SY1, SY2, canvas, pickOf, rng } from '../util.ts';
 import type { Project, ProjectFile } from '../types.ts';
 import { autoRegions, computeAdj, computeInfo, genName } from './analysis.ts';
 import { detect, rle, unrle } from './detect.ts';
+import { genWorld, type World } from './worldgen.ts';
 
 export const DEMO_NAME = 'Beispielwelt';
 
@@ -19,11 +20,13 @@ function resetSelection() {
   S.paintT = -2;
 }
 
+/** Laufende Partie beenden; eine freie Karte beendet auch den Feldzug. */
 export function endGame() {
   if (S.G) {
     S.G.tok++;
     S.G = null;
   }
+  S.run = null;
 }
 
 /** Neues Bild als Karte übernehmen und Gebiete erkennen. */
@@ -104,6 +107,7 @@ export function ser(P: Project = S.P!): ProjectFile {
     del: P.del,
     sea: opt.sea,
     raw: !!P.raw,
+    gen: !!P.gen,
   };
 }
 
@@ -126,6 +130,7 @@ export function projFromFile(o: ProjectFile): Project {
     links: [],
     adj: [],
     raw: !!o.raw,
+    gen: !!o.gen,
   };
   if (o.sea != null) opt.sea = o.sea;
   computeInfo(P);
@@ -157,87 +162,19 @@ export function loadProj(o: unknown, cb?: () => void) {
 
 /** Zufällige Beispielwelt erzeugen. */
 export function demo() {
-  const W = 1100, H = 760, c = canvas(W, H), g = c.getContext('2d')!, im = g.createImageData(W, H), d = im.data, r = rng((Math.random() * 1e9) >>> 0);
-  const perm = new Float32Array(4096).map(() => r()), hs = (x: number, y: number) => perm[((x * 73856093) ^ (y * 19349663)) & 4095]!;
-  const vn = (x: number, y: number) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), a = hs(xi, yi), b = hs(xi + 1, yi), e = hs(xi, yi + 1), f = hs(xi + 1, yi + 1);
-    return a + (b - a) * u + (e - a) * v + (a - b - e + f) * u * v;
-  };
-  const fbm = (x: number, y: number, oc = 5) => {
-    let s = 0, a = 0.5, f = 1;
-    for (let o = 0; o < oc; o++) {
-      s += a * vn(x * f, y * f);
-      a *= 0.5;
-      f *= 2;
-    }
-    return s;
-  };
-  const land = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const nx = x / W - 0.5, ny = y / H - 0.5, e = fbm(x / 190 + 3, y / 190 + 7) - (nx * nx * 1.4 + ny * ny * 1.6) * 1.1;
-      land[y * W + x] = e > 0.27 ? 1 : 0;
-    }
-  const sx: number[] = [], sy: number[] = [];
-  for (let k = 0; k < 6000 && sx.length < 48; k++) {
-    const x = (r() * W) | 0, y = (r() * H) | 0;
-    if (!land[y * W + x]) continue;
-    let ok = true;
-    for (let j = 0; j < sx.length; j++)
-      if ((sx[j]! - x) ** 2 + (sy[j]! - y) ** 2 < 58 * 58) {
-        ok = false;
-        break;
-      }
-    if (ok) {
-      sx.push(x);
-      sy.push(y);
-    }
-  }
-  const cell = new Int16Array(W * H).fill(-1);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      if (!land[i]) continue;
-      const px = x + (fbm(x / 70 + 11, y / 70, 3) - 0.5) * 70, py = y + (fbm(x / 70, y / 70 + 19, 3) - 0.5) * 70;
-      let b = 1e18, bj = 0;
-      for (let j = 0; j < sx.length; j++) {
-        const dd = (px - sx[j]!) ** 2 + (py - sy[j]!) ** 2;
-        if (dd < b) {
-          b = dd;
-          bj = j;
-        }
-      }
-      cell[i] = bj;
-    }
-  const pal = [[220, 201, 150], [203, 183, 124], [186, 196, 136], [214, 176, 126], [198, 168, 146], [170, 186, 152], [226, 190, 140], [190, 176, 112]] as const;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x, j = i * 4, tx = 0.9 + 0.18 * fbm(x / 22, y / 22, 3);
-      let col: number[];
-      if (!land[i]) {
-        const w = 0.88 + 0.2 * fbm(x / 40 + 5, y / 12, 3);
-        col = [78 * w, 128 * w, 164 * w];
-      } else {
-        const ce = cell[i]!,
-          coast = (x > 0 && !land[i - 1]) || (x < W - 1 && !land[i + 1]) || (y > 0 && !land[i - W]) || (y < H - 1 && !land[i + W]);
-        const bd = (x < W - 1 && land[i + 1] && cell[i + 1] !== ce) || (y < H - 1 && land[i + W] && cell[i + W] !== ce);
-        if (coast) col = [46, 36, 26];
-        else if (bd) col = [84, 58, 36];
-        else {
-          const p = pal[ce % pal.length]!;
-          col = [p[0] * tx, p[1] * tx, p[2] * tx];
-        }
-      }
-      d[j] = col[0]!;
-      d[j + 1] = col[1]!;
-      d[j + 2] = col[2]!;
-      d[j + 3] = 255;
-    }
-  g.putImageData(im, 0, 0);
+  const w = genWorld((Math.random() * 1e9) >>> 0, 48), c = worldCanvas(w), g = c.getContext('2d')!;
   g.font = 'italic 600 15px Georgia,serif';
   g.fillStyle = '#3b2a1a';
   g.textAlign = 'center';
-  S.nameR = rng(sx.length);
-  for (let j = 0; j < sx.length; j += 2) g.fillText(pickOf(SY1, S.nameR) + pickOf(SY2, S.nameR), sx[j]!, sy[j]!);
+  S.nameR = rng(w.sx.length);
+  for (let j = 0; j < w.sx.length; j += 2) g.fillText(pickOf(SY1, S.nameR) + pickOf(SY2, S.nameR), w.sx[j]!, w.sy[j]!);
   setImage(c, DEMO_NAME);
+}
+
+/** Pixel einer erzeugten Welt auf eine Leinwand bringen. */
+export function worldCanvas(w: World) {
+  const c = canvas(w.W, w.H), g = c.getContext('2d')!, im = g.createImageData(w.W, w.H);
+  im.data.set(w.px);
+  g.putImageData(im, 0, 0);
+  return c;
 }

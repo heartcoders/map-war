@@ -3,6 +3,7 @@ import { PCOL } from '../skins.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
+import { attackable, bossStep } from '../run/battle.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -35,7 +36,7 @@ export function aiAttackPick(p: number): [number, number] | null {
   for (const t of terrOf(p)) {
     if (G.armies[t]! < 2) continue;
     for (const e of P.adj[t]!) {
-      if (G.owner[e] === p) continue;
+      if (G.owner[e] === p || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!, ratio = a / d;
       if (!(ratio >= 1.3 || (a >= 3 && ratio >= 1.05))) continue;
       const s = ratio + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0);
@@ -94,8 +95,9 @@ export async function aiTurn() {
     if (!ok()) return;
   }
   if (G.phase === 'attack') {
-    for (let it = 0; it < 60; it++) {
-      const mv = aiAttackPick(p);
+    const boss = G.battle && G.battle.boss === p;
+    for (let it = 0; it < (boss ? 1 : 60); it++) {
+      const mv = boss ? bossStep() : aiAttackPick(p);
       if (!mv) break;
       G.sel = mv[0];
       G.tgt = mv[1];
@@ -105,6 +107,20 @@ export async function aiTurn() {
       await zz(ms);
       if (!ok()) return;
       let won = false, i = 0;
+      if (G.owner[mv[1]] === p) {
+        // Kriegsherr zieht durch eigenes Gebiet weiter
+        const v = G.armies[mv[0]]! - 1;
+        G.armies[mv[0]] = 1;
+        G.armies[mv[1]]! += v;
+        rec({ type: 'fort', a: mv[0], d: mv[1], n: v });
+        log(`${pl.name} marschiert nach ${P.T[mv[1]]!.name}`);
+        redraw();
+        bus.dock();
+        await zz(ms);
+        if (!ok()) return;
+        continue;
+      }
+      if (!attackable(mv[1])) break;
       while (G.armies[mv[0]]! > 1 && !won) {
         won = await animRoll(mv[0], mv[1], i < 3 ? Math.round(ms * 0.9) : Math.round(ms * 0.45));
         i++;
@@ -113,13 +129,13 @@ export async function aiTurn() {
         if (!ok()) return;
         if (won || G.over) break;
         await zz(i < 3 ? ms * 0.4 : ms * 0.15);
-        if (G.armies[mv[0]]! < 3 && G.armies[mv[1]]! >= G.armies[mv[0]]!) break;
+        if (!boss && G.armies[mv[0]]! < 3 && G.armies[mv[1]]! >= G.armies[mv[0]]!) break;
       }
       bus.hideDice(won ? 1400 : 2000);
       if (won && G.move) {
         const m = G.move, danger = P.adj[m.a]!.some((v) => G.owner[v] !== p);
-        applyMove(danger ? Math.max(m.min, Math.ceil(m.max * 0.6)) : m.max);
-      } else log(`${pl.name} scheitert an ${P.T[mv[1]]!.name}`);
+        applyMove(boss ? m.max : danger ? Math.max(m.min, Math.ceil(m.max * 0.6)) : m.max);
+      } else if (!won) log(`${pl.name} scheitert an ${P.T[mv[1]]!.name}`);
       redraw();
       bus.dock();
       if (G.over) return;
@@ -129,7 +145,7 @@ export async function aiTurn() {
     G.phase = 'fortify';
   }
   if (G.phase === 'fortify') {
-    aiFortify(p);
+    if (!G.battle || G.battle.boss !== p) aiFortify(p);
     redraw();
     bus.dock();
     await zz(ms);

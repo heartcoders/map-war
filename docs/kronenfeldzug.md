@@ -1,0 +1,256 @@
+# Kronenfeldzug – Konzept für ein Risiko-Roguelite
+
+20. Dez. 2026 · Philipp
+
+> Stand der Umsetzung: siehe [Stand im Prototyp](#stand-im-prototyp) am Ende.
+
+## Vision und Kern-Loop
+
+Kronenfeldzug ist ein Risiko-Roguelite fürs Handy: Ein Run besteht aus 20 kurzen Gefechten auf immer neuen Karten. Zwischen den Gefechten baust du dein Heer wie in Brotato über Beförderungen und einen Shop aus.
+
+Der Kern-Loop in einem Satz: **Gefecht überleben und Gold erbeuten, Beförderung wählen, im Shop einkaufen, nächstes, härteres Gefecht.**
+
+## Design-Säulen
+
+- **Kurz statt endlos:** Ein Gefecht dauert 2–3 Minuten (etwa 5 Züge). Ein ganzer Run dauert unter einer Stunde.
+- **Build statt Würfelglück:** Was über Sieg und Niederlage entscheidet, sind deine Generäle, Relikte und Werte. Die Würfel sorgen nur für Spannung.
+- **Jede Karte neu:** Weil jedes Gefecht auf einer frischen Karte beginnt, gibt es keinen Schneeball-Effekt wie im klassischen Risiko. Stärke wächst nur über den Build.
+- **Völker mit klaren Trade-offs:** Jedes Volk kann etwas sehr gut und etwas sehr schlecht. Das zwingt zu unterschiedlichen Builds.
+- **Eigene Welt:** Eigenes Fantasy-Setting ohne Tolkien-Namen, damit das Spiel veröffentlicht werden kann.
+
+## Run-Struktur
+
+Ein Run hat 20 Gefechte, und jedes Gefecht entspricht einer Welle in Brotato. Nach jedem Gefecht folgen immer Beförderung und Shop, danach wird es härter.
+
+```
+Missionswahl → Gefecht → Beförderung → Shop → nächstes Gefecht
+```
+
+| Gefecht | Besonderheit |
+| --- | --- |
+| 1–4 | normale Gefechte, 1 KI-Fraktion |
+| 5 | Elitegegner mit eigener Belohnung |
+| 6–9 | normale Gefechte, 2 KI-Fraktionen |
+| 10 | Zwischenboss, keine Missionswahl |
+| 11–14 | normale Gefechte |
+| 15 | Elitegegner mit eigener Belohnung |
+| 16–19 | normale Gefechte |
+| 20 | Endboss, keine Missionswahl |
+
+## Beförderung (Level-up)
+
+Nach jedem Gefecht wählst du 1 von 4 zufälligen Werte-Verbesserungen. Die Werte sind:
+
+- **Heeresgröße:** Armeen beim Start eines Gefechts
+- **Nachschub:** Armeen pro Zug
+- **Angriff und Verteidigung:** Bonus auf die Würfel
+- **Beweglichkeit:** wie weit du verschieben darfst
+- **Glück:** bessere Shop-Angebote und Neuwürfe
+- **Steuern:** Gold zu Beginn jedes Gefechts
+
+## Gefechtsregeln auf der Karte
+
+Ein Gefecht ist ein Risiko-Spiel im Kleinformat mit Zuglimit: Du musst deine Hauptstadt bis zum letzten Zug halten und dabei die Mission erfüllen. Das Zuglimit übernimmt die Rolle des Wellen-Timers aus Brotato.
+
+### Karte
+
+- 12–20 Gebiete, zufällig erzeugt, in 2–3 Regionen mit kleinem Bonus.
+- Du startest mit deiner Hauptstadt und 2–3 Gebieten. Die Startarmee hängt vom Wert Heeresgröße ab.
+- Gegner sind 1–2 KI-Fraktionen. Zusätzlich tauchen jeden Zug neue Feinde an den Kartenrändern auf, wie die Monsterwellen in Brotato.
+
+### Ablauf eines Zuges (wie im klassischen Risiko)
+
+1. **Verstärken:** Nachschub setzen, Befehlskarten spielen.
+2. **Angreifen:** beliebig oft, Würfel 3 gegen 2.
+3. **Verschieben:** einmal Armeen zwischen verbundenen Gebieten bewegen.
+
+### Würfel und Werte
+
+- Grundlage sind die Risiko-Würfel. Deine Werte und Generäle verändern sie gezielt, z. B. +1 auf den höchsten Würfel oder ein Neuwurf pro Kampf.
+- Jedes gehaltene Gebiet bringt am Zugende Gold. Jede Eroberung bringt zusätzlich Beute.
+
+### Sieg und Niederlage
+
+- **Sieg:** Das Zuglimit (Standard 5 Züge) ist erreicht, deine Hauptstadt steht und die Mission ist erfüllt.
+- **Teilerfolg:** Die Hauptstadt steht, aber die Mission ist nicht erfüllt. Du kommst weiter, bekommst aber weniger Gold.
+- **Niederlage:** Deine Hauptstadt fällt. Dann ist der Run vorbei.
+
+## Shop und Wirtschaft
+
+Nach jedem Gefecht öffnet der Shop mit 4 zufälligen Angeboten. Gold ist die einzige Währung, und was du nicht ausgibst, nimmst du ins nächste Gefecht mit.
+
+### Regeln wie in Brotato
+
+- **Neu würfeln:** Das erste Neuwürfeln kostet wenig, jedes weitere im selben Shop wird teurer.
+- **Sperren:** Ein Angebot lässt sich sperren und bleibt dann für den nächsten Shop liegen.
+- **Preise steigen:** Mit jedem Gefecht werden alle Angebote etwas teurer.
+- **Zusammenlegen:** Zwei gleiche Generäle derselben Stufe werden zu einem General der nächsten Stufe.
+
+### Seltenheitsstufen
+
+| Stufe | Ab Gefecht | Wirkung |
+| --- | --- | --- |
+| Gewöhnlich | 1 | kleiner, sicherer Bonus |
+| Selten | 3 | Bonus mit leichtem Nachteil |
+| Episch | 8 | starker Effekt, verändert den Build |
+| Legendär | 12 | baut den Run um, mit klarem Preis |
+
+Der Wert Glück erhöht die Chance auf höhere Stufen.
+
+### Woher das Gold kommt
+
+- Gehaltene Gebiete am Zugende (planbar).
+- Eroberungen als Beute (riskant, aber lohnend).
+- Missionsbonus am Ende des Gefechts.
+- Der Wert Steuern gibt Gold zu Beginn jedes Gefechts, so wie Harvesting in Brotato.
+
+## Völker
+
+Völker sind die Charaktere aus Brotato: Jedes hat eine große Stärke, eine spürbare Schwäche und einen Spielstil, der sich deutlich von den anderen unterscheidet. Zu Beginn sind 2 Völker spielbar, die übrigen schaltest du frei.
+
+| Volk | Stärke | Schwäche | Spielstil |
+| --- | --- | --- | --- |
+| Landvolk | +1 Auswahl bei jeder Beförderung | alle Werte leicht unter Durchschnitt | Allrounder, Einstieg |
+| Steinvolk | +2 Verteidigung, Festungen in Bergen | Verschieben nur 1 Gebiet weit | Igel: halten, kontern |
+| Steppenreiter | Angriff nach Verschieben erlaubt, +1 Angriff im Flachland | −1 Verteidigung überall | schnelle Vorstöße |
+| Aschenhorde | +50 % Nachschub | Verteidiger würfeln mit nur 1 Würfel | Masse, Druck, Verluste egal |
+| Hainhüter | jede Armee zählt im Wald doppelt | −50 % Nachschub | wenige, starke Stapel |
+| Silberbund | +30 % Gold, Söldner 50 % billiger | −1 Angriff mit eigenen Armeen | Wirtschaft, Söldner-Builds |
+| Totenschwur | besiegte Gegner werden zu eigenen Armeen | kein normaler Nachschub | Schneeball innerhalb des Gefechts |
+| Küstenfahrer | Angriffe über Seewege, Küste +1 Verteidigung | Binnengebiete −1 Verteidigung | Inselspringen, Flanken |
+
+## Missionstypen
+
+Vor jedem normalen Gefecht wählst du eine von 2 angebotenen Missionen. So entscheidest du selbst zwischen sicherem Gold und hohem Risiko. Die Hauptstadt muss bei jeder Mission stehen bleiben.
+
+| Mission | Ziel | Extra-Belohnung |
+| --- | --- | --- |
+| Halten | Hauptstadt bis zum Zuglimit halten | wenig, dafür sicher |
+| Landnahme | am Ende mindestens X Gebiete besitzen | viel Gold |
+| Region | eine Bonus-Region am Ende komplett besitzen | seltenes Relikt |
+| Königsmord | den gegnerischen General-Stapel vernichten | General-Angebot im Shop |
+| Belagerung | eine stark befestigte Festung einnehmen | Episch-Angebot im Shop |
+| Karawane | einen Stapel quer über die Karte bringen | Gold je ankommender Armee |
+| Ausbruch | mit möglichst vielen Armeen den Kartenrand erreichen | Bonus-Beförderung |
+
+Optional kann es Nebenziele geben, z. B. „Verliere kein Gebiet“, die zusätzliches Gold bringen.
+
+## Bosse
+
+Jeder Boss bricht eine Grundregel von Risiko, sodass ein Build, der bis dahin gut lief, plötzlich angepasst werden muss. In Gefecht 10 kommt ein Zwischenboss, in Gefecht 20 der Endboss, beide zufällig aus einem Pool.
+
+| Boss | Sonderregel | Konter |
+| --- | --- | --- |
+| Die Brutmutter | jedes ihrer Gebiete setzt jeden Zug +1 Armee in leere Nachbargebiete | Brutkammern früh zerstören, Angriff |
+| Der Kriegsherr | ein einzelner Stapel von 40 Armeen zieht auf deine Hauptstadt zu | ausweichen, Nachschubwege abschneiden |
+| Der Nebelkönig | du siehst nur Gebiete neben deinen eigenen, er springt durch den Nebel | Späher, Verteidigung in der Breite |
+| Der Drache | kündigt jeden Zug ein Gebiet an und zerstört es im nächsten | Armeen rechtzeitig abziehen, Beweglichkeit |
+| Der Usurpator | spiegelt dein Volk und deine Generäle | Schwächen des eigenen Builds kennen |
+| Die Zwillingskönige | zwei Fraktionen, die sich verbünden, sobald eine schwach wird | beide gleichmäßig schwächen |
+
+## Generäle, Relikte und Befehlskarten
+
+Aus diesen drei Bausteinen entsteht der Build. Generäle übernehmen die Rolle der Waffen in Brotato, Relikte die der Items, und Befehlskarten ersetzen die Kartensets aus Risiko.
+
+### Generäle (maximal 6 Plätze)
+
+- Jeder General gehört zu einer Klasse: Ritter, Schützen, Taktiker, Plünderer oder Magier.
+- Mit 2, 4 oder 6 Generälen derselben Klasse wird ein Set-Bonus aktiv.
+- Generäle gibt es in den Stufen I bis IV. Zwei gleiche Generäle derselben Stufe ergeben einen der nächsten Stufe.
+
+| General | Klasse | Wirkung (Stufe I) |
+| --- | --- | --- |
+| Belagerungsmeister | Ritter | +1 auf den höchsten Würfel gegen Gebiete mit 5 oder mehr Armeen |
+| Bogenhauptmann | Schützen | vor jedem Angriff verliert der Verteidiger 1 Armee bei einer 6 |
+| Quartiermeister | Taktiker | +2 Nachschub pro Zug |
+| Brandschatzer | Plünderer | +3 Gold pro Eroberung |
+| Sturmrufer | Magier | einmal pro Gefecht: ein Gebiet für 1 Zug unangreifbar |
+
+### Relikte
+
+Relikte verändern dauerhaft deine Werte, sind stapelbar und haben ab „Selten“ einen Haken. Beispiele: Blutbanner gibt +1 Angriff und −1 Verteidigung, Goldene Waage +20 % Gold und −1 Nachschub, Alte Karte einen Neuwurf pro Zug.
+
+### Befehlskarten
+
+Befehlskarten sind Einmal-Effekte für das nächste Gefecht, die du im Shop kaufst oder als Beute bekommst. Beispiele: Gewaltmarsch erlaubt zweimal Verschieben, Hinterhalt lässt den nächsten Angreifer mit nur einem Würfel angreifen, Waffenruhe hält eine Fraktion 1 Zug lang still.
+
+## Meta-Fortschritt und Gefahrenstufen
+
+Der Fortschritt über mehrere Runs hinweg schaltet neue Inhalte frei, macht dich aber nicht dauerhaft stärker. Wie in Brotato wird das Spiel nur abwechslungsreicher, nicht leichter.
+
+### Freischaltungen
+
+- Völker über Erfolge, z. B. „Gewinne einen Run mit dem Landvolk“ oder „Halte 10 Gebiete gleichzeitig“.
+- Neue Generäle, Relikte und Bosse kommen über Erfolge in den Pool.
+- Ein Kodex sammelt alles, was du schon gefunden hast.
+
+### Gefahrenstufen 0–5 (pro Volk einzeln freigeschaltet)
+
+| Stufe | Veränderung |
+| --- | --- |
+| 0 | Grundspiel |
+| 1 | Gegner erhalten +25 % Nachschub |
+| 2 | Elitegefechte kommen häufiger |
+| 3 | Shop-Preise steigen schneller |
+| 4 | zwei Zwischenbosse statt einem |
+| 5 | Endboss mit doppelter Armee, beide Bosse kämpfen gemeinsam |
+
+**Endlos-Modus:** Nach einem Sieg in Gefecht 20 kann der Run weiterlaufen, mit immer stärkeren Wellen. Das ist ideal für Bestenlisten.
+
+## Offene Fragen
+
+- 20 oder 15 Gefechte pro Run? Auf dem Handy könnten 15 angenehmer sein.
+- Würfel behalten oder ohne Zufall entscheiden, so wie War.app es standardmäßig macht?
+- Sollen überlebende Armeen ins nächste Gefecht übergehen, oder fängt man jedes Mal frisch an?
+- Ziehen alle gleichzeitig (schneller) oder nacheinander (klassisch)?
+- Bezahlmodell: einmal kaufen wie Brotato, oder kostenlos mit Kosmetik?
+
+## Nächste Schritte
+
+- [x] Prototyp eines einzelnen Gefechts mit Zuglimit und Randwellen
+- [x] Shop mit 20 Angeboten und den Brotato-Regeln (Neu würfeln, Sperren, Zusammenlegen)
+- [x] 2 Völker und 1 Boss zum Testen
+- [ ] Ersten Run mit 3–5 Testspielern durchspielen und die Gefechtsdauer messen
+
+---
+
+## Stand im Prototyp
+
+Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kronenfeldzug starten“ auf dem Titelbild). Code: `src/run/` (Logik ohne DOM) und `src/ui/run.ts` (Bildschirme), Tests in `tests/run.test.ts`.
+
+### Annahmen zu den offenen Fragen
+
+| Frage | Im Prototyp |
+| --- | --- |
+| Run-Länge | 20 Gefechte, als Konstante `RUN_LENGTH` in `src/run/data.ts` einstellbar; Elite und Boss wandern mit |
+| Würfel | bleiben; Werte verändern die Augen (höchstens 6, mindestens 1) |
+| Armeen zwischen Gefechten | jedes Gefecht beginnt frisch mit der Heeresgröße |
+| Zugreihenfolge | nacheinander, du ziehst in jeder Runde zuerst |
+| Bezahlmodell | offen |
+
+### Umgesetzt
+
+- **Karten:** jede Gefechtskarte wird neu erzeugt (12–20 Gebiete, 2–3 Regionen, Gelände Berge/Wald/Flachland, Küste). Die Hauptstadt liegt im Inland und ist befestigt (+1 Verteidigung).
+- **Gegner:** 1 KI-Fraktion bis Gefecht 3, danach 2; der Rest der Karte sind schwach besetzte, passive „Freie Lande“. Die KI wird mit jedem Gefecht stärker, Elite (5/15) bekommt +50 %.
+- **Randwellen:** die „Grenzhorden“ landen zu Beginn jeder Runde an angekündigten Küstengebieten (rot gestrichelt markiert) und kämpfen sofort um besetzte Gebiete.
+- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage, Gold je Gebiet am Zugende, Beute je Eroberung, Steuern zu Beginn.
+- **Missionen:** Halten, Landnahme, Region (Region gibt ein seltenes Relikt). Vor einem Boss gibt es keine Wahl.
+- **Beförderung:** 1 aus 4 Werten (Landvolk 5).
+- **Shop:** 4 Angebote aus einem Pool von 20 (5 Generäle, 12 Relikte, 3 Befehlskarten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, steigende Preise, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General verkaufen in „Heer ansehen“.
+- **Generäle:** alle 5 aus der Tabelle mit Stufen I–IV und Set-Boni (Ritter +Angriff, Schützen +Verteidigung, Taktiker +Nachschub, Plünderer +Gold, Magier +Sturm).
+- **Völker:** Landvolk und Steinvolk spielbar, die übrigen 6 werden als gesperrt angezeigt.
+- **Boss:** Der Kriegsherr in Gefecht 10 und 20 (Stapel von etwa 32 bzw. 45 Armeen, ein Schritt pro Zug auf dem kürzesten Weg zur Hauptstadt).
+- **Speichern:** der Run wird mit Karte und Gefecht im Browser gespeichert und lässt sich vom Titelbild fortsetzen.
+
+### Noch nicht umgesetzt
+
+- Völker Steppenreiter, Aschenhorde, Hainhüter, Silberbund, Totenschwur, Küstenfahrer (Söldner fehlen noch ganz)
+- Missionen Königsmord, Belagerung, Karawane, Ausbruch und Nebenziele
+- Bosse Brutmutter, Nebelkönig, Drache, Usurpator, Zwillingskönige
+- Meta-Fortschritt: Freischaltungen, Kodex, Gefahrenstufen, Endlos-Modus
+- Balancing: Zahlen (Wellengröße, KI-Stärke, Preise, Gold) sind Startwerte und müssen in Testspielen eingestellt werden. Eine Simulation mit einem naiven Spieler ohne Ausbau gewinnt Gefecht 1 in etwa drei von vier Fällen.
+- Die mitgelieferte Karte „Mittelerde“ bleibt vorerst in der freien Partie und muss vor einer Veröffentlichung ersetzt werden.
+
+### Zum Testen
+
+Im Entwicklungsserver ist der Zustand in der Konsole als `__kk` erreichbar, z. B. springt `__kk.S.run.n = 10; __kk.S.run.missions = []; __kk.bus.dock()` auf der Missionswahl direkt zum Boss.

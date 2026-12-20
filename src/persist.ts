@@ -14,7 +14,7 @@ export function snap(): Snapshot {
     g.busy = false;
     g.anim = false;
   }
-  return { proj: ser(), game: g, mode: S.mode, tool: 'select' };
+  return { proj: ser(), game: g, mode: S.mode, tool: 'select', run: S.run };
 }
 
 const idb = () =>
@@ -66,6 +66,7 @@ function restore(v: Snapshot) {
       G.recap = G.recap || [];
       G.turnStart = G.turnStart || 0;
     }
+    S.run = v.run || null;
     S.mode = v.mode || 'edit';
     S.titleOn = !(S.G && !S.G.over);
     redraw();

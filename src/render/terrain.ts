@@ -7,7 +7,7 @@ import { NP, fb, nh, sst, vno } from './noise.ts';
 /* ---------- Gemaltes Gelände für das Krone-Design ---------- */
 
 export function buildTerrain(P: Project, out: HTMLCanvasElement) {
-  const { W, H } = P, lab = P.lab!, px = P.px!, N = W * H, gen = P.name === DEMO_NAME;
+  const { W, H } = P, lab = P.lab!, px = P.px!, N = W * H, gen = !!P.gen || P.name === DEMO_NAME;
   out.width = W;
   out.height = H;
   const g = out.getContext('2d')!, im = g.createImageData(W, H), o = im.data;

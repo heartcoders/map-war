@@ -1,5 +1,6 @@
 import { AINAMES, lsGet, rng } from './util.ts';
 import type { Game, Mode, Project, Region, Territory, Tool } from './types.ts';
+import type { Run } from './run/types.ts';
 
 export interface UndoEntry {
   lab: Int16Array;
@@ -13,6 +14,8 @@ export interface UndoEntry {
 export const S = {
   P: null as Project | null,
   G: null as Game | null,
+  /** Laufender Kronenfeldzug */
+  run: null as Run | null,
   imgEl: null as (HTMLImageElement | HTMLCanvasElement) | null,
   mode: 'edit' as Mode,
   tool: 'select' as Tool,

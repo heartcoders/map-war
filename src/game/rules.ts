@@ -4,6 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
+import { ambushed, battleIncome, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn } from '../run/battle.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -12,6 +13,8 @@ export const terrOf = (p: number) => alive().filter((t) => g().owner[t] === p);
 export const armiesOf = (p: number) => terrOf(p).reduce((s, t) => s + g().armies[t]!, 0);
 
 export function income(p: number) {
+  const bi = battleIncome(p);
+  if (bi !== null) return bi;
   const G = g(), own = terrOf(p);
   let v = Math.max(3, Math.floor(own.length / 3));
   S.P!.R.forEach((r, i) => {
@@ -84,17 +87,19 @@ export function winP(a: number, d: number): number {
   return v;
 }
 
-/** Eigene Gebiete, die von s aus über eigene Gebiete erreichbar sind. */
-export function reach(s: number, p: number) {
-  const G = g(), seen = new Set([s]), st = [s];
-  while (st.length) {
-    const a = st.pop()!;
+/** Eigene Gebiete, die von s aus über eigene Gebiete erreichbar sind (höchstens depth Schritte weit). */
+export function reach(s: number, p: number, depth = Infinity) {
+  const G = g(), dist = new Map([[s, 0]]), q = [s];
+  for (let h = 0; h < q.length; h++) {
+    const a = q[h]!, da = dist.get(a)!;
+    if (da >= depth) continue;
     for (const b of S.P!.adj[a]!)
-      if (!seen.has(b) && G.owner[b] === p) {
-        seen.add(b);
-        st.push(b);
+      if (!dist.has(b) && G.owner[b] === p) {
+        dist.set(b, da + 1);
+        q.push(b);
       }
   }
+  const seen = new Set(dist.keys());
   seen.delete(s);
   return seen;
 }
@@ -109,23 +114,19 @@ export const diceHooks = {
   show: null as null | ((r: Roll, an: string, dn: string, dur: number) => Promise<void>),
 };
 
-export function newGame() {
-  const P = S.P!, ids = shuffle(alive()), np = setup.players.length;
-  if (ids.length < np * 2) {
-    bus.toast('Zu wenige Gebiete für so viele Spieler');
-    return;
-  }
-  if (S.G) S.G.tok++;
-  const G: Game = (S.G = {
-    players: setup.players.map((p, i) => ({ name: p.name || 'Spieler ' + (i + 1), ai: p.ai, alive: true, cards: [] })),
-    owner: Array(P.T.length).fill(-1),
-    armies: Array(P.T.length).fill(0),
+/** Leerer Spielstand für die angegebenen Spieler. */
+export function blankGame(players: { name: string; ai: boolean }[]): Game {
+  const n = S.P!.T.length;
+  return {
+    players: players.map((p, i) => ({ name: p.name || 'Spieler ' + (i + 1), ai: p.ai, alive: true, cards: [] })),
+    owner: Array(n).fill(-1),
+    armies: Array(n).fill(0),
     cur: 0,
     phase: 'reinforce',
     left: 0,
     conq: false,
     trades: 0,
-    deck: shuffle(ids.map((_, i) => i % 3).concat([3, 3])),
+    deck: [],
     sel: -1,
     tgt: -1,
     log: [],
@@ -143,7 +144,18 @@ export function newGame() {
     recap: [],
     recapN: 0,
     showRecap: false,
-  });
+  };
+}
+
+export function newGame() {
+  const P = S.P!, ids = shuffle(alive()), np = setup.players.length;
+  if (ids.length < np * 2) {
+    bus.toast('Zu wenige Gebiete für so viele Spieler');
+    return;
+  }
+  if (S.G) S.G.tok++;
+  const G: Game = (S.G = blankGame(setup.players));
+  G.deck = shuffle(ids.map((_, i) => i % 3).concat([3, 3]));
   ids.forEach((t, i) => {
     G.owner[t] = i % np;
     G.armies[t] = 1;
@@ -165,6 +177,12 @@ export function newGame() {
 
 export function beginTurn() {
   const G = g(), pl = G.players[G.cur]!;
+  if (G.over) return;
+  if (skipTurn(G.cur)) {
+    endTurn();
+    return;
+  }
+  onBeginTurn(G.cur);
   if (!pl.ai) G.fast = false;
   G.phase = 'reinforce';
   G.left = income(G.cur);
@@ -192,19 +210,31 @@ export function beginTurn() {
 
 export function endTurn() {
   const G = g(), pl = G.players[G.cur]!;
-  if (G.conq) pl.cards.push(G.deck.length ? G.deck.pop()! : (Math.random() * 3) | 0);
+  if (G.over) return;
+  if (G.battle) onEndTurn(G.cur);
+  else if (G.conq) pl.cards.push(G.deck.length ? G.deck.pop()! : (Math.random() * 3) | 0);
   const np = G.players.length;
-  let n = G.cur;
+  let n = G.cur, wrapped = false;
   do {
     n = (n + 1) % np;
-    if (n === 0) G.turn++;
+    if (n === 0) {
+      G.turn++;
+      wrapped = true;
+    }
   } while (!G.players[n]!.alive);
   G.cur = n;
+  if (wrapped && onRound()) return;
   beginTurn();
 }
 
+/** Würfelzahl von Angreifer und Verteidiger. */
+export function diceCount(a: number, d: number): [number, number] {
+  const G = g(), an = ambushed(a, d) ? 1 : Math.min(3, G.armies[a]! - 1);
+  return [an, Math.min(2, G.armies[d]!)];
+}
+
 export function rollDice(a: number, d: number): Roll {
-  const G = g(), an = Math.min(3, G.armies[a]! - 1), dn = Math.min(2, G.armies[d]!),
+  const [an, dn] = diceCount(a, d),
     r = (n: number) => Array.from({ length: n }, () => (1 + Math.random() * 6) | 0).sort((x, y) => y - x);
   const ad = r(an), dd = r(dn);
   let la = 0, ld = 0;
@@ -243,10 +273,10 @@ export async function animRoll(a: number, d: number, dur: number) {
     const tk = G.tok, r3 = await diceHooks.roll3D(a, d, dur);
     if (r3) {
       if (!S.G || S.G.tok !== tk) return false;
-      return applyRoll(a, d, r3);
+      return applyRoll(a, d, modRoll(a, d, r3));
     }
   }
-  const r = rollDice(a, d);
+  const r = modRoll(a, d, rollDice(a, d));
   if (G.fast || !diceHooks.show) return applyRoll(a, d, r);
   const T = S.P!.T;
   await diceHooks.show(r, `${T[a]!.name} (${G.armies[a]})`, `${T[d]!.name} (${G.armies[d]})`, dur);
@@ -277,7 +307,8 @@ export function conquer(a: number, d: number, an: number) {
   const max = G.armies[a]! - 1;
   G.move = { a, d, min: Math.min(an, max), max, v: max };
   log(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`);
-  if (!terrOf(op).length) {
+  if (onConquer(d, me)) return;
+  if (op >= 0 && !terrOf(op).length && !keepsAlive(op)) {
     const o = G.players[op]!;
     o.alive = false;
     G.players[me]!.cards.push(...o.cards);
@@ -285,7 +316,7 @@ export function conquer(a: number, d: number, an: number) {
     rec({ type: 'elim', q: op });
     log(`${o.name} ist ausgeschieden`);
   }
-  if (alive().every((t) => G.owner[t] === me)) {
+  if (!G.battle && alive().every((t) => G.owner[t] === me)) {
     applyMove(G.move.max);
     G.over = true;
     G.phase = 'over';
@@ -313,6 +344,14 @@ export function fortify() {
   G.armies[G.tgt]! += v;
   rec({ type: 'fort', a: G.sel, d: G.tgt, n: v });
   log(`${G.players[G.cur]!.name} verlegt ${v} nach ${S.P!.T[G.tgt]!.name}`);
+  if (G.battle && --G.battle.moves > 0) {
+    G.sel = G.tgt = -1;
+    bus.toast('Gewaltmarsch: du darfst noch einmal verschieben');
+    redraw();
+    bus.dock();
+    bus.save();
+    return;
+  }
   endTurn();
 }
 
@@ -332,7 +371,7 @@ export function targetSet() {
   const p = G.owner[G.sel]!;
   if (G.phase === 'attack') {
     for (const v of S.P!.adj[G.sel]!) if (G.owner[v] !== p) s.add(v);
-  } else if (G.phase === 'fortify' && !G.players[G.cur]!.ai) for (const v of reach(G.sel, p)) s.add(v);
+  } else if (G.phase === 'fortify' && !G.players[G.cur]!.ai) for (const v of reach(G.sel, p, moveDepth(p))) s.add(v);
   return s;
 }
 
@@ -371,7 +410,7 @@ export function gTap(t: number) {
     else bus.toast(G.sel < 0 ? 'Wähle zuerst ein eigenes Gebiet' : 'Dieses Gebiet grenzt nicht an');
   } else if (G.phase === 'fortify') {
     if (t < 0 || G.owner[t] !== p) G.sel = G.tgt = -1;
-    else if (G.sel >= 0 && t !== G.sel && reach(G.sel, p).has(t)) {
+    else if (G.sel >= 0 && t !== G.sel && reach(G.sel, p, moveDepth(p)).has(t)) {
       G.tgt = t;
       G.fv = G.armies[G.sel]! - 1;
     } else if (G.armies[t]! > 1) {
@@ -389,6 +428,7 @@ export async function humanAttack(blitz: boolean) {
   if (!G || G.anim || G.sel < 0 || G.tgt < 0 || G.armies[G.sel]! < 2) return;
   const tok = G.tok, a = G.sel, d = G.tgt;
   G.anim = true;
+  preAttack(a, d);
   bus.dock();
   let i = 0, won = false;
   while (G.armies[a]! > 1 && !won) {

@@ -1,0 +1,178 @@
+/* ---------- Kronenfeldzug: Datentypen des Roguelite-Modus ---------- */
+
+export type StatKey = 'heer' | 'nachschub' | 'angriff' | 'verteidigung' | 'beweglichkeit' | 'glueck' | 'steuern';
+export type Stats = Record<StatKey, number>;
+
+/** 0 Gewöhnlich, 1 Selten, 2 Episch, 3 Legendär */
+export type Rarity = 0 | 1 | 2 | 3;
+export type Terrain = 'flach' | 'wald' | 'berg';
+export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' | 'toten' | 'kueste';
+export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
+export type MissionId = 'halten' | 'landnahme' | 'region';
+export type BossId = 'kriegsherr';
+export type OfferKind = 'general' | 'relic' | 'order';
+export type Outcome = 'sieg' | 'teil' | 'niederlage';
+
+export interface Volk {
+  id: VolkId;
+  name: string;
+  staerke: string;
+  schwaeche: string;
+  stil: string;
+  /** Im Prototyp spielbar */
+  playable: boolean;
+  stats: Stats;
+  /** Zusätzliche Auswahl bei jeder Beförderung */
+  promoExtra?: number;
+  /** Zusätzliche Verteidigung in Bergen */
+  bergDef?: number;
+}
+
+/** Wirkung eines Relikts oder Set-Bonus auf die Werte. */
+export interface Mods {
+  stats?: Partial<Stats>;
+  /** Faktor auf Gold aus Gebieten und Beute (0.2 = +20 %) */
+  gold?: number;
+  /** Faktor auf Beute pro Eroberung */
+  loot?: number;
+  /** Neuwürfe pro Zug */
+  rerolls?: number;
+  /** Faktor auf den Nachschub */
+  nachMul?: number;
+  /** Faktor auf die Heeresgröße */
+  heerMul?: number;
+  /** Zusätzliche Einsätze des Sturmrufers */
+  storms?: number;
+}
+
+export interface GeneralDef {
+  id: string;
+  name: string;
+  cls: GenClass;
+  rarity: Rarity;
+  text: (tier: number) => string;
+}
+
+export interface RelicDef {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  text: string;
+  mods: Mods;
+}
+
+export interface OrderDef {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  text: string;
+}
+
+export interface Offer {
+  kind: OfferKind;
+  id: string;
+  rarity: Rarity;
+  price: number;
+  locked?: boolean;
+  sold?: boolean;
+}
+
+export interface OwnedGeneral {
+  id: string;
+  /** Stufe 1 bis 4 */
+  tier: number;
+}
+
+export interface MissionOffer {
+  id: MissionId;
+  /** Landnahme: geforderte Gebiete */
+  target?: number;
+}
+
+export interface PromoOption {
+  stat: StatKey;
+  v: number;
+}
+
+export interface BattleRecord {
+  n: number;
+  outcome: Outcome;
+  gold: number;
+}
+
+export interface BattleResult {
+  outcome: Outcome;
+  /** Gold aus Gebieten, Beute und Steuern während des Gefechts */
+  earned: number;
+  /** Missionsbonus (0 bei Teilerfolg) */
+  bonus: number;
+  missionDone: boolean;
+  /** Belohnungs-Relikt (Mission Region) */
+  relic?: string;
+}
+
+export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
+
+export interface Run {
+  seed: number;
+  volk: VolkId;
+  /** Nummer des aktuellen oder nächsten Gefechts (ab 1) */
+  n: number;
+  length: number;
+  stage: RunStage;
+  /** Grundwerte inklusive Beförderungen */
+  stats: Stats;
+  gold: number;
+  generals: OwnedGeneral[];
+  relics: string[];
+  orders: string[];
+  missions: MissionOffer[];
+  mission: MissionOffer | null;
+  promo: PromoOption[];
+  shop: Offer[];
+  rerolls: number;
+  result: BattleResult | null;
+  history: BattleRecord[];
+}
+
+/** Zustand eines laufenden Gefechts, hängt an Game.battle. */
+export interface Battle {
+  n: number;
+  limit: number;
+  capital: number;
+  mission: MissionOffer;
+  /** Mission Region: Index der Zielregion */
+  region: number;
+  terrain: Terrain[];
+  coast: boolean[];
+  /** Spielerindex der Grenzhorden */
+  horde: number;
+  /** Spielerindex der Freien Lande (neutral, ziehen nie) */
+  neutral: number;
+  /** Spielerindex des Bosses oder -1 */
+  boss: number;
+  bossId: BossId | null;
+  elite: boolean;
+  /** Angekündigte Gebiete der nächsten Randwelle */
+  waves: number[];
+  /** Gold, das im Gefecht verdient wurde */
+  earned: number;
+  /** Schwierigkeitsfaktor für den Nachschub der KI */
+  diff: number;
+  /** Verbleibende Verschiebungen in diesem Zug */
+  moves: number;
+  /** Neuwürfe in diesem Zug übrig */
+  rerolls: number;
+  /** Hinterhalt bereit (true) oder aktiv gegen ein Paar "a-d" */
+  ambush: boolean | string;
+  /** Fraktion, die wegen Waffenruhe einen Zug aussetzt */
+  truce: number;
+  /** Geschütztes Gebiet (Sturmrufer) und Runde, bis zu der es gilt */
+  shield: number;
+  shieldUntil: number;
+  storms: number;
+  /** Befehlskarten, die schon gespielt wurden */
+  used: string[];
+  /** Ergebnis, sobald das Gefecht vorbei ist */
+  outcome?: Outcome;
+}

@@ -10,6 +10,7 @@ import * as A from './actions.ts';
 import { pickImage, pickMap } from './files.ts';
 import { icon, type IconName } from './icons.ts';
 import { act, openModal } from './modal.ts';
+import { abandonRun, openArmy, openOrders } from './run.ts';
 
 /* ---------- Dialoge ---------- */
 
@@ -95,6 +96,21 @@ export function regList() {
 
 export function openMenu() {
   const g = S.mode === 'game', G = S.G, P = S.P!;
+  if (S.run) {
+    const inBattle = !!G?.battle && !G.over;
+    void openModal(html`<h3>Kronenfeldzug${inBattle ? `, ${P.name}` : ''}</h3>
+      <div class="menu">
+        ${S.run.stage !== 'volk' ? html`<button @click=${act(openArmy)}>Heer ansehen</button>` : ''}
+        ${inBattle ? html`<button @click=${act(openOrders)}>Befehle</button><button @click=${act(regList)}>Regionen und Boni</button>` : ''}
+        <button @click=${act(openSkins)}>Design wechseln</button>
+        ${SK().paint && opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
+        <button @click=${act(A.toggleDiceMode)}>Würfel: ${opt.dice === 'table' ? 'echte 3D-Würfel' : 'kompakt im Kasten'}</button>
+        ${S.run.stage !== 'over' && S.run.stage !== 'won' ? html`<button @click=${act(abandonRun)}>Feldzug aufgeben</button>` : ''}
+        <button @click=${act(A.toTitle)}>Zum Titelbild</button>
+        <button class="pri" @click=${act(() => {})}>Weiter</button>
+      </div>`);
+    return;
+  }
   void openModal(html`<h3>${P.name}${G ? `, Runde ${G.turn}` : ''}</h3>
     <div class="menu">
       ${g && G

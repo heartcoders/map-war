@@ -1,0 +1,259 @@
+import { shuffle } from '../util.ts';
+import {
+  GENERALS, GENERAL_SLOTS, MISSIONS, ORDERS, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  generalOf, isBoss, isElite, relicOf, volkOf,
+} from './data.ts';
+import type { BattleResult, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+
+/* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
+
+type Rnd = () => number;
+
+export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH): Run {
+  return {
+    seed, volk: 'land', n: 1, length, stage: 'volk',
+    stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], orders: [],
+    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [],
+  };
+}
+
+export function chooseVolk(run: Run, id: VolkId, r: Rnd = Math.random) {
+  const v = volkOf(id);
+  run.volk = id;
+  run.stats = { ...v.stats };
+  run.stage = 'mission';
+  run.missions = rollMissions(run, r);
+  run.mission = run.missions.length ? null : { id: 'halten' };
+}
+
+/* ---------- Missionen ---------- */
+
+export const landTarget = (n: number) => 6 + Math.floor(n / 5);
+
+/** Zwei Missionen zur Wahl; vor einem Boss gibt es keine Wahl. */
+export function rollMissions(run: Run, r: Rnd = Math.random): MissionOffer[] {
+  if (isBoss(run.n, run.length)) return [];
+  const ids = shuffle<MissionOffer['id']>(['halten', 'landnahme', 'region'], r).slice(0, 2);
+  return ids.map((id) => (id === 'landnahme' ? { id, target: landTarget(run.n) } : { id }));
+}
+
+export function chooseMission(run: Run, i: number) {
+  run.mission = run.missions[i] ?? { id: 'halten' };
+  run.stage = 'battle';
+}
+
+export const missionGold = (run: Run, m: MissionOffer) => MISSIONS[m.id].gold + Math.floor(run.n / 2);
+
+/* ---------- Werte ---------- */
+
+export interface Eff extends Stats {
+  goldMul: number;
+  lootMul: number;
+  rerolls: number;
+  storms: number;
+  /** Summe der Stufen je General */
+  tiers: Record<string, number>;
+  /** Höchste Stufe je General */
+  top: Record<string, number>;
+  sets: Partial<Record<GenClass, number>>;
+}
+
+function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }) {
+  for (const [k, v] of Object.entries(m.stats || {})) e[k as StatKey] += v;
+  e.goldMul += m.gold || 0;
+  e.lootMul += m.loot || 0;
+  e.rerolls += m.rerolls || 0;
+  e.storms += m.storms || 0;
+  mul.nach += m.nachMul || 0;
+  mul.heer += m.heerMul || 0;
+}
+
+/** Wirksame Werte: Grundwerte, Beförderungen, Relikte, Generäle und Set-Boni. */
+export function eff(run: Run): Eff {
+  const e: Eff = { ...run.stats, goldMul: 1, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
+  for (const id of run.relics) addMods(e, relicOf(id).mods, mul);
+  const cnt: Partial<Record<GenClass, number>> = {};
+  for (const g of run.generals) {
+    e.tiers[g.id] = (e.tiers[g.id] || 0) + g.tier;
+    e.top[g.id] = Math.max(e.top[g.id] || 0, g.tier);
+    const c = generalOf(g.id).cls;
+    cnt[c] = (cnt[c] || 0) + 1;
+  }
+  e.nachschub += 2 * (e.tiers.quartier || 0);
+  if (e.top.sturm) e.storms += e.top.sturm >= 3 ? 2 : 1;
+  for (const [c, n] of Object.entries(cnt) as [GenClass, number][]) {
+    const lv = Math.min(3, Math.floor(n / 2));
+    if (lv) {
+      e.sets[c] = lv;
+      addMods(e, SET_BONUS[c].mods(lv), mul);
+    }
+  }
+  e.rerolls += Math.floor(Math.max(0, e.glueck) / 3);
+  e.nachschub = Math.max(1, Math.round(e.nachschub * mul.nach));
+  e.heer = Math.max(3, Math.round(e.heer * mul.heer));
+  e.beweglichkeit = Math.max(1, e.beweglichkeit);
+  e.steuern = Math.max(0, e.steuern);
+  e.glueck = Math.max(0, e.glueck);
+  return e;
+}
+
+/* ---------- Gefechtsende ---------- */
+
+/** Ergebnis eines Gefechts verbuchen. */
+export function settle(run: Run, outcome: Outcome, earned: number, missionDone: boolean, r: Rnd = Math.random): BattleResult {
+  const m = run.mission ?? { id: 'halten' as const }, e = eff(run);
+  let bonus = 0, relic: string | undefined;
+  if (outcome === 'sieg') {
+    bonus = Math.round(missionGold(run, m) * e.goldMul);
+    if (isBoss(run.n, run.length)) bonus += 20 + run.n;
+    if (m.id === 'region') relic = randomRelic(1, r);
+    if (isElite(run.n, run.length)) relic = randomRelic(2, r);
+  }
+  if (relic) run.relics.push(relic);
+  run.gold += earned + bonus;
+  const res: BattleResult = { outcome, earned, bonus, missionDone, relic };
+  run.result = res;
+  run.history.push({ n: run.n, outcome, gold: earned + bonus });
+  run.stage = 'result';
+  return res;
+}
+
+function randomRelic(rarity: Rarity, r: Rnd) {
+  const pool = RELICS.filter((x) => x.rarity === rarity);
+  return pool[(r() * pool.length) | 0]!.id;
+}
+
+/** Nach der Ergebnisanzeige: Beförderung, Run-Ende oder Sieg. */
+export function afterResult(run: Run, r: Rnd = Math.random) {
+  const o = run.result?.outcome;
+  if (o === 'niederlage') run.stage = 'over';
+  else if (run.n >= run.length) run.stage = 'won';
+  else {
+    run.stage = 'promo';
+    run.promo = promoOptions(run, r);
+  }
+}
+
+/* ---------- Beförderung ---------- */
+
+export function promoOptions(run: Run, r: Rnd = Math.random): PromoOption[] {
+  const n = 4 + (volkOf(run.volk).promoExtra || 0);
+  return shuffle(Object.keys(PROMO_STEP) as StatKey[], r)
+    .slice(0, n)
+    .map((stat) => ({ stat, v: PROMO_STEP[stat] }));
+}
+
+export function promote(run: Run, i: number, r: Rnd = Math.random) {
+  const o = run.promo[i];
+  if (o) run.stats[o.stat] += o.v;
+  run.promo = [];
+  run.stage = 'shop';
+  run.rerolls = 0;
+  run.shop = rollShop(run, r);
+}
+
+/* ---------- Shop ---------- */
+
+export const maxRarity = (n: number) => RARITY_FROM.filter((f) => n >= f).length - 1;
+
+export function rollRarity(run: Run, r: Rnd = Math.random): Rarity {
+  const L = eff(run).glueck, top = maxRarity(run.n), w = [100, 28 + 5 * L, 9 + 3 * L, 3 + 2 * L].slice(0, top + 1);
+  let x = r() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < w.length; i++) if ((x -= w[i]!) < 0) return i as Rarity;
+  return 0;
+}
+
+export const priceOf = (n: number, kind: OfferKind, rarity: Rarity) => Math.round(RARITY_PRICE[rarity] * (1 + 0.08 * (n - 1)) * (kind === 'order' ? 0.6 : 1));
+
+function rollOffer(run: Run, r: Rnd): Offer {
+  const rar = rollRarity(run, r);
+  const pool: { kind: OfferKind; id: string }[] = [
+    ...GENERALS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'general' as const, id: x.id })),
+    ...RELICS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'relic' as const, id: x.id })),
+    ...ORDERS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'order' as const, id: x.id })),
+  ];
+  const p = pool[(r() * pool.length) | 0]!;
+  return { ...p, rarity: rar, price: priceOf(run.n, p.kind, rar) };
+}
+
+/** Neue Angebote; gesperrte bleiben liegen. */
+export function rollShop(run: Run, r: Rnd = Math.random): Offer[] {
+  const keep = run.shop.filter((o) => o.locked && !o.sold);
+  const out = keep.slice(0, SHOP_SIZE);
+  while (out.length < SHOP_SIZE) out.push(rollOffer(run, r));
+  return out;
+}
+
+/** Das erste Neuwürfeln kostet wenig, jedes weitere im selben Shop mehr. */
+export const rerollCost = (run: Run) => 1 + Math.floor(run.n / 3) + run.rerolls * (1 + Math.floor(run.n / 5));
+
+export function reroll(run: Run, r: Rnd = Math.random) {
+  const c = rerollCost(run);
+  if (run.gold < c) return false;
+  run.gold -= c;
+  run.rerolls++;
+  run.shop = rollShop(run, r);
+  return true;
+}
+
+export function toggleLock(run: Run, i: number) {
+  const o = run.shop[i];
+  if (o && !o.sold) o.locked = !o.locked;
+}
+
+/** Zwei gleiche Generäle derselben Stufe werden zu einem der nächsten Stufe. */
+export function mergeGenerals(run: Run) {
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let i = 0; i < run.generals.length && !changed; i++)
+      for (let j = i + 1; j < run.generals.length; j++) {
+        const a = run.generals[i]!, b = run.generals[j]!;
+        if (a.id === b.id && a.tier === b.tier && a.tier < 4) {
+          a.tier++;
+          run.generals.splice(j, 1);
+          changed = true;
+          break;
+        }
+      }
+  }
+}
+
+export function canBuy(run: Run, i: number): string | null {
+  const o = run.shop[i];
+  if (!o || o.sold) return 'Schon gekauft';
+  if (run.gold < o.price) return 'Zu wenig Gold';
+  if (o.kind === 'general' && run.generals.length >= GENERAL_SLOTS && !run.generals.some((g) => g.id === o.id && g.tier === 1))
+    return 'Alle Plätze für Generäle sind belegt';
+  return null;
+}
+
+export function buy(run: Run, i: number) {
+  if (canBuy(run, i)) return false;
+  const o = run.shop[i]!;
+  run.gold -= o.price;
+  o.sold = true;
+  o.locked = false;
+  if (o.kind === 'general') {
+    run.generals.push({ id: o.id, tier: 1 });
+    mergeGenerals(run);
+  } else if (o.kind === 'relic') run.relics.push(o.id);
+  else run.orders.push(o.id);
+  return true;
+}
+
+/** General verkaufen (halber Preis), um einen Platz freizumachen. */
+export function sellGeneral(run: Run, i: number) {
+  const g = run.generals[i];
+  if (!g) return;
+  run.gold += Math.floor((priceOf(run.n, 'general', generalOf(g.id).rarity) * 2 ** (g.tier - 1)) / 2);
+  run.generals.splice(i, 1);
+}
+
+export function leaveShop(run: Run, r: Rnd = Math.random) {
+  run.n++;
+  run.shop = run.shop.filter((o) => o.locked && !o.sold);
+  run.result = null;
+  run.stage = 'mission';
+  run.missions = rollMissions(run, r);
+  run.mission = run.missions.length ? null : { id: 'halten' };
+}

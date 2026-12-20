@@ -8,6 +8,9 @@ import { DockedElement } from './base.ts';
 import { openCards } from './dialogs.ts';
 import { screen } from './dock.ts';
 import { icon } from './icons.ts';
+import { openOrders } from './run.ts';
+import { missionProgress, moveDepth } from '../run/battle.ts';
+import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
 const SPEEDS = ['Langsam', 'Normal', 'Schnell'];
 const winner = () => {
@@ -39,7 +42,9 @@ export class KkCommand extends DockedElement {
       const set = findSet(pl.cards), lost = (G.recap || []).filter((e) => e.type === 'att' && e.won && e.q === G.cur).length;
       O = orb(A.reinforceAll, G.left, G.sel >= 0 && G.owner[G.sel] === G.cur ? 'Alle hierhin' : 'Armeen setzen');
       L = sat(A.cycleStep, G.step === 'all' ? 'alle' : '×' + G.step, 'pro Tipp');
-      Rt = sat(openCards, icon('card'), set ? 'Tausch möglich' : pl.cards.length + (pl.cards.length === 1 ? ' Karte' : ' Karten'), set ? 'glow' : '');
+      Rt = G.battle
+        ? sat(openOrders, icon('scroll'), (S.run?.orders.length || 0) + ' Befehle', S.run?.orders.length || G.battle.storms ? 'glow' : '')
+        : sat(openCards, icon('card'), set ? 'Tausch möglich' : pl.cards.length + (pl.cards.length === 1 ? ' Karte' : ' Karten'), set ? 'glow' : '');
       hint = html`${G.recap && G.recap.length
           ? html`<button class="pill" @click=${replay}>${icon('play')}Rückblick${lost ? `: ${lost} verloren` : ''}</button><button class="pill" @click=${A.toggleRecap}>${G.showRecap ? 'Pfeile aus' : 'Pfeile an'}</button>`
           : ''}<span class="full">Tippe deine Gebiete an, um Armeen zu setzen</span>`;
@@ -59,6 +64,7 @@ export class KkCommand extends DockedElement {
       } else {
         O = orb(A.toFortify, icon('next'), 'Weiter');
         Rt = sat(A.endTurnAction, icon('check'), 'Zug beenden');
+        if (G.battle) L = sat(openOrders, icon('scroll'), 'Befehle');
         hint = G.sel >= 0 ? 'Tippe ein leuchtendes Nachbargebiet an' : 'Wähle ein eigenes Gebiet mit mindestens 2 Armeen';
       }
     } else if (G.sel >= 0 && G.tgt >= 0) {
@@ -68,7 +74,9 @@ export class KkCommand extends DockedElement {
       Rt = sat(() => A.nudgeFortify(1), '+', 'mehr');
     } else {
       O = orb(A.endTurnAction, icon('check'), 'Zug beenden');
-      hint = G.sel >= 0 ? 'Tippe das Zielgebiet an' : 'Verlege einmal Armeen zwischen verbundenen Gebieten';
+      const depth = moveDepth(G.cur), far = depth === Infinity ? 'zwischen verbundenen Gebieten' : depth === 1 ? 'in ein Nachbargebiet' : `bis zu ${depth} Gebiete weit`;
+      hint = G.sel >= 0 ? 'Tippe das Zielgebiet an' : `Verlege ${G.battle && G.battle.moves > 1 ? `noch ${G.battle.moves}-mal` : 'einmal'} Armeen ${far}`;
+      if (G.battle) L = sat(openOrders, icon('scroll'), 'Befehle');
     }
     return html`${hint ? html`<div class="hint">${hint}</div>` : ''}<div class="deck">${L}${O}${Rt}</div>`;
   }
@@ -85,9 +93,11 @@ export class KkPhase extends DockedElement {
       this.style.removeProperty('--pc');
       return nothing;
     }
-    const G = S.G!, w = winner(), who = G.players[w >= 0 ? w : G.cur]!;
+    const G = S.G!, w = winner(), who = G.players[w >= 0 ? w : G.cur]!, B = G.battle;
     this.style.setProperty('--pc', playerColor(w >= 0 ? w : G.cur));
-    return html`<small>${who.name}</small><b>${WORD[G.phase]}</b>`;
+    return html`<small>${who.name}</small><b>${WORD[G.phase]}</b>${B
+        ? html`<em>Zug ${Math.min(G.turn, B.limit)}/${B.limit} · ${missionProgress()}</em>`
+        : ''}`;
   }
   protected override updated() {
     const G = S.G;
@@ -116,9 +126,10 @@ export class KkCall extends DockedElement {
     R.callT = d >= 0 ? d : a;
     this.hidden = false;
     flags.dirty = true;
-    if (d < 0) return html`<b>${nm(a)}</b><span>${G!.armies[a]} Armeen</span>`;
+    const B = G!.battle, tag = (t: number) => (B ? `${t === B.capital ? 'Hauptstadt · ' : ''}${TERRAIN_NAMES[B.terrain[t]!]}${B.coast[t] ? ', Küste' : ''}` : '');
+    if (d < 0) return html`<b>${nm(a)}</b><span>${G!.armies[a]} Armeen${B ? ' · ' + tag(a) : ''}</span>`;
     if (G!.phase === 'attack')
-      return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %</span>`;
+      return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}${B ? ` · ${tag(d)}` : `, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %`}</span>`;
     return html`<b>${nm(a)} nach ${nm(d)}</b><span>${G!.armies[a]! - 1} verfügbar</span>`;
   }
 }

@@ -5,10 +5,20 @@ import { skin } from '../skins.ts';
 import { S } from '../state.ts';
 import { updateDocked } from './base.ts';
 
-export type Screen = 'none' | 'title' | 'edit' | 'game' | 'setup';
+export type Screen = 'none' | 'title' | 'edit' | 'game' | 'setup' | 'run';
 /** Aktueller Bildschirm; 'none', solange noch keine Karte geladen ist. */
 export const screen = (): Screen =>
-  !S.P || !S.P.lab ? 'none' : S.titleOn ? 'title' : S.mode === 'edit' ? 'edit' : S.G ? 'game' : 'setup';
+  !S.P || !S.P.lab
+    ? 'none'
+    : S.titleOn
+      ? 'title'
+      : S.run && (S.run.stage !== 'battle' || !S.G?.battle)
+        ? 'run'
+        : S.mode === 'edit'
+          ? 'edit'
+          : S.G
+            ? 'game'
+            : 'setup';
 
 let namesKey = '', lastScr = '', scheduled = false;
 

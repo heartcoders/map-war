@@ -278,6 +278,61 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
+/** Kronenfeldzug: Hauptstadt, angekündigte Wellen und Sturmschild. */
+function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
+  const C = R.C, G = S.G!, B = G.battle!;
+  if (!reduced && !G.over && B.waves.length) flags.dirty = true;
+  C.save();
+  for (const t of B.waves) {
+    const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5;
+    C.setLineDash([5 * MK, 4 * MK]);
+    C.lineDashOffset = reduced ? 0 : -tm * 18;
+    C.strokeStyle = '#ff6b5b';
+    C.globalAlpha = 0.55 + 0.45 * k;
+    C.lineWidth = 2.4;
+    C.beginPath();
+    C.arc(x, y, 27 * MK, 0, 7);
+    C.stroke();
+    C.setLineDash([]);
+    C.globalAlpha = 1;
+    C.font = `700 ${Math.round(13 * MK + 3)}px ${SK().font}`;
+    C.lineWidth = 3;
+    C.strokeStyle = SK().ink;
+    C.strokeText('Welle', x, y + 36 * MK);
+    C.fillStyle = '#ff8a7a';
+    C.fillText('Welle', x, y + 36 * MK);
+  }
+  if (B.shield >= 0 && G.turn <= B.shieldUntil) {
+    const [x, y] = Sx(B.shield);
+    C.strokeStyle = '#9fd8ff';
+    C.lineWidth = 3;
+    C.globalAlpha = 0.6 + 0.3 * Math.sin(tm * 3);
+    C.beginPath();
+    C.arc(x, y, 24 * MK, 0, 7);
+    C.stroke();
+    C.globalAlpha = 1;
+  }
+  if (G.owner[B.capital] === 0) {
+    const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;
+    C.beginPath();
+    C.moveTo(x - w, y + h);
+    C.lineTo(x - w, y - h * 0.4);
+    C.lineTo(x - w * 0.5, y + h * 0.15);
+    C.lineTo(x, y - h);
+    C.lineTo(x + w * 0.5, y + h * 0.15);
+    C.lineTo(x + w, y - h * 0.4);
+    C.lineTo(x + w, y + h);
+    C.closePath();
+    C.fillStyle = '#f2c14e';
+    C.strokeStyle = '#3a2508';
+    C.lineWidth = 1.6;
+    C.lineJoin = 'round';
+    C.fill();
+    C.stroke();
+  }
+  C.restore();
+}
+
 export function draw(now: number) {
   flags.dirty = false;
   const cv = R.cv, C = R.C, dpr = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
@@ -441,6 +496,7 @@ export function draw(now: number) {
         C.globalAlpha = 1;
       }
     }
+    if (G!.battle) battleMarks(Sx, MK, tm);
     for (let i = FX.length - 1; i >= 0; i--) {
       const f = FX[i]!, q = (now - f.t0!) / f.dur;
       if (q >= 1 || !P.T[f.t]) {

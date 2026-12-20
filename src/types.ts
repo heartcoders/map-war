@@ -1,3 +1,5 @@
+import type { Battle, Run } from './run/types.ts';
+
 export interface Territory {
   name: string;
   region: number;
@@ -45,6 +47,8 @@ export interface Project {
   dist?: Int16Array;
   bb?: number[];
   landN?: number;
+  /** Erzeugte Welt (Gelände wird gemalt statt aus dem Bild übernommen) */
+  gen?: boolean;
 }
 
 /** Format der Kartendatei (.kartenkrieg.json) */
@@ -61,6 +65,7 @@ export interface ProjectFile {
   del: number[];
   sea?: number;
   raw?: boolean;
+  gen?: boolean;
 }
 
 export interface Player {
@@ -133,6 +138,8 @@ export interface Game {
   showRecap: boolean;
   fast?: boolean;
   dsty?: (string | null)[];
+  /** Gefecht im Kronenfeldzug */
+  battle?: Battle;
 }
 
 export type Tool = 'select' | 'paint' | 'split' | 'merge' | 'link' | 'regions' | 'detect';
@@ -143,4 +150,5 @@ export interface Snapshot {
   game?: Game | null;
   mode?: Mode;
   tool?: Tool;
+  run?: Run | null;
 }

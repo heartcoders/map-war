@@ -31,6 +31,13 @@ const I = {
   reg: '<path d="M2 5l4-2 4 2 4-2v8l-4 2-4-2-4 2z"/>',
   wand: '<path d="M3 13l7-7M10 1.5v3M8.5 3h3M13 7v2.4M11.8 8.2h2.4"/>',
   undo: '<path d="M5 3L2 6l3 3"/><path d="M2 6h7a4 4 0 010 8H6"/>',
+  coin: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v6M6.2 6.6c.4-.8 3.2-.9 3.4.3.2 1.4-3.6.9-3.4 2.4.2 1.2 3 1 3.4.2"/>',
+  crown: '<path d="M2.5 12.5V5l3 3L8 3.5 10.5 8l3-3v7.5z"/>',
+  scroll: '<path d="M4 2.5h8v9a2 2 0 01-2 2H4a1.5 1.5 0 010-3h6M4 2.5a1.5 1.5 0 000 3"/>',
+  lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>',
+  unlock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0"/>',
+  reroll: '<path d="M13 8a5 5 0 11-1.5-3.6M13 2.5v3h-3"/>',
+  storm: '<path d="M4 9a3 3 0 01.5-6 4 4 0 017.5 1.5A2.5 2.5 0 0111.5 9M8 9l-1.5 3h3L8 15"/>',
 } as const;
 export type IconName = keyof typeof I;
 export const icon = (k: IconName) => html`<svg viewBox="0 0 16 16" aria-hidden="true">${unsafeSVG(I[k])}</svg>`;

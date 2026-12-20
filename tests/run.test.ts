@@ -1,0 +1,148 @@
+import { describe, expect, test } from 'bun:test';
+import { aiTurn } from '../src/game/ai.ts';
+import { reach } from '../src/game/rules.ts';
+import { ME, bump, missionDone, resolve, startBattle } from '../src/run/battle.ts';
+import { GENERAL_SLOTS, RARITY_FROM, SHOP_SIZE } from '../src/run/data.ts';
+import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
+import {
+  afterResult, buy, chooseMission, chooseVolk, eff, leaveShop, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
+} from '../src/run/run.ts';
+import { S, alive, opt } from '../src/state.ts';
+import { rng } from '../src/util.ts';
+
+describe('Kronenfeldzug: Karten', () => {
+  test('frische Karte mit 12–20 Gebieten in 2–3 Regionen', () => {
+    for (const seed of [1, 42, 777]) {
+      const P = battleMap(seed, 'Test');
+      const n = alive().length;
+      expect(n).toBeGreaterThanOrEqual(MAP_MIN);
+      expect(n).toBeLessThanOrEqual(MAP_MAX);
+      expect(P.R.length).toBeGreaterThanOrEqual(2);
+      expect(P.R.length).toBeLessThanOrEqual(3);
+      // alles zusammenhängend
+      const ids = alive(), seen = new Set([ids[0]!]), q = [ids[0]!];
+      for (let h = 0; h < q.length; h++) for (const b of P.adj[q[h]!]!) if (!seen.has(b)) (seen.add(b), q.push(b));
+      expect(seen.size).toBe(n);
+    }
+  }, 30000);
+});
+
+describe('Kronenfeldzug: Shop und Beförderung', () => {
+  const fresh = () => {
+    const run = newRun(5);
+    chooseVolk(run, 'land', rng(1));
+    return run;
+  };
+
+  test('Landvolk hat eine Auswahl mehr', () => {
+    const run = fresh();
+    expect(promoOptions(run, rng(2)).length).toBe(5);
+    chooseVolk(run, 'stein', rng(1));
+    expect(promoOptions(run, rng(2)).length).toBe(4);
+    expect(eff(run).verteidigung).toBe(2);
+    expect(eff(run).beweglichkeit).toBe(1);
+  });
+
+  test('Neuwürfeln wird teurer, Sperren bleibt liegen', () => {
+    const run = fresh();
+    run.gold = 100;
+    promote(run, 0, rng(3));
+    expect(run.shop.length).toBe(SHOP_SIZE);
+    const c0 = rerollCost(run);
+    toggleLock(run, 0);
+    const kept = run.shop[0]!;
+    expect(reroll(run, rng(4))).toBe(true);
+    expect(rerollCost(run)).toBeGreaterThan(c0);
+    expect(run.shop[0]).toBe(kept);
+    leaveShop(run, rng(5));
+    expect(run.n).toBe(2);
+    run.stage = 'promo';
+    run.promo = promoOptions(run, rng(6));
+    promote(run, 0, rng(7));
+    expect(run.shop[0]!.id).toBe(kept.id);
+    expect(run.shop.length).toBe(SHOP_SIZE);
+  });
+
+  test('Preise steigen, Seltenheit erst ab bestimmten Gefechten', () => {
+    expect(priceOf(10, 'relic', 0)).toBeGreaterThan(priceOf(1, 'relic', 0));
+    expect(maxRarity(1)).toBe(0);
+    expect(maxRarity(RARITY_FROM[1])).toBe(1);
+    expect(maxRarity(RARITY_FROM[3])).toBe(3);
+    const run = fresh();
+    for (let i = 0; i < 30; i++) for (const o of rollShop(run, rng(i))) expect(o.rarity).toBe(0);
+  });
+
+  test('zwei gleiche Generäle werden zusammengelegt, höchstens 6 Plätze', () => {
+    const run = fresh();
+    run.gold = 1000;
+    run.shop = [
+      { kind: 'general', id: 'quartier', rarity: 0, price: 5 },
+      { kind: 'general', id: 'quartier', rarity: 0, price: 5 },
+    ];
+    expect(buy(run, 0)).toBe(true);
+    expect(buy(run, 1)).toBe(true);
+    expect(run.generals).toEqual([{ id: 'quartier', tier: 2 }]);
+    expect(eff(run).nachschub).toBe(run.stats.nachschub + 4);
+    run.generals = Array.from({ length: GENERAL_SLOTS }, (_, i) => ({ id: ['belagerer', 'bogen', 'brand', 'sturm', 'quartier', 'belagerer'][i]!, tier: i === 5 ? 2 : 1 }));
+    run.shop = [{ kind: 'general', id: 'sturm', rarity: 1, price: 5 }, { kind: 'general', id: 'quartier', rarity: 0, price: 5 }];
+    // Platz voll, aber Sturmrufer I lässt sich zusammenlegen
+    expect(buy(run, 0)).toBe(true);
+    expect(run.generals.find((g) => g.id === 'sturm')!.tier).toBe(2);
+  });
+
+  test('Niederlage beendet den Run, Teilerfolg bringt keinen Missionsbonus', () => {
+    const run = fresh();
+    chooseMission(run, 0);
+    const r = settle(run, 'teil', 10, false, rng(1));
+    expect(r.bonus).toBe(0);
+    expect(run.gold).toBe(10);
+    afterResult(run);
+    expect(run.stage).toBe('promo');
+    settle(run, 'niederlage', 3, false, rng(1));
+    afterResult(run);
+    expect(run.stage).toBe('over');
+  });
+});
+
+describe('Kronenfeldzug: Würfel', () => {
+  test('+1 auf den höchsten Würfel, höchstens 6', () => {
+    expect(bump([5, 3, 1], 1)).toEqual([6, 3, 1]);
+    expect(bump([6, 3], 2)).toEqual([6, 4]);
+    expect(bump([2, 1], -3)).toEqual([1, 1]);
+    const r = resolve([6, 2], [5, 2]);
+    expect(r.ld).toBe(1);
+    expect(r.la).toBe(1);
+  });
+});
+
+describe('Kronenfeldzug: Gefecht', () => {
+  test('Gefecht läuft bis zum Zuglimit oder zur Niederlage', async () => {
+    opt.dice = 'tray';
+    const run = (S.run = newRun(99));
+    chooseVolk(run, 'stein', rng(1));
+    chooseMission(run, 0);
+    startBattle();
+    const G = S.G!, B = G.battle!;
+    expect(G.owner[B.capital]).toBe(ME);
+    expect(G.players.length).toBeGreaterThanOrEqual(3);
+    expect(alive().filter((t) => G.owner[t] === ME).length).toBeGreaterThanOrEqual(2);
+    // Verschieben nur 1 Gebiet weit (Steinvolk)
+    const far = reach(B.capital, ME, 1);
+    for (const t of far) expect(S.P!.adj[B.capital]!.includes(t)).toBe(true);
+    // Der Mensch spielt hier wie ein Computer
+    G.players[ME]!.ai = true;
+    G.fast = true;
+    void aiTurn();
+    const t0 = Date.now();
+    while (!G.over && Date.now() - t0 < 25000) {
+      G.fast = true;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(G.over).toBe(true);
+    expect(B.outcome).toBeDefined();
+    expect(G.turn).toBeLessThanOrEqual(B.limit + 1);
+    expect(run.stage).toBe('result');
+    if (B.outcome === 'sieg') expect(missionDone()).toBe(true);
+    if (B.outcome !== 'niederlage') expect(G.owner[B.capital]).toBe(ME);
+  }, 30000);
+});

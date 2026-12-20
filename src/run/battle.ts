@@ -1,0 +1,484 @@
+import { bus, redraw } from '../bus.ts';
+import { DICE_STYLES, armiesOf, beginTurn, blankGame, diceHooks, log, terrOf } from '../game/rules.ts';
+import { worldCanvas } from '../core/project.ts';
+import { S, alive, flags, opt, regMembers } from '../state.ts';
+import type { Game, Roll } from '../types.ts';
+import { reduced, rng, shuffle } from '../util.ts';
+import { FACTION_NAMES, HORDE_NAME, NEUTRAL_NAME, TURN_LIMIT, isBoss, isElite, orderOf, volkOf } from './data.ts';
+import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
+import { eff, settle } from './run.ts';
+import type { Battle, Outcome, Run } from './types.ts';
+
+/* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
+
+/** Der Mensch ist im Gefecht immer Spieler 0. */
+export const ME = 0;
+
+const B = (): Battle | undefined => S.G?.battle;
+const run = (): Run => S.run!;
+
+/* ---------- Aufbau ---------- */
+
+/** Karte erzeugen, Gebiete verteilen und das Gefecht beginnen. */
+export function startBattle() {
+  const R = run(), n = R.n, seed = (R.seed + n * 104729) >>> 0, r = rng(seed), e = eff(R), boss = isBoss(n, R.length), elite = isElite(n, R.length);
+  const P = battleMap(seed, `Gefecht ${n}`);
+  P.name = `Gefecht ${n}: ${P.R[0]?.name || 'Grenzland'}`;
+  if (typeof document !== 'undefined') {
+    // Bild für Anzeige und Spielstand (ohne DOM, z. B. in Tests, nicht nötig)
+    const c = worldCanvas({ W: P.W, H: P.H, px: P.px!, sx: [], sy: [] });
+    P.img = c.toDataURL('image/webp', 0.86);
+    S.imgEl = c;
+    flags.baseStale = flags.vecDirty = flags.namesDirty = true;
+  }
+  const ids = alive(), coast = coastOf(P), terrain = terrainOf(P, seed);
+  const nFac = boss ? 1 : n < 4 ? 1 : 2, names = shuffle(FACTION_NAMES.slice(), r);
+  const players = [{ name: volkOf(R.volk).name, ai: false }];
+  for (let i = 0; i < nFac; i++) players.push({ name: names[i]!, ai: true });
+  const horde = players.length;
+  players.push({ name: HORDE_NAME, ai: true });
+  const neutral = players.length;
+  players.push({ name: NEUTRAL_NAME, ai: true });
+  const bossP = boss ? players.length : -1;
+  if (boss) players.push({ name: 'Der Kriegsherr', ai: true });
+
+  if (S.G) S.G.tok++;
+  const G: Game = (S.G = blankGame(players));
+  G.dsty = G.players.map((pl) => (pl.ai ? DICE_STYLES[(r() * 5) | 0]! : null));
+
+  // Hauptstadt: möglichst im Inland und gut vernetzt
+  const inland = ids.filter((t) => !coast[t]), pool = inland.length ? inland : ids;
+  pool.sort((a, b) => P.adj[b]!.length - P.adj[a]!.length);
+  const capital = pool[Math.min(pool.length - 1, (r() * Math.min(3, pool.length)) | 0)]!;
+  const dCap = distFrom(P, capital);
+  const mine = [capital, ...shuffle(P.adj[capital]!.filter((t) => ids.includes(t)), r).slice(0, 2)];
+  for (const t of mine) G.owner[t] = ME;
+
+  // Heer verteilen: 40 % in die Hauptstadt, der Rest gleichmäßig
+  const total = Math.max(mine.length, e.heer), capA = Math.max(1, Math.ceil(total * 0.4)), rest = total - capA;
+  G.armies[capital] = capA;
+  mine.slice(1).forEach((t, i, a) => (G.armies[t] = Math.max(1, Math.floor(rest / a.length) + (i < rest % a.length ? 1 : 0))));
+
+  let free = ids.filter((t) => G.owner[t] < 0);
+  // Boss: ein großer Stapel auf dem fernsten Gebiet
+  if (boss) {
+    const far = free.slice().sort((a, b) => dCap[b]! - dCap[a]!)[0]!;
+    G.owner[far] = bossP;
+    G.armies[far] = Math.round(20 + n * 1.25);
+    free = free.filter((t) => t !== far);
+  }
+  // Horde beginnt auf einem fernen Küstengebiet
+  const hordeStart = free.filter((t) => coast[t]).sort((a, b) => dCap[b]! - dCap[a]!)[0];
+  if (hordeStart !== undefined) {
+    G.owner[hordeStart] = horde;
+    G.armies[hordeStart] = waveSize(n, 1, elite);
+    free = free.filter((t) => t !== hordeStart);
+  }
+  // Fraktionen wachsen von fernen Startpunkten aus
+  const seeds: number[] = [], seedD: number[][] = [];
+  const score = (t: number) => dCap[t]! + Math.min(9, ...seedD.map((d) => d[t]!)) * 1.5;
+  for (let f = 0; f < nFac && free.length; f++) {
+    const s = free.slice().sort((a, b) => score(b) - score(a))[0]!;
+    seeds.push(s);
+    seedD.push(distFrom(P, s));
+    G.owner[s] = 1 + f;
+    free = free.filter((t) => t !== s);
+  }
+  // Jede Fraktion bekommt etwa ein Viertel der Karte, weg von deiner Hauptstadt
+  const quota = Math.max(2, Math.round(ids.length * (nFac === 1 ? 0.3 : 0.25)));
+  for (let guard = 0; free.length && guard < 200; guard++) {
+    let grew = false;
+    for (let f = 0; f < nFac; f++) {
+      const own = ids.filter((t) => G.owner[t] === 1 + f);
+      if (own.length >= quota) continue;
+      const cand = free.filter((t) => P.adj[t]!.some((v) => own.includes(v))).sort((a, b) => dCap[b]! - dCap[a]!);
+      const t = cand[0];
+      if (t === undefined) continue;
+      G.owner[t] = 1 + f;
+      free = free.filter((x) => x !== t);
+      grew = true;
+    }
+    if (!grew) break;
+  }
+  // Der Rest sind Freie Lande: schwach besetzt, ziehen nie
+  for (const t of free) {
+    G.owner[t] = neutral;
+    G.armies[t] = 1 + (r() < 0.4 ? 1 : 0) + Math.floor(n / 6);
+  }
+  const diff = (1 + 0.06 * (n - 1)) * (elite ? 1.5 : 1);
+  for (let f = 0; f < nFac; f++) {
+    const own = ids.filter((t) => G.owner[t] === 1 + f);
+    own.forEach((t) => (G.armies[t] = 1));
+    let extra = Math.round(own.length * (0.6 + 0.08 * n) * diff);
+    const bord = own.filter((t) => P.adj[t]!.some((v) => G.owner[v] !== 1 + f)), pick = bord.length ? bord : own;
+    while (extra-- > 0) G.armies[pick[(r() * pick.length) | 0]!]!++;
+  }
+
+  const m = R.mission ?? { id: 'halten' as const };
+  const battle: Battle = (G.battle = {
+    n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? 'kriegsherr' : null, elite, waves: [], earned: 0, diff,
+    moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
+  });
+  const tax = Math.round(e.steuern * 2 * e.goldMul);
+  if (tax) {
+    battle.earned += tax;
+    log(`Steuern: +${tax} Gold`);
+  }
+  announceWaves();
+  G.cur = ME;
+  S.mode = 'game';
+  S.titleOn = false;
+  S.sel = -1;
+  S.needFit = true;
+  if (opt.dice === 'table' && !reduced) diceHooks.preload();
+  log(boss ? 'Der Kriegsherr marschiert auf deine Hauptstadt!' : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
+  bus.fit();
+  beginTurn();
+}
+
+/* ---------- Werte im Gefecht ---------- */
+
+export const waveSize = (n: number, round: number, elite: boolean) => Math.round((2 + Math.floor(n * 0.5) + (round - 1)) * (elite ? 1.3 : 1));
+
+/** Nachschub im Gefecht; null = Regeln der freien Partie. */
+export function battleIncome(p: number): number | null {
+  const b = B(), G = S.G!;
+  if (!b) return null;
+  if (p === b.horde || p === b.boss || p === b.neutral) return 0;
+  let v = p === ME ? eff(run()).nachschub : Math.round(Math.max(3, Math.floor(terrOf(p).length / 3)) * b.diff);
+  S.P!.R.forEach((reg, i) => {
+    const m = regMembers(i);
+    if (m.length && m.every((t) => G.owner[t] === p)) v += reg.bonus;
+  });
+  return v;
+}
+
+/** Wie weit der Mensch verschieben darf (Infinity außerhalb des Feldzugs). */
+export function moveDepth(p: number) {
+  return B() && p === ME ? eff(run()).beweglichkeit : Infinity;
+}
+
+/** Kann Gebiet t gerade angegriffen werden? (Sturmrufer) */
+export function attackable(t: number) {
+  const b = B();
+  return !b || b.shield !== t || S.G!.turn > b.shieldUntil;
+}
+
+/** Würfelzahl; Hinterhalt zwingt den Angreifer auf einen Würfel. */
+export function ambushed(a: number, d: number) {
+  const b = B(), G = S.G!;
+  if (!b || !b.ambush || G.owner[d] !== ME || G.owner[a] === ME) return false;
+  const k = `${a}-${d}`;
+  if (b.ambush === true) {
+    b.ambush = k;
+    log(`Hinterhalt! ${G.players[G.owner[a]!]!.name} greift mit nur einem Würfel an`);
+    bus.fx({ type: 'txt', t: d, tx: 'Hinterhalt', col: '#ffd27a', dur: 1400 });
+    return true;
+  }
+  if (b.ambush === k) return true;
+  b.ambush = false;
+  return false;
+}
+
+/** +k auf die k höchsten Würfel (1 bis 6), negativ entsprechend. */
+export function bump(dice: number[], k: number) {
+  const out = dice.slice();
+  if (!out.length || !k) return out;
+  for (let j = 0; j < Math.abs(k); j++) {
+    const i = j % out.length;
+    out[i] = Math.max(1, Math.min(6, out[i]! + Math.sign(k)));
+  }
+  return out.sort((x, y) => y - x);
+}
+
+export function resolve(ad: number[], dd: number[]): Roll {
+  let la = 0, ld = 0;
+  for (let i = 0; i < Math.min(ad.length, dd.length); i++) {
+    if (ad[i]! > dd[i]!) ld++;
+    else la++;
+  }
+  return { ad, dd, la, ld, an: ad.length };
+}
+
+const d6 = () => (1 + Math.random() * 6) | 0;
+
+/** Werte, Generäle, Relikte und Volk auf einen Wurf anwenden. */
+export function modRoll(a: number, d: number, r: Roll): Roll {
+  const b = B(), G = S.G!;
+  if (!b) return r;
+  const R = run(), e = eff(R), v = volkOf(R.volk);
+  let ad = r.ad, dd = r.dd, aB = 0, dB = 0;
+  if (G.owner[a] === ME) {
+    aB += e.angriff;
+    if (e.tiers.belagerer && G.armies[d]! >= 5) aB += e.tiers.belagerer;
+    // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
+    if (b.rerolls > 0 && r.la > 0) {
+      const re = Array.from({ length: ad.length }, d6).sort((x, y) => y - x);
+      if (resolve(bump(re, aB), bump(dd, 0)).la < resolve(bump(ad, aB), bump(dd, 0)).la) {
+        ad = re;
+        b.rerolls--;
+        bus.fx({ type: 'txt', t: a, tx: 'Neuwurf', col: '#ffd27a', dur: 1100 });
+      }
+    }
+  }
+  if (G.owner[d] === ME) {
+    dB += e.verteidigung;
+    if (v.bergDef && b.terrain[d] === 'berg') dB += v.bergDef;
+    // Die Hauptstadt ist befestigt
+    if (d === b.capital) dB += 1;
+  }
+  if (aB) ad = bump(ad, aB);
+  if (dB) dd = bump(dd, dB);
+  if (aB > 0 && G.owner[a] === ME) bus.fx({ type: 'txt', t: a, tx: `+${aB} Angriff`, col: '#9fe6a0', dur: 900 });
+  if (dB > 0 && G.owner[d] === ME) bus.fx({ type: 'txt', t: d, tx: `+${dB} Verteidigung`, col: '#9fe6a0', dur: 900 });
+  return resolve(ad, dd);
+}
+
+/** Bogenhauptmann: vor jedem Angriff verliert der Verteidiger bei einem Treffer 1 Armee. */
+export function preAttack(a: number, d: number) {
+  const b = B(), G = S.G!;
+  if (!b || G.owner[a] !== ME) return;
+  const t = eff(run()).top.bogen;
+  if (t && G.armies[d]! > 1 && d6() >= 7 - t) {
+    G.armies[d]!--;
+    bus.fx({ type: 'txt', t: d, tx: 'Pfeilhagel −1', col: '#9fe6a0', dur: 1100 });
+    bus.pop(d);
+  }
+}
+
+/* ---------- Ereignisse ---------- */
+
+/** Beute bei Eroberung; true, wenn das Gefecht dadurch endet. */
+export function onConquer(d: number, me: number) {
+  const b = B(), G = S.G!;
+  if (!b) return false;
+  if (me === ME) {
+    const e = eff(run()), g = Math.round((2 + 3 * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
+    b.earned += g;
+    bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
+  }
+  if (d === b.capital && me !== ME) {
+    log('Deine Hauptstadt ist gefallen!');
+    finishBattle('niederlage');
+    return true;
+  }
+  if (me === ME && alive().every((t) => G.owner[t] === ME)) {
+    finishBattle(evaluate());
+    return true;
+  }
+  return false;
+}
+
+/** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. */
+export const keepsAlive = (p: number) => !!B() && p === B()!.horde;
+
+/** Zug überspringen (Waffenruhe oder keine Gebiete)? */
+export function skipTurn(p: number) {
+  const b = B();
+  if (!b) return false;
+  if (b.truce === p) {
+    b.truce = -1;
+    log(`${S.G!.players[p]!.name} hält Waffenruhe`);
+    return true;
+  }
+  return p === b.neutral || (p !== ME && !terrOf(p).length);
+}
+
+/** Zu Beginn des eigenen Zuges: Verschieben, Neuwürfe und Hinterhalt zurücksetzen. */
+export function onBeginTurn(p: number) {
+  const b = B();
+  if (!b || p !== ME) return;
+  b.moves = 1;
+  b.rerolls = eff(run()).rerolls;
+  if (typeof b.ambush === 'string') b.ambush = false;
+}
+
+/** Ende eines Zuges: Gold für gehaltene Gebiete. */
+export function onEndTurn(p: number) {
+  const b = B();
+  if (!b || p !== ME) return;
+  const g = Math.round(terrOf(ME).length * eff(run()).goldMul);
+  b.earned += g;
+  log(`+${g} Gold aus ${terrOf(ME).length} Gebieten`);
+}
+
+/** Neue Runde: Wellen landen, Zuglimit prüfen. true, wenn das Gefecht vorbei ist. */
+export function onRound(): boolean {
+  const b = B(), G = S.G!;
+  if (!b) return false;
+  if (G.turn > b.limit) {
+    finishBattle(evaluate());
+    return true;
+  }
+  for (const t of b.waves) {
+    if (landWave(t, waveSize(b.n, G.turn, b.elite))) return true;
+  }
+  announceWaves();
+  return false;
+}
+
+/** Spawnpunkte der nächsten Welle ankündigen (Küstengebiete, nie die Hauptstadt). */
+export function announceWaves() {
+  const b = B()!, G = S.G!;
+  b.waves = [];
+  if (G.turn >= b.limit) return;
+  const k = 1 + (b.n >= 8 ? 1 : 0) + (b.n >= 14 ? 1 : 0), c = alive().filter((t) => b.coast[t] && t !== b.capital);
+  b.waves = shuffle(c.length ? c : alive().filter((t) => t !== b.capital)).slice(0, k);
+  for (const t of b.waves) bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
+}
+
+/** Welle landet auf Gebiet t; kämpft sofort, wenn das Gebiet besetzt ist. */
+function landWave(t: number, size: number): boolean {
+  const b = B()!, G = S.G!, P = S.P!, own = G.owner[t]!;
+  bus.fx({ type: 'txt', t, tx: `Welle +${size}`, col: '#ff8a7a', dur: 1500 });
+  bus.pop(t);
+  if (own === b.horde) {
+    G.armies[t]! += size;
+    log(`${HORDE_NAME} landen in ${P.T[t]!.name} (+${size})`);
+    return false;
+  }
+  if (!attackable(t)) {
+    log(`Der Sturm hält die Welle vor ${P.T[t]!.name} ab`);
+    return false;
+  }
+  let a = size, d = G.armies[t]!;
+  const e = own === ME ? eff(run()) : null, dB = e ? e.verteidigung + (volkOf(run().volk).bergDef && b.terrain[t] === 'berg' ? 1 : 0) : 0;
+  while (a > 0 && d > 0) {
+    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), dd = bump(Array.from({ length: Math.min(2, d) }, d6).sort((x, y) => y - x), dB), r = resolve(ad, dd);
+    a -= r.la;
+    d -= r.ld;
+  }
+  if (d > 0) {
+    G.armies[t] = d;
+    log(`${P.T[t]!.name} schlägt eine Welle zurück`);
+    return false;
+  }
+  G.owner[t] = b.horde;
+  G.armies[t] = Math.max(1, a);
+  log(`${HORDE_NAME} überrennen ${P.T[t]!.name}`);
+  if (own >= 0 && own !== ME && !terrOf(own).length && own !== b.horde) G.players[own]!.alive = false;
+  if (t === b.capital) {
+    finishBattle('niederlage');
+    return true;
+  }
+  return false;
+}
+
+/** Ist die Mission gerade erfüllt? */
+export function missionDone(): boolean {
+  const b = B(), G = S.G!;
+  if (!b || G.owner[b.capital] !== ME) return false;
+  const m = b.mission;
+  if (m.id === 'landnahme') return terrOf(ME).length >= (m.target || 0);
+  if (m.id === 'region') return S.P!.R.some((_, i) => {
+    const mm = regMembers(i);
+    return mm.length > 0 && mm.every((t) => G.owner[t] === ME);
+  });
+  return true;
+}
+
+/** Fortschritt der Mission als kurzer Text. */
+export function missionProgress(): string {
+  const b = B(), G = S.G!;
+  if (!b) return '';
+  const m = b.mission;
+  if (m.id === 'landnahme') return `Landnahme ${terrOf(ME).length}/${m.target}`;
+  if (m.id === 'region') {
+    let best = 0, tot = 0;
+    S.P!.R.forEach((_, i) => {
+      const mm = regMembers(i), own = mm.filter((t) => G.owner[t] === ME).length;
+      if (mm.length && own / mm.length > best / Math.max(1, tot)) {
+        best = own;
+        tot = mm.length;
+      }
+    });
+    return `Region ${best}/${tot}`;
+  }
+  return G.owner[b.capital] === ME ? 'Hauptstadt hält' : 'Hauptstadt verloren';
+}
+
+const evaluate = (): Outcome => (S.G!.owner[B()!.capital] !== ME ? 'niederlage' : missionDone() ? 'sieg' : 'teil');
+
+export function finishBattle(outcome: Outcome) {
+  const b = B(), G = S.G!;
+  if (!b || b.outcome) return;
+  b.outcome = outcome;
+  G.over = true;
+  G.phase = 'over';
+  G.busy = false;
+  G.move = null;
+  G.sel = G.tgt = -1;
+  settle(run(), outcome, b.earned, outcome === 'sieg');
+  bus.hideDice(0);
+  redraw();
+  bus.save();
+  bus.dock();
+}
+
+/* ---------- Befehlskarten und Sturmrufer ---------- */
+
+export function canUseOrder(id: string): string | null {
+  const b = B(), G = S.G!;
+  if (!b || G.over) return 'Nur im Gefecht';
+  if (G.cur !== ME || G.players[G.cur]!.ai) return 'Nur in deinem Zug';
+  if (id === 'gewaltmarsch' && G.phase === 'fortify' && b.moves <= 0) return 'Schon verschoben';
+  if (id === 'hinterhalt' && b.ambush) return 'Hinterhalt liegt schon bereit';
+  return null;
+}
+
+export function useOrder(i: number) {
+  const R = run(), id = R.orders[i], b = B(), G = S.G!;
+  if (!id || !b || canUseOrder(id)) return false;
+  if (id === 'gewaltmarsch') b.moves++;
+  else if (id === 'hinterhalt') b.ambush = true;
+  else if (id === 'waffenruhe') {
+    let best = -1, ba = -1;
+    G.players.forEach((pl, p) => {
+      if (p === ME || !pl.alive || !terrOf(p).length) return;
+      const a = armiesOf(p);
+      if (a > ba) {
+        ba = a;
+        best = p;
+      }
+    });
+    b.truce = best;
+    if (best >= 0) log(`${G.players[best]!.name} muss einen Zug aussetzen`);
+  }
+  R.orders.splice(i, 1);
+  b.used.push(id);
+  bus.toast(`${orderOf(id).name} gespielt`);
+  redraw();
+  bus.dock();
+  bus.save();
+  return true;
+}
+
+export function useStorm(t: number) {
+  const b = B(), G = S.G!;
+  if (!b || b.storms <= 0 || t < 0 || G.owner[t] !== ME || G.cur !== ME) return false;
+  b.storms--;
+  b.shield = t;
+  b.shieldUntil = G.turn;
+  bus.fx({ type: 'ring', t, col: '#9fd8ff', dur: 1600 });
+  log(`Sturmrufer: ${S.P!.T[t]!.name} ist bis zu deinem nächsten Zug unangreifbar`);
+  redraw();
+  bus.dock();
+  bus.save();
+  return true;
+}
+
+/* ---------- Boss: Der Kriegsherr ---------- */
+
+/** Nächster Schritt des Kriegsherrn auf dem kürzesten Weg zur Hauptstadt. */
+export function bossStep(): [number, number] | null {
+  const b = B(), G = S.G!, P = S.P!;
+  if (!b || b.boss < 0) return null;
+  const own = terrOf(b.boss);
+  if (!own.length) return null;
+  const s = own.reduce((x, y) => (G.armies[y]! > G.armies[x]! ? y : x));
+  if (G.armies[s]! < 2) return null;
+  const d = distFrom(P, b.capital);
+  const next = P.adj[s]!.filter((v) => d[v]! < d[s]!).sort((x, y) => d[x]! - d[y]!)[0];
+  return next === undefined ? null : [s, next];
+}

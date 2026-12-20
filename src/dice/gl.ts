@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { DICE_STYLES } from '../game/rules.ts';
+import { DICE_STYLES, diceCount } from '../game/rules.ts';
 import { SK } from '../skins.ts';
 import { S, opt } from '../state.ts';
 import type { Roll } from '../types.ts';
@@ -241,7 +241,7 @@ export interface Vis {
 }
 
 export async function roll3D(a: number, d: number, dur: number, v: Vis): Promise<Roll> {
-  const G = S.G!, an = Math.min(3, G.armies[a]! - 1), dn = Math.min(2, G.armies[d]!), n = an + dn, gl = GL!, { ren, scene, cam } = gl, tok = ++gl.tok, cv3 = $<HTMLCanvasElement>('gl');
+  const G = S.G!, [an, dn] = diceCount(a, d), n = an + dn, gl = GL!, { ren, scene, cam } = gl, tok = ++gl.tok, cv3 = $<HTMLCanvasElement>('gl');
   $('table').hidden = true;
   cv3.hidden = false;
   cv3.style.left = v.x + 'px';

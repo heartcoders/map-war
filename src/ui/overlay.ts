@@ -9,6 +9,13 @@ import { DockedElement } from './base.ts';
 import { screen } from './dock.ts';
 import { pickImage, pickMap } from './files.ts';
 import { icon } from './icons.ts';
+import { openModal } from './modal.ts';
+import { resumeRun, startRun } from './run.ts';
+
+async function confirmNewRun() {
+  const k = await openModal(html`<h3>Neuer Kronenfeldzug?</h3><p class="mute">Der laufende Feldzug geht verloren.</p>`, ['Abbrechen', 'Neu beginnen']);
+  if (k === 1) startRun();
+}
 
 /** Vollbild-Ebene (#ov2): Titelbild oder Spielerauswahl vor der Partie. */
 export class KkOverlay extends DockedElement {
@@ -16,12 +23,16 @@ export class KkOverlay extends DockedElement {
     const scr = screen(), P = S.P;
     if (!P) return nothing;
     if (scr === 'title') {
-      const cur = skin.key, demoMap = P.name === DEMO_NAME;
+      const cur = skin.key, demoMap = P.name === DEMO_NAME, run = S.run, runOn = !!run && run.stage !== 'over' && run.stage !== 'won';
       return html`<div class="title">
         <h1 class="mega"><span>Karten</span><span>krieg</span></h1>
         <p class="lead">Lade irgendeine Karte hoch. Sie wird zum Schlachtfeld.</p>
-        <button class="tbtn pri" @click=${pickImage}>Eigene Karte hochladen</button>
-        <button class="tbtn" @click=${A.playFromTitle}>${demoMap ? 'Beispielwelt spielen' : 'Weiter auf ' + P.name}</button>
+        ${runOn
+          ? html`<button class="tbtn pri" @click=${resumeRun}>Kronenfeldzug fortsetzen<small>Gefecht ${run.n} von ${run.length}</small></button>
+              <button class="tbtn" @click=${confirmNewRun}>Neuer Kronenfeldzug</button>`
+          : html`<button class="tbtn pri" @click=${startRun}>Kronenfeldzug starten<small>Roguelite: 20 kurze Gefechte</small></button>`}
+        <button class="tbtn" @click=${pickImage}>Eigene Karte hochladen</button>
+        ${S.G?.battle ? '' : html`<button class="tbtn" @click=${A.playFromTitle}>${demoMap ? 'Beispielwelt spielen' : 'Weiter auf ' + P.name}</button>`}
         <button class="tbtn" @click=${loadPreset}>Mittelerde spielen</button>
         <button class="tbtn" @click=${pickMap}>Kartendatei öffnen</button>
         <div class="skinsw">

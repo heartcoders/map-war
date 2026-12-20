@@ -17,6 +17,7 @@ import type { KkFeed, KkToast } from './notices.ts';
 import './command.ts';
 import './notices.ts';
 import './overlay.ts';
+import './run.ts';
 import './topbar.ts';
 import './workshop.ts';
 
@@ -42,7 +43,7 @@ export class KkApp extends LightElement {
             <div id="trRes"></div>
           </div>
           <kk-rail id="rail" role="navigation" aria-label="Werkzeuge"></kk-rail><kk-prop id="prop"></kk-prop>
-          <kk-topbar id="top" role="banner"></kk-topbar><kk-command id="cmd"></kk-command><kk-overlay id="ov2"></kk-overlay>
+          <kk-topbar id="top" role="banner"></kk-topbar><kk-command id="cmd"></kk-command><kk-overlay id="ov2"></kk-overlay><kk-run id="runov"></kk-run>
           <div id="busy">Karte wird vorbereitet …</div>
           <kk-toast id="toast" role="status"></kk-toast>
         </main>

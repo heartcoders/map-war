@@ -12,6 +12,7 @@ und dann mit 3D-Würfeln gegen Computer-Gegner erobert.
 
 ## Funktionen
 
+- **Kronenfeldzug** (Prototyp): Roguelite mit 20 kurzen Gefechten auf immer neuen Karten, Beförderungen und Shop zwischen den Gefechten, siehe [Konzept](docs/kronenfeldzug.md)
 - Gebietserkennung aus beliebigen Kartenbildern (Farbflächen, Grenzlinien, Wasser)
 - Werkstatt: Pinsel, Teilen, Vereinen, Seewege setzen, Regionen und Boni
 - Partie für 2–6 Spieler, Menschen und Computer gemischt, Kartentausch, Rückblick
@@ -27,7 +28,7 @@ Voraussetzung: [Bun](https://bun.sh) ab 1.2
 ```bash
 bun install
 bun run dev        # Entwicklungsserver mit Hot Reload auf http://localhost:3000
-bun test           # Tests für Erkennung, Regeln und Computer-Gegner
+bun test           # Tests für Erkennung, Regeln, Computer-Gegner und Kronenfeldzug
 bun run typecheck  # TypeScript prüfen
 bun run build      # Produktionsbuild nach dist/
 bun run preview    # dist/ unter /map-war/ ausliefern, wie auf GitHub Pages
@@ -42,9 +43,11 @@ Jeder Push auf `main` baut die Seite und veröffentlicht sie über GitHub Action
 | --- | --- |
 | `src/core` | Gebietserkennung, Kartenanalyse, Werkstatt-Operationen, Kartendatei |
 | `src/game` | Spielregeln und Computer-Gegner |
+| `src/run` | Kronenfeldzug: Run-Ablauf, Gefechtsregeln, Kartengenerator, Inhalte |
 | `src/render` | Kartenzeichnung auf Canvas, Kamera, Eingabe |
 | `src/dice` | Würfelanzeige; 3D-Würfel werden bei Bedarf nachgeladen |
 | `src/ui` | Oberfläche als Lit-Komponenten |
+| `docs` | Konzepte, z. B. [Kronenfeldzug](docs/kronenfeldzug.md) |
 | `public` | Icons, Manifest und mitgelieferte Karten |
 | `scripts` | Build, Entwicklungsserver, Vorschau, Icon-Erzeugung |
 
