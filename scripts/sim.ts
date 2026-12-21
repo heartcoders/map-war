@@ -8,6 +8,7 @@
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
+ *   Mission zufällig, in Elitegefechten Halten, wenn angeboten;
  *   Beförderung zufällig, im Shop immer das billigste bezahlbare Angebot, Relikte und Generäle zuerst
  *   (Befehlskarten kauft der Bot nicht, weil er sie nicht spielt), kein Neuwürfeln.
  *
@@ -17,8 +18,8 @@
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, moveDepth, startBattle } from '../src/run/battle.ts';
-import { UNREST_NEED, actRange } from '../src/run/data.ts';
-import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
+import { UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
+import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
 import type { Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
@@ -193,7 +194,7 @@ interface RunOut {
   reached: number;
   won: boolean;
   /** Gold je überstandenem Gefecht (Gefecht, Missionsbonus, Sold) */
-  gold: { n: number; g: number }[];
+  gold: { n: number; g: number; earned: number; bonus: number; sold: number }[];
   /** Käufe vor Gefecht 5 */
   bought5: number;
   stuck: boolean;
@@ -218,11 +219,14 @@ async function playRun(seed: number): Promise<RunOut> {
   const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false };
   for (;;) {
     out.reached = run.n;
-    chooseMission(run, r() < 0.5 ? 0 : 1);
+    // Mission: in Pflichtgefechten Halten, wenn angeboten (wie ein vorsichtiger Mensch), sonst zufällig
+    const h = run.missions.findIndex((m) => m.id === 'halten');
+    chooseMission(run, isPflicht(run.n, run.length) && h >= 0 ? h : r() < 0.5 ? 0 : 1);
     const g0 = run.gold;
     if (!(await fight())) return { ...out, stuck: true };
     if (run.result!.outcome === 'niederlage') return out;
-    out.gold.push({ n: run.n, g: run.gold - g0 });
+    const res = run.result!;
+    out.gold.push({ n: run.n, g: run.gold - g0, earned: res.earned, bonus: res.bonus, sold: res.sold ?? 0 });
     afterResult(run, r);
     if (run.stage === 'won') return { ...out, won: true };
     if (run.stage === 'promo') promote(run, (r() * run.promo.length) | 0, r);
@@ -248,7 +252,12 @@ if (process.argv.includes('--run')) {
     ['Boss 10 überstanden', pct(survive(10), N)],
     ['Run gewonnen', pct(ok.filter((x) => x.won).length, N)],
     ['Gold je überstandenem Gefecht, Akt 1', num(avg(gAct1))],
+    ['  davon Gebiete, Beute, Steuern', num(avg(gAct1.map((g) => ({ g: g.earned }))))],
+    ['  davon Missionsbonus', num(avg(gAct1.map((g) => ({ g: g.bonus }))))],
+    ['  davon Sold', num(avg(gAct1.map((g) => ({ g: g.sold }))))],
     ['Gold je überstandenem Gefecht, alle', num(avg(gAll))],
+    ['Gold Akt 1 in Preisen eines gewöhnlichen Angebots', num(avg(gAct1.map((g) => ({ g: g.g / priceOf(g.n, 'relic', 0) }))))],
+    ['Gold je Gefecht 1 / 3 / 5 / 8', [1, 3, 5, 8].map((n) => avg(gAll.filter((g) => g.n === n)).toFixed(0)).join(' / ').padStart(6)],
     ['Käufe bis Gefecht 5 (wer es erreicht)', num(at5.reduce((a, x) => a + x.bought5, 0) / Math.max(1, at5.length))],
     ['Abbrüche', String(runs.length - N).padStart(6)],
   ];
