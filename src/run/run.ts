@@ -1,6 +1,6 @@
 import { shuffle } from '../util.ts';
 import {
-  BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
   actOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
 import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
@@ -142,9 +142,12 @@ export function eff(run: Run): Eff {
 /** Gold für gehaltene Gebiete am Gefechtsende. */
 export const landGold = (e: Eff, held: number) => Math.round(held * e.landGold * e.goldMul);
 
+/** Sold für ein überstandenes Gefecht n */
+export const soldOf = (e: Eff, n: number) => Math.round((SOLD_BASE + SOLD_PER_N * n) * e.goldMul);
+
 /** Ergebnis eines Gefechts verbuchen. */
 export function settle(run: Run, outcome: Outcome, earned: number, missionDone: boolean, r: Rnd = Math.random): BattleResult {
-  const m = run.mission ?? defaultMission(run), e = eff(run);
+  const m = run.mission ?? defaultMission(run), e = eff(run), sold = outcome === 'niederlage' ? 0 : soldOf(e, run.n);
   let bonus = 0, relic: string | undefined;
   if (outcome === 'sieg') {
     bonus = Math.round(missionGold(run, m) * e.goldMul);
@@ -153,10 +156,10 @@ export function settle(run: Run, outcome: Outcome, earned: number, missionDone: 
     if (isElite(run.n, run.length)) relic = randomRelic(2, r);
   }
   if (relic) run.relics.push(relic);
-  run.gold += earned + bonus;
-  const res: BattleResult = { outcome, earned, bonus, missionDone, relic };
+  run.gold += earned + bonus + sold;
+  const res: BattleResult = { outcome, earned, bonus, sold, missionDone, relic };
   run.result = res;
-  run.history.push({ n: run.n, outcome, gold: earned + bonus });
+  run.history.push({ n: run.n, outcome, gold: earned + bonus + sold });
   run.stage = 'result';
   return res;
 }

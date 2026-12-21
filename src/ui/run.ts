@@ -329,6 +329,7 @@ function resultScreen(run: Run) {
     </p>
     <div class="gold">
       <div><span>Gold aus dem Gefecht</span><b>+${r.earned}</b></div>
+      ${r.sold ? html`<div><span>Sold</span><b>+${r.sold}</b></div>` : ''}
       ${r.bonus ? html`<div><span>Missionsbonus</span><b>+${r.bonus}</b></div>` : ''}
       ${r.relic ? html`<div><span>Belohnung</span><b>${relicOf(r.relic).name}</b></div>` : ''}
       <div class="sum"><span>Gold gesamt</span><b>${run.gold}</b></div>

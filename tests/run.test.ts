@@ -5,7 +5,7 @@ import {
   ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_GROWTH, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_GROWTH, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -93,12 +93,22 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
     expect(run.generals.find((g) => g.id === 'sturm')!.tier).toBe(2);
   });
 
+  test('Sold für jedes überstandene Gefecht, nicht bei Niederlage', () => {
+    for (const o of ['sieg', 'teil', 'niederlage'] as const) {
+      const run = fresh();
+      run.n = 3;
+      chooseMission(run, 0);
+      expect(settle(run, o, 0, o === 'sieg', rng(1)).sold).toBe(o === 'niederlage' ? 0 : 9);
+    }
+  });
+
   test('Niederlage beendet den Run, Teilerfolg bringt keinen Missionsbonus', () => {
     const run = fresh();
     chooseMission(run, 0);
     const r = settle(run, 'teil', 10, false, rng(1));
     expect(r.bonus).toBe(0);
-    expect(run.gold).toBe(10);
+    expect(r.sold).toBe(SOLD_BASE + SOLD_PER_N);
+    expect(run.gold).toBe(10 + SOLD_BASE + SOLD_PER_N);
     afterResult(run, rng(2));
     // Teilerfolg: Beförderung mit weniger Auswahl (Landvolk +1)
     expect(run.stage).toBe('promo');

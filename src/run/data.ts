@@ -110,6 +110,10 @@ export const REBEL_ARMIES = 2;
 
 /* ---------- Gold im Gefecht ---------- */
 
+/** Sold für jedes überstandene Gefecht (Sieg oder Teilerfolg): SOLD_BASE + SOLD_PER_N · Gefecht */
+export const SOLD_BASE = 6;
+export const SOLD_PER_N = 1;
+
 /** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
 export const LAND_GOLD = 2;
 /** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */

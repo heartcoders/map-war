@@ -112,6 +112,8 @@ export interface BattleResult {
   earned: number;
   /** Missionsbonus (0 bei Teilerfolg) */
   bonus: number;
+  /** Sold für ein überstandenes Gefecht (fehlt in alten Spielständen) */
+  sold?: number;
   missionDone: boolean;
   /** Belohnungs-Relikt (Mission Region) */
   relic?: string;
