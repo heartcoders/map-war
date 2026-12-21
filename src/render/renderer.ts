@@ -71,7 +71,9 @@ function buildBase() {
 }
 
 /* Geschwungene Gebietsnamen als SVG (nur Krone) */
-let nameFs: number[] = [], nameEls: SVGTextElement[] = [], lastNS = 0;
+let nameFs: number[] = [], nameEls: SVGTextElement[] = [], lastNS = 0, holes: SVGCircleElement[] = [];
+/** Halbmesser der Aussparung um ein Armee-Abzeichen in Bildschirmpunkten (bei Markergröße 1) */
+const BADGE_HOLE = 19;
 function buildNames() {
   const el = R.names, P = S.P, G = S.G;
   flags.namesDirty = false;
@@ -94,8 +96,14 @@ function buildNames() {
     tx.push(svg`<text font-size=${fs.toFixed(1)}><textPath href=${'#np' + t} startOffset="50%">${nm}</textPath></text>`);
     nameFs.push(+fs.toFixed(1));
   }
-  render(svg`<defs>${defs}</defs><g id="ng" class=${game ? 'dim' : ''}>${tx}</g>`, el);
+  // Im Spiel: Namen blenden unter den Armee-Abzeichen aus, damit die Zahlen lesbar bleiben
+  const mask = game
+    ? svg`<radialGradient id="nhole"><stop offset="55%" stop-color="#000"></stop><stop offset="100%" stop-color="#fff"></stop></radialGradient>
+        <mask id="nmask" maskUnits="userSpaceOnUse" x="-1e5" y="-1e5" width="2e5" height="2e5"><rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="#fff"></rect>${alive().map((t) => svg`<circle cx=${P.T[t]!.lx + 3} cy=${P.T[t]!.ly + 1} r="10" fill="url(#nhole)"></circle>`)}</mask>`
+    : svg``;
+  render(svg`<defs>${defs}${mask}</defs><g id="ng" class=${game ? 'dim' : ''} mask=${game ? 'url(#nmask)' : ''}>${tx}</g>`, el);
   nameEls = [...el.querySelectorAll('text')];
+  holes = [...el.querySelectorAll('mask circle')] as SVGCircleElement[];
 }
 export const markNames = () => {
   flags.namesDirty = true;
@@ -445,6 +453,8 @@ export function draw(now: number) {
       if (Math.abs(view.s - lastNS) > lastNS * 0.04) {
         lastNS = view.s;
         nameEls.forEach((e, i) => (e.style.display = nameFs[i]! * view.s < 6 ? 'none' : ''));
+        const r = ((BADGE_HOLE * clamp(view.s * 1.9, 0.62, 1)) / view.s).toFixed(1);
+        holes.forEach((c) => c.setAttribute('r', r));
       }
     }
   }
@@ -508,6 +518,20 @@ export function draw(now: number) {
         C.stroke();
         C.globalAlpha = 1;
       }
+    // Namen zuerst, Abzeichen darüber: die Zahlen bleiben immer lesbar
+    if (!sk.paint && !P.raw)
+      for (const t of alive()) {
+        if (P.T[t]!.r * view.s <= 34) continue;
+        const [x, y] = Sx(t);
+        C.font = `${sk.labW} 12px ${sk.mapFont}`;
+        const nm = P.T[t]!.name.toUpperCase(), yy = y + 24 * MK;
+        C.lineWidth = 3;
+        C.lineJoin = 'round';
+        C.strokeStyle = sk.halo;
+        C.strokeText(nm, x, yy);
+        C.fillStyle = sk.lab;
+        C.fillText(nm, x, yy);
+      }
     for (const t of alive()) {
       const [x, y] = Sx(t);
       let sc = 1;
@@ -520,17 +544,6 @@ export function draw(now: number) {
         } else delete POP[t];
       }
       marker(x, y, G!.armies[t]!, playerColor(G!.owner[t]!), t === G!.sel ? 'sel' : t === G!.tgt ? 'tgt' : '', sc, G!.owner[t]!);
-      const rs = P.T[t]!.r * view.s;
-      if (rs > 34 && !sk.paint && !P.raw) {
-        C.font = `${sk.labW} 12px ${sk.mapFont}`;
-        const nm = P.T[t]!.name.toUpperCase(), yy = y + 24 * MK;
-        C.lineWidth = 3;
-        C.lineJoin = 'round';
-        C.strokeStyle = sk.halo;
-        C.strokeText(nm, x, yy);
-        C.fillStyle = sk.lab;
-        C.fillText(nm, x, yy);
-      }
     }
     if (G!.sel >= 0 && human && !sk.paint) {
       const [x, y] = Sx(G!.sel);
