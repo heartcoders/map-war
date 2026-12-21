@@ -41,6 +41,17 @@ export const RARITY_PRICE = [8, 14, 22, 34] as const;
 /** Preisanstieg pro Gefecht (0.12 = +12 % je Gefecht) */
 export const PRICE_GROWTH = 0.12;
 
+/* ---------- Randwellen ---------- */
+
+/** Wellengröße = (WAVE_BASE + WAVE_PER_N · Gefecht + WAVE_PER_ROUND · (Runde − 1)) · Elite */
+export const WAVE_BASE = 2;
+export const WAVE_PER_N = 0.7;
+export const WAVE_PER_ROUND = 1.5;
+/** Faktor auf die Wellen in Elitegefechten */
+export const WAVE_ELITE = 1.3;
+/** Ab diesen Gefechten kommt je ein weiterer Landepunkt pro Runde dazu (1, dann 2, dann 3) */
+export const WAVE_POINTS_FROM = [4, 10] as const;
+
 /* ---------- Gold im Gefecht ---------- */
 
 /** Gold je gehaltenem Gebiet, einmal am Gefechtsende */

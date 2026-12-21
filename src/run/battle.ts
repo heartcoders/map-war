@@ -4,7 +4,10 @@ import { worldCanvas } from '../core/project.ts';
 import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
-import { BRAND_GOLD, FACTION_NAMES, HORDE_NAME, LOOT_GOLD, NEUTRAL_NAME, TURN_LIMIT, isBoss, isElite, orderOf, volkOf } from './data.ts';
+import {
+  BRAND_GOLD, FACTION_NAMES, HORDE_NAME, LOOT_GOLD, NEUTRAL_NAME, TURN_LIMIT, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  isBoss, isElite, orderOf, volkOf,
+} from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
 import { eff, landGold, settle } from './run.ts';
 import type { Battle, Outcome, Run } from './types.ts';
@@ -139,7 +142,10 @@ export function startBattle() {
 
 /* ---------- Werte im Gefecht ---------- */
 
-export const waveSize = (n: number, round: number, elite: boolean) => Math.round((2 + Math.floor(n * 0.5) + (round - 1)) * (elite ? 1.3 : 1));
+export const waveSize = (n: number, round: number, elite: boolean) =>
+  Math.round((WAVE_BASE + WAVE_PER_N * n + WAVE_PER_ROUND * (round - 1)) * (elite ? WAVE_ELITE : 1));
+/** Landepunkte der Randwellen pro Runde */
+export const wavePoints = (n: number) => 1 + WAVE_POINTS_FROM.filter((f) => n >= f).length;
 
 /** Stärke der angekündigten Welle; sie landet zu Beginn der nächsten Runde. */
 export function nextWaveSize() {
@@ -346,7 +352,7 @@ export function announceWaves() {
   const b = B()!, G = S.G!;
   b.waves = [];
   if (G.turn >= b.limit) return;
-  const k = 1 + (b.n >= 8 ? 1 : 0) + (b.n >= 14 ? 1 : 0), c = alive().filter((t) => b.coast[t] && t !== b.capital);
+  const k = wavePoints(b.n), c = alive().filter((t) => b.coast[t] && t !== b.capital);
   b.waves = shuffle(c.length ? c : alive().filter((t) => t !== b.capital)).slice(0, k);
   for (const t of b.waves) bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
 }

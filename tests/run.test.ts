@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { reach, terrOf } from '../src/game/rules.ts';
-import { ME, bump, finishBattle, missionDone, onEndTurn, resolve, startBattle } from '../src/run/battle.ts';
+import { ME, bump, finishBattle, markInfo, missionDone, onEndTurn, resolve, startBattle, wavePoints, waveSize } from '../src/run/battle.ts';
 import { GENERAL_SLOTS, RARITY_FROM, SHOP_SIZE } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
@@ -177,5 +177,27 @@ describe('Kronenfeldzug: Gold', () => {
     B.earned = 0;
     finishBattle('niederlage');
     expect(B.earned).toBe(0);
+  });
+});
+
+describe('Kronenfeldzug: Randwellen', () => {
+  test('Wellengröße wächst mit Gefecht und Runde', () => {
+    expect([2, 3, 4, 5].map((r) => waveSize(1, r, false))).toEqual([4, 6, 7, 9]);
+    expect([2, 5].map((r) => waveSize(3, r, false))).toEqual([6, 10]);
+    expect([2, 5].map((r) => waveSize(10, r, false))).toEqual([11, 15]);
+    expect(waveSize(5, 2, true)).toBe(Math.round(7 * 1.3));
+  });
+
+  test('Landepunkte: 1, ab Gefecht 4 zwei, ab Gefecht 10 drei', () => {
+    expect([1, 3, 4, 9, 10, 20].map(wavePoints)).toEqual([1, 1, 2, 2, 3, 3]);
+  });
+
+  test('angekündigte Welle erklärt sich beim Antippen', () => {
+    const { G, B } = battleFor(11, 4);
+    expect(B.waves.length).toBe(2);
+    const t = B.waves[0]!;
+    expect(markInfo(t)).toContain(`${waveSize(4, G.turn + 1, false)} Armeen`);
+    G.owner[t] = ME;
+    expect(markInfo(t)).toContain('gegen dich');
   });
 });
