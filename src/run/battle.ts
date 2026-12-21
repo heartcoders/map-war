@@ -5,7 +5,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_INCOME_MIN, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  AI_ELITE, AI_GROWTH, AI_INCOME_MIN, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
   isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
@@ -130,7 +130,6 @@ export function startBattle() {
     log(`Steuern: +${tax} Gold`);
   }
   announceWaves();
-  announceUnrest();
   G.cur = ME;
   S.mode = 'game';
   S.titleOn = false;
@@ -369,10 +368,10 @@ export function onRound(): boolean {
 /** Wie viele Unruhen gleichzeitig aktiv sein dürfen */
 export const unrestMax = (n: number) => 1 + UNREST_MAX_FROM.filter((f) => n >= f).length;
 
-/** Neue Unruhe ankündigen: eigene schwach besetzte Gebiete, Hinterland zuerst, nie die Hauptstadt. */
+/** Neue Unruhe ankündigen: eigene schwach besetzte Gebiete, Hinterland zuerst, nie die Hauptstadt. Nicht im ersten Gefecht und nicht in der ersten Runde. */
 export function announceUnrest(r: () => number = Math.random) {
   const b = B()!, G = S.G!, P = S.P!;
-  if (G.turn >= b.limit) return;
+  if (G.turn >= b.limit || b.n < UNREST_FROM_BATTLE || G.turn < UNREST_FROM_ROUND) return;
   const free = unrestMax(b.n) - b.unrest.length;
   if (free <= 0) return;
   const cand = terrOf(ME).filter((t) => t !== b.capital && G.armies[t]! <= UNREST_ARMIES && !b.unrest.some((u) => u.t === t));

@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
   actEnds, actOf, actRange, generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
 } from '../run/data.ts';
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
@@ -287,6 +287,7 @@ function missionScreen(run: Run) {
           ${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
         </div>`
       : ''}
+    ${run.n >= UNREST_FROM_BATTLE ? html`<p class="mute">Ab Runde ${UNREST_FROM_ROUND} kann Unruhe in schwach besetzten Gebieten ausbrechen. ${UNREST_NEED} Armeen schlagen sie nieder.</p>` : ''}
     ${boss
       ? html`<div class="rcard boss">
             <b>${BOSSES[bossOf(run)].name}</b>

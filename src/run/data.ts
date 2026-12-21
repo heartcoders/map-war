@@ -89,6 +89,10 @@ export const WAVE_POINTS_FROM = [4, 10] as const;
 
 /* ---------- Unruhe im Hinterland ---------- */
 
+/** Unruhe gibt es erst ab diesem Gefecht, Gefecht 1 dient dem Einstieg */
+export const UNREST_FROM_BATTLE = 2;
+/** Erste Ankündigung frühestens zu Beginn dieser Runde, Armeeverlust also frühestens eine Runde später */
+export const UNREST_FROM_ROUND = 2;
 /** Ab diesen Gefechten darf je eine weitere Unruhe gleichzeitig aktiv sein (1, dann 2, dann 3) */
 export const UNREST_MAX_FROM = [4, 10] as const;
 /** Unruhe bricht nur in Gebieten mit höchstens so vielen Armeen aus */

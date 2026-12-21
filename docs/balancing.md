@@ -67,7 +67,7 @@ Die Randwellen sollen eine echte Bedrohung sein, die man kommen sieht und auf di
 
 **Neue Mechanik: Unruhe im Hinterland.** Bisher kann man die Grenzen mit großen Stapeln abriegeln und das Hinterland mit je 1 Armee besetzt lassen, weil die Karten klein sind. Unruhe zwingt dazu, auch gehaltene Gebiete abzusichern, und kostet dafür Armeen und Verschiebungen.
 
-1. **Ankündigung:** Zu Beginn jeder Runde bricht in eigenen Gebieten mit höchstens 2 Armeen Unruhe aus. Gebiete ohne Grenze zum Gegner (Hinterland) haben Vorrang. Hauptstadt ist nie betroffen. Anzahl: 1 Gebiet bis Gefecht 3, 2 ab Gefecht 4, 3 ab Gefecht 10.
+1. **Ankündigung:** Zu Beginn jeder Runde ab Runde 2 bricht in eigenen Gebieten mit höchstens 2 Armeen Unruhe aus. In Runde 1 und im ganzen ersten Gefecht (Einstieg) gibt es keine Unruhe, sie kostet also frühestens in Runde 3 eine Armee (`UNREST_FROM_BATTLE = 2`, `UNREST_FROM_ROUND = 2`). Auf der Missionswahl steht ab Gefecht 2 ein Hinweis. Gebiete ohne Grenze zum Gegner (Hinterland) haben Vorrang. Hauptstadt ist nie betroffen. Anzahl: 1 Gebiet bis Gefecht 3, 2 ab Gefecht 4, 3 ab Gefecht 10.
 2. **Sichtbar:** Das Gebiet bekommt eine eigene Markierung (z. B. Fackel, gelb statt Wellen-Rot) mit Restdauer und Schwelle, etwa „Unruhe · 3 Runden · braucht 3“. Antippen erklärt die Regel.
 3. **Niederschlagen:** Stehen zu Beginn einer Runde mindestens so viele Armeen im Gebiet wie die Schwelle (Startwert 3), endet die Unruhe sofort.
 4. **Sonst:** Jede Runde unter Unruhe verliert das Gebiet 1 Armee. Bei 0 Armeen fällt es an die Freien Lande („Aufständische“) mit 2 Armeen. Log und Effekt: „Aufstand in X“.

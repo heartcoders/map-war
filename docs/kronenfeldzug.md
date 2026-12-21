@@ -235,7 +235,7 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Gegner:** 1 KI-Fraktion in Gefecht 1–2, ab Gefecht 3 zwei; der Rest der Karte sind passive „Freie Lande“ mit 2 + n/4 Armeen. Der KI-Nachschub wächst um 15 % je Gefecht, Elite (5/15) bekommt +50 %. Im Kronenfeldzug greifen die KI-Fraktionen bevorzugt dich an und sammeln ihre Armeen an einer Durchbruchstelle an deiner Grenze, Gebiete neben deiner Hauptstadt mit Vorrang.
 - **Gegner-Boni ab Akt 2:** ab Gefecht 11 einer, ab Gefecht 15 zwei, angekündigt auf der Missionswahl: Belagerungstürme, Volle Kriegskasse, Elitegarde, Späher.
 - **Randwellen:** die „Grenzhorden“ ziehen nicht selbst, sie landen nur zu Beginn jeder Runde an angekündigten Küstengebieten und kämpfen sofort gegen den Besitzer. Größe (2 + 0,7·n + 1,5·(Runde − 1)), 1 Landepunkt, ab Gefecht 4 zwei, ab Gefecht 10 drei. Die Markierung zeigt Stärke und Zeitpunkt („Welle 6 · nächste Runde“), eigene Gebiete werden rot hervorgehoben („greift dich an“); Antippen erklärt die Regel.
-- **Unruhe im Hinterland:** in eigenen Gebieten mit höchstens 2 Armeen (Hinterland zuerst, nie die Hauptstadt), gleichzeitig höchstens 1, ab Gefecht 4 zwei, ab Gefecht 10 drei. Mit 3 Armeen zu Beginn einer Runde niedergeschlagen, sonst −1 Armee pro Runde, bei 0 fällt das Gebiet an Aufständische; nach 3 Runden legt sie sich. Gelbe Markierung mit Fackel.
+- **Unruhe im Hinterland:** erst ab Gefecht 2 und frühestens zu Beginn von Runde 2 angekündigt (kostet also frühestens in Runde 3 eine Armee), mit Hinweis auf der Missionswahl. In eigenen Gebieten mit höchstens 2 Armeen (Hinterland zuerst, nie die Hauptstadt), gleichzeitig höchstens 1, ab Gefecht 4 zwei, ab Gefecht 10 drei. Mit 3 Armeen zu Beginn einer Runde niedergeschlagen, sonst −1 Armee pro Runde, bei 0 fällt das Gebiet an Aufständische; nach 3 Runden legt sie sich. Gelbe Markierung mit Fackel.
 - **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage. Gold: 2 je gehaltenem Gebiet einmal am Gefechtsende, 1 Beute je Eroberung, Steuern zu Beginn.
 - **Missionen:** Halten (8 Gold), Landnahme (18), Region (10 und ein seltenes Relikt), jeweils + n/2. Teilerfolg bringt weder Missionsbonus noch Beförderung, es geht direkt in den Shop. In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
 - **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
@@ -249,14 +249,14 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 
 ### Balancing und Simulation
 
-`bun scripts/sim.ts` spielt Gefechte ohne Oberfläche mit einem vorsichtigen Spieler-Bot (Reserve in der Hauptstadt, ohne Shop-Käufe, mit n−1 zufälligen Beförderungen) über 200 Seeds. „Überstanden“ heißt: der Run geht weiter. Stand nach Balancing-Paket 1 (`docs/balancing.md`):
+`bun scripts/sim.ts` spielt Gefechte ohne Oberfläche mit einem vorsichtigen Spieler-Bot (Reserve in der Hauptstadt, ohne Shop-Käufe, mit n−1 zufälligen Beförderungen) über 200 Seeds. „Überstanden“ heißt: der Run geht weiter. Stand nach Balancing-Paket 1 (`docs/balancing.md`) und der späteren Unruhe (ab Gefecht 2, ab Runde 2):
 
-| Gefecht | überstanden vorher | überstanden jetzt | Gold im Sieg vorher | Gold im Sieg jetzt |
-| --- | --- | --- | --- | --- |
-| 1 | 95 % | 70 % | 48 | 14 |
-| 3 | 98 % | 55 % | 53 | 15 |
-| 5 (Elite) | 87 % | 7 % | 34 | 15 |
-| 10 (Boss) | 53 % | 13 % | 74 | 42 |
+| Gefecht | überstanden vor Paket 1 | nach Paket 1 | jetzt (Unruhe später) | Gold im Sieg vor Paket 1 | nach Paket 1 | jetzt |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 95 % | 70 % | 76 % | 48 | 14 | 14 |
+| 3 | 98 % | 55 % | 62 % | 53 | 15 | 16 |
+| 5 (Elite) | 87 % | 7 % | 5 % | 34 | 15 | 15 |
+| 10 (Boss) | 53 % | 13 % | 15 % | 74 | 42 | 43 |
 
 Der Bot erfüllt Landnahme und Region fast nie; seine Siege sind fast immer „Halten“ mit kaum Land. Darum liegt sein Gold unter dem Zielkorridor (20–28 in Gefecht 3); menschliche Spieler mit mehr Land liegen voraussichtlich höher. Alle Zahlen stehen als Konstanten in `src/run/data.ts`.
 
