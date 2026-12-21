@@ -5,7 +5,7 @@ import {
   ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_GROWTH, GENERAL_SLOTS, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_GROWTH, GENERAL_SLOTS, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -231,13 +231,44 @@ describe('Kronenfeldzug: Randwellen', () => {
 });
 
 describe('Kronenfeldzug: Unruhe', () => {
-  /** Gefecht mit einem eigenen Gebiet t (nicht die Hauptstadt) und ohne vorhandene Unruhe */
+  /** Gefecht mit Unruhe (ab Gefecht und Runde), ein eigenes Gebiet t (nicht die Hauptstadt), ohne vorhandene Unruhe */
   const setup = () => {
-    const { G, B } = battleFor(21);
+    const { G, B } = battleFor(21, UNREST_FROM_BATTLE);
+    G.turn = UNREST_FROM_ROUND;
     B.unrest = [];
     const t = terrOf(ME).find((x) => x !== B.capital)!;
     return { G, B, t };
   };
+
+  test('nach startBattle gibt es keine Unruhe', () => {
+    for (const n of [1, UNREST_FROM_BATTLE]) {
+      const { B } = battleFor(21, n);
+      expect(B.unrest).toEqual([]);
+    }
+  });
+
+  test('in Gefecht 1 keine Unruhe, auch nach mehreren Runden', () => {
+    const { G, B } = battleFor(21, 1);
+    for (const t of terrOf(ME)) G.armies[t] = 1;
+    for (let i = 0; i < 4 && G.turn + 1 < B.limit; i++) {
+      B.waves = [];
+      G.turn++;
+      expect(onRound()).toBe(false);
+      expect(B.unrest).toEqual([]);
+    }
+  });
+
+  test('in Gefecht 2 frühestens in Runde 2', () => {
+    const { G, B } = battleFor(21, UNREST_FROM_BATTLE);
+    for (const t of terrOf(ME)) G.armies[t] = 1;
+    expect(G.turn).toBe(1);
+    announceUnrest(rng(1));
+    expect(B.unrest).toEqual([]);
+    B.waves = [];
+    G.turn = UNREST_FROM_ROUND;
+    expect(onRound()).toBe(false);
+    expect(B.unrest.length).toBeGreaterThan(0);
+  });
 
   test('trifft nie die Hauptstadt, Hinterland zuerst, höchstens so viele wie erlaubt', () => {
     expect([1, 3, 4, 10].map(unrestMax)).toEqual([1, 1, 2, 3]);
