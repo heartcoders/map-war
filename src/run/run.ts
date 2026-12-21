@@ -1,9 +1,9 @@
 import { shuffle } from '../util.ts';
 import {
-  GENERALS, GENERAL_SLOTS, MISSIONS, ORDERS, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
-  generalOf, isBoss, isElite, relicOf, volkOf,
+  BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  actOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
-import type { BattleResult, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
 
@@ -13,7 +13,7 @@ export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH):
   return {
     seed, volk: 'land', n: 1, length, stage: 'volk',
     stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], orders: [],
-    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [],
+    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [],
   };
 }
 
@@ -22,8 +22,38 @@ export function chooseVolk(run: Run, id: VolkId, r: Rnd = Math.random) {
   run.volk = id;
   run.stats = { ...v.stats };
   run.stage = 'mission';
+  prepareBattle(run, r);
+}
+
+/** Alte Spielstände: fehlende Felder mit Standardwerten ergänzen. */
+export function migrateRun(run: Run) {
+  run.foe = run.foe || [];
+  run.bosses = run.bosses || [];
+  if (run.stage !== 'volk') rollBosses(run);
+  return run;
+}
+
+/** Boss des aktuellen Akts auslosen, falls noch keiner feststeht. */
+export function rollBosses(run: Run, r: Rnd = Math.random) {
+  const a = actOf(run.n, run.length), ids = Object.keys(BOSSES) as BossId[];
+  while (run.bosses.length <= a) run.bosses.push(ids[(r() * ids.length) | 0]!);
+}
+
+/** Boss eines Akts (Standard: Akt des aktuellen Gefechts) */
+export const bossOf = (run: Run, act = actOf(run.n, run.length)): BossId => run.bosses[act] ?? 'kriegsherr';
+
+/** Nächstes Gefecht vorbereiten: Boss des Akts, Missionen und Gegner-Boni auslosen. */
+export function prepareBattle(run: Run, r: Rnd = Math.random) {
+  rollBosses(run, r);
   run.missions = rollMissions(run, r);
-  run.mission = run.missions.length ? null : { id: 'halten' };
+  run.mission = run.missions.length ? null : defaultMission(run);
+  run.foe = rollFoe(run.n, r);
+}
+
+/** Gegner-Boni: ab Gefecht 11 einer, ab Gefecht 15 zwei. */
+export function rollFoe(n: number, r: Rnd = Math.random): FoeModId[] {
+  const k = FOE_MODS_FROM.filter((f) => n >= f).length;
+  return shuffle(Object.keys(FOE_MODS) as FoeModId[], r).slice(0, k);
 }
 
 /* ---------- Missionen ---------- */
@@ -37,8 +67,11 @@ export function rollMissions(run: Run, r: Rnd = Math.random): MissionOffer[] {
   return ids.map((id) => (id === 'landnahme' ? { id, target: landTarget(run.n) } : { id }));
 }
 
+/** Mission ohne Wahl: vor dem Boss dessen Pflichtmission, sonst Halten. */
+export const defaultMission = (run: Run): MissionOffer => ({ id: isBoss(run.n, run.length) ? 'boss' : 'halten' });
+
 export function chooseMission(run: Run, i: number) {
-  run.mission = run.missions[i] ?? { id: 'halten' };
+  run.mission = run.missions[i] ?? run.mission ?? defaultMission(run);
   run.stage = 'battle';
 }
 
@@ -48,6 +81,10 @@ export const missionGold = (run: Run, m: MissionOffer) => MISSIONS[m.id].gold + 
 
 export interface Eff extends Stats {
   goldMul: number;
+  /** Gold je gehaltenem Gebiet am Gefechtsende */
+  landGold: number;
+  /** Grundbeute je Eroberung */
+  lootBase: number;
   lootMul: number;
   rerolls: number;
   storms: number;
@@ -62,6 +99,8 @@ function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }) {
   for (const [k, v] of Object.entries(m.stats || {})) e[k as StatKey] += v;
   e.goldMul += m.gold || 0;
   e.lootMul += m.loot || 0;
+  e.lootBase += m.lootBase || 0;
+  e.landGold += m.landGold || 0;
   e.rerolls += m.rerolls || 0;
   e.storms += m.storms || 0;
   mul.nach += m.nachMul || 0;
@@ -70,7 +109,7 @@ function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }) {
 
 /** Wirksame Werte: Grundwerte, Beförderungen, Relikte, Generäle und Set-Boni. */
 export function eff(run: Run): Eff {
-  const e: Eff = { ...run.stats, goldMul: 1, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
+  const e: Eff = { ...run.stats, goldMul: 1, landGold: LAND_GOLD, lootBase: LOOT_GOLD, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
   for (const id of run.relics) addMods(e, relicOf(id).mods, mul);
   const cnt: Partial<Record<GenClass, number>> = {};
   for (const g of run.generals) {
@@ -93,15 +132,19 @@ export function eff(run: Run): Eff {
   e.heer = Math.max(3, Math.round(e.heer * mul.heer));
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
+  e.lootBase = Math.max(0, e.lootBase);
   e.glueck = Math.max(0, e.glueck);
   return e;
 }
 
 /* ---------- Gefechtsende ---------- */
 
+/** Gold für gehaltene Gebiete am Gefechtsende. */
+export const landGold = (e: Eff, held: number) => Math.round(held * e.landGold * e.goldMul);
+
 /** Ergebnis eines Gefechts verbuchen. */
 export function settle(run: Run, outcome: Outcome, earned: number, missionDone: boolean, r: Rnd = Math.random): BattleResult {
-  const m = run.mission ?? { id: 'halten' as const }, e = eff(run);
+  const m = run.mission ?? defaultMission(run), e = eff(run);
   let bonus = 0, relic: string | undefined;
   if (outcome === 'sieg') {
     bonus = Math.round(missionGold(run, m) * e.goldMul);
@@ -123,15 +166,23 @@ function randomRelic(rarity: Rarity, r: Rnd) {
   return pool[(r() * pool.length) | 0]!.id;
 }
 
-/** Nach der Ergebnisanzeige: Beförderung, Run-Ende oder Sieg. */
+/** Nach der Ergebnisanzeige: Beförderung, Run-Ende oder Sieg. Ein Teilerfolg geht ohne Beförderung direkt in den Shop. */
 export function afterResult(run: Run, r: Rnd = Math.random) {
   const o = run.result?.outcome;
   if (o === 'niederlage') run.stage = 'over';
   else if (run.n >= run.length) run.stage = 'won';
+  else if (o === 'teil') openShop(run, r);
   else {
     run.stage = 'promo';
     run.promo = promoOptions(run, r);
   }
+}
+
+function openShop(run: Run, r: Rnd) {
+  run.promo = [];
+  run.stage = 'shop';
+  run.rerolls = 0;
+  run.shop = rollShop(run, r);
 }
 
 /* ---------- Beförderung ---------- */
@@ -146,10 +197,7 @@ export function promoOptions(run: Run, r: Rnd = Math.random): PromoOption[] {
 export function promote(run: Run, i: number, r: Rnd = Math.random) {
   const o = run.promo[i];
   if (o) run.stats[o.stat] += o.v;
-  run.promo = [];
-  run.stage = 'shop';
-  run.rerolls = 0;
-  run.shop = rollShop(run, r);
+  openShop(run, r);
 }
 
 /* ---------- Shop ---------- */
@@ -163,7 +211,7 @@ export function rollRarity(run: Run, r: Rnd = Math.random): Rarity {
   return 0;
 }
 
-export const priceOf = (n: number, kind: OfferKind, rarity: Rarity) => Math.round(RARITY_PRICE[rarity] * (1 + 0.08 * (n - 1)) * (kind === 'order' ? 0.6 : 1));
+export const priceOf = (n: number, kind: OfferKind, rarity: Rarity) => Math.round(RARITY_PRICE[rarity] * (1 + PRICE_GROWTH * (n - 1)) * (kind === 'order' ? 0.6 : 1));
 
 function rollOffer(run: Run, r: Rnd): Offer {
   const rar = rollRarity(run, r);
@@ -254,6 +302,5 @@ export function leaveShop(run: Run, r: Rnd = Math.random) {
   run.shop = run.shop.filter((o) => o.locked && !o.sold);
   run.result = null;
   run.stage = 'mission';
-  run.missions = rollMissions(run, r);
-  run.mission = run.missions.length ? null : { id: 'halten' };
+  prepareBattle(run, r);
 }

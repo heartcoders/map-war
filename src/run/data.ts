@@ -1,4 +1,4 @@
-import type { BossId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
+import type { BossId, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Inhalte ---------- */
 
@@ -38,6 +38,76 @@ export const RARITY_NAMES = ['Gewöhnlich', 'Selten', 'Episch', 'Legendär'] as 
 /** Ab welchem Gefecht eine Stufe im Shop auftauchen kann */
 export const RARITY_FROM = [1, 3, 8, 12] as const;
 export const RARITY_PRICE = [8, 14, 22, 34] as const;
+/** Preisanstieg pro Gefecht (0.12 = +12 % je Gefecht) */
+export const PRICE_GROWTH = 0.12;
+
+/* ---------- Gegner ---------- */
+
+/** KI-Nachschub wächst je Gefecht um diesen Anteil */
+export const AI_GROWTH = 0.15;
+/** Faktor auf die KI in Elitegefechten */
+export const AI_ELITE = 1.5;
+/** Ab diesem Gefecht gibt es zwei KI-Fraktionen */
+export const TWO_FACTIONS_FROM = 3;
+/** Besatzung der Freien Lande: NEUTRAL_BASE + floor(Gefecht / NEUTRAL_STEP) */
+export const NEUTRAL_BASE = 2;
+export const NEUTRAL_STEP = 4;
+/** Startbesatzung der KI je Gebiet: AI_START + AI_START_PER_N · Gefecht (mal Schwierigkeit) */
+export const AI_START = 1;
+export const AI_START_PER_N = 0.2;
+/** Mindest-Nachschub einer KI-Fraktion pro Zug (vor der Schwierigkeit) */
+export const AI_INCOME_MIN = 5;
+/** Stapel des Bosses: BOSS_BASE + BOSS_PER_N · Gefecht (Konzept: 40 Armeen in Gefecht 10) */
+export const BOSS_BASE = 20;
+export const BOSS_PER_N = 2;
+/** Zielwahl der KI: Vorliebe für Angriffe auf dich */
+export const AI_PLAYER_BIAS = 1;
+/** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
+export const AI_CAPITAL_BIAS = 4;
+
+/** Ab diesen Gefechten bekommt die KI je einen Bonus mehr (Akt 2) */
+export const FOE_MODS_FROM = [11, 15] as const;
+/** Volle Kriegskasse: Faktor auf den KI-Nachschub */
+export const FOE_KASSE = 1.5;
+export const FOE_MODS: Record<FoeModId, { name: string; text: string }> = {
+  tuerme: { name: 'Belagerungstürme', text: 'deine Verteidigungsboni zählen 1 weniger' },
+  kasse: { name: 'Volle Kriegskasse', text: '+50 % Nachschub für die KI' },
+  garde: { name: 'Elitegarde', text: '+1 Angriff für die KI' },
+  spaeher: { name: 'Späher', text: 'Wellen landen auch im Hinterland' },
+};
+
+/* ---------- Randwellen ---------- */
+
+/** Wellengröße = (WAVE_BASE + WAVE_PER_N · Gefecht + WAVE_PER_ROUND · (Runde − 1)) · Elite */
+export const WAVE_BASE = 2;
+export const WAVE_PER_N = 0.7;
+export const WAVE_PER_ROUND = 1.5;
+/** Faktor auf die Wellen in Elitegefechten */
+export const WAVE_ELITE = 1.3;
+/** Ab diesen Gefechten kommt je ein weiterer Landepunkt pro Runde dazu (1, dann 2, dann 3) */
+export const WAVE_POINTS_FROM = [4, 10] as const;
+
+/* ---------- Unruhe im Hinterland ---------- */
+
+/** Ab diesen Gefechten darf je eine weitere Unruhe gleichzeitig aktiv sein (1, dann 2, dann 3) */
+export const UNREST_MAX_FROM = [4, 10] as const;
+/** Unruhe bricht nur in Gebieten mit höchstens so vielen Armeen aus */
+export const UNREST_ARMIES = 2;
+/** So viele Armeen schlagen die Unruhe zu Beginn einer Runde nieder */
+export const UNREST_NEED = 3;
+/** Nach so vielen Runden endet die Unruhe von selbst */
+export const UNREST_ROUNDS = 3;
+/** Armeen der Aufständischen, wenn ein Gebiet abfällt */
+export const REBEL_ARMIES = 2;
+
+/* ---------- Gold im Gefecht ---------- */
+
+/** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
+export const LAND_GOLD = 2;
+/** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */
+export const LOOT_GOLD = 1;
+/** Brandschatzer: Beute je Stufe */
+export const BRAND_GOLD = 3;
 
 const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angriff: 0, verteidigung: 0, beweglichkeit: 2, glueck: 0, steuern: 1, ...o });
 
@@ -87,6 +157,10 @@ export const RELICS: RelicDef[] = [
   { id: 'blutbanner', name: 'Blutbanner', rarity: 1, text: '+1 Angriff, −1 Verteidigung', mods: { stats: { angriff: 1, verteidigung: -1 } } },
   { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold, −1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
   { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung, −1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
+  {
+    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet), keine Grundbeute bei Eroberungen`,
+    mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
+  },
   { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit, −2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
   { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', mods: { rerolls: 1 } },
   { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute, −1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
@@ -111,13 +185,17 @@ export interface MissionDef {
   gold: number;
 }
 export const MISSIONS: Record<MissionId, MissionDef> = {
-  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
-  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 14 },
-  region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 6 },
+  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 8 },
+  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 18 },
+  region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 10 },
+  boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
 };
 
-export const BOSSES: Record<BossId, { name: string; rule: string; konter: string }> = {
-  kriegsherr: { name: 'Der Kriegsherr', rule: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', konter: 'ausweichen, Nachschubwege abschneiden' },
+export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; mission: string }> = {
+  kriegsherr: {
+    name: 'Der Kriegsherr', rule: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', konter: 'ausweichen, Nachschubwege abschneiden',
+    mission: 'Vernichte den Stapel des Kriegsherrn bis zum Zuglimit',
+  },
 };
 
 export const HORDE_NAME = 'Grenzhorden';
@@ -127,4 +205,20 @@ export const FACTION_NAMES = ['Haus Vorrn', 'Die Ostmark', 'Fürstin Kael', 'Der
 /** Gefechte mit Elitegegnern und Bossen (bei 20 Gefechten: 5/15 und 10/20) */
 export const isBoss = (n: number, len: number) => n === Math.round(len / 2) || n === len;
 export const isElite = (n: number, len: number) => n === Math.round(len / 4) || n === Math.round((len * 3) / 4);
+
+/* ---------- Akte: jeder Akt endet mit einem Boss ---------- */
+
+/** Letzte Gefechte der Akte (bei 20 Gefechten: 10 und 20) */
+export const actEnds = (len: number) => [Math.round(len / 2), len];
+/** Akt eines Gefechts (0 = Akt 1) */
+export const actOf = (n: number, len: number) => Math.max(0, actEnds(len).findIndex((e) => n <= e));
+/** Erstes und letztes Gefecht eines Akts */
+export const actRange = (act: number, len: number): [number, number] => [act ? actEnds(len)[act - 1]! + 1 : 1, actEnds(len)[act]!];
+
+/** Text zum Elitegefecht */
+export const ELITE_INFO = { name: 'Elitegegner', rule: `KI ${Math.round((AI_ELITE - 1) * 100)} % stärker, größere Wellen`, lohn: 'episches Relikt' };
+/** Warnung vor Elite- und Bossgefechten */
+export const PFLICHT_TEXT = 'Pflichtmission: Wer sie verfehlt, verliert den Run.';
+/** Muss die Mission in diesem Gefecht gelingen? */
+export const isPflicht = (n: number, len: number) => isBoss(n, len) || isElite(n, len);
 

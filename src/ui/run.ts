@@ -4,10 +4,10 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, CLASS_NAMES, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
-  generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
+  actEnds, actOf, actRange, generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
 } from '../run/data.ts';
-import { afterResult, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
 import type { MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
 import { S } from '../state.ts';
 import { DockedElement } from './base.ts';
@@ -141,6 +141,58 @@ function status(run: Run): TemplateResult {
   </div>`;
 }
 
+/* ---------- Run-Übersicht: Akte, Elite und Boss ---------- */
+
+/** Nächstes Gefecht: vor und im Gefecht das aktuelle, danach das folgende. */
+const upcoming = (run: Run) => (run.stage === 'mission' || run.stage === 'battle' ? run.n : Math.min(run.length, run.n + 1));
+
+function bossDetails(run: Run, act: number) {
+  const b = BOSSES[bossOf(run, act)], at = actRange(act, run.length)[1];
+  void openModal(
+    html`<h3>${b.name}</h3>
+      <p class="mute">Boss von Akt ${act + 1}, Gefecht ${at}</p>
+      <p><b>Sonderregel:</b> ${b.rule}</p>
+      <p><b>Konter:</b> ${b.konter}</p>
+      <p><b>Pflichtmission:</b> ${b.mission}. Wer sie verfehlt, verliert den Run.</p>`,
+    ['Schließen'],
+  );
+}
+
+function eliteDetails(n: number) {
+  void openModal(
+    html`<h3>Gefecht ${n}: ${ELITE_INFO.name}</h3>
+      <p>${ELITE_INFO.rule}.</p>
+      <p><b>Belohnung:</b> ${ELITE_INFO.lohn}</p>
+      <p><b>Pflichtmission:</b> Die Mission, die du wählst, muss gelingen. Wer sie verfehlt, verliert den Run.</p>`,
+    ['Schließen'],
+  );
+}
+
+/** Fortschrittsleiste des aktuellen Akts mit Bossvorschau. */
+function progress(run: Run): TemplateResult {
+  const next = upcoming(run), act = actOf(next, run.length), [from, to] = actRange(act, run.length), boss = BOSSES[bossOf(run, act)];
+  const k = to - run.n, before = run.stage === 'mission' || run.stage === 'battle';
+  const note = before ? (k === 0 ? 'Jetzt: Bossgefecht' : `Boss in ${k} ${k === 1 ? 'Gefecht' : 'Gefechten'}`) : k === 1 ? 'Boss im nächsten Gefecht' : `Boss in ${k} Gefechten`;
+  const cells = [];
+  for (let i = from; i <= to; i++) {
+    const h = run.history.find((x) => x.n === i), kind = isBoss(i, run.length) ? 'boss' : isElite(i, run.length) ? 'elite' : '';
+    const cls = `cell ${kind} ${h ? h.outcome : ''} ${i === next && !h ? 'cur' : ''}`;
+    const lbl = `Gefecht ${i}${kind === 'boss' ? `: ${boss.name}` : kind === 'elite' ? `: ${ELITE_INFO.name}` : ''}`;
+    cells.push(
+      kind
+        ? html`<button class=${cls} title=${lbl} aria-label=${lbl} @click=${() => (kind === 'boss' ? bossDetails(run, act) : eliteDetails(i))}>${icon(kind === 'boss' ? 'crown' : 'star')}<i>Pflicht</i></button>`
+        : html`<span class=${cls} title=${lbl}>${i}</span>`,
+    );
+  }
+  return html`<div class="prog">
+    <small>${act > 0 && next === from && before ? html`<b class="newact">Akt ${act + 1} beginnt</b>` : `Akt ${act + 1} von ${actEnds(run.length).length}`}</small>
+    <div class="cells">${cells}</div>
+    <button class="bossline" @click=${() => bossDetails(run, act)}>
+      ${icon('crown')}<b>${boss.name}</b><span>${note}</span>
+    </button>
+  </div>`;
+}
+
 /** Übersicht über Werte, Generäle, Relikte und Befehlskarten. */
 export function openArmy() {
   const run = S.run;
@@ -152,6 +204,8 @@ export function openArmy() {
         ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}</b></div>`)}
         ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
         ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
+        <div><span>Gold je Gebiet am Gefechtsende</span><b>${e.landGold}</b></div>
+        <div><span>Beute je Eroberung</span><b>${e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)}</b></div>
       </div>
       <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
       ${run.generals.length
@@ -225,17 +279,25 @@ function volkScreen() {
 function missionScreen(run: Run) {
   const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length);
   return html`<div class="rsheet">
-    ${status(run)}
+    ${status(run)} ${progress(run)}
     <h1>Gefecht ${run.n}${boss ? ': Boss' : elite ? ': Elite' : ''}</h1>
+    ${run.foe.length
+      ? html`<div class="foe">
+          <b>Die Gegner sind verstärkt:</b>
+          ${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
+        </div>`
+      : ''}
     ${boss
       ? html`<div class="rcard boss">
-            <b>${BOSSES.kriegsherr.name}</b>
-            <span class="minus">${BOSSES.kriegsherr.rule}</span>
-            <small>Konter: ${BOSSES.kriegsherr.konter}</small>
+            <b>${BOSSES[bossOf(run)].name}</b>
+            <span class="minus">${BOSSES[bossOf(run)].rule}</span>
+            <small>Konter: ${BOSSES[bossOf(run)].konter}</small>
           </div>
-          <p class="mute">Vor dem Boss gibt es keine Missionswahl: halte deine Hauptstadt bis zum Ende.</p>
+          <p class="pflicht">Pflichtmission: ${BOSSES[bossOf(run)].mission}. Wer sie verfehlt, verliert den Run.</p>
+          <p class="mute">Vor dem Boss gibt es keine Missionswahl. Auch die Hauptstadt muss stehen bleiben.</p>
           <button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`
-      : html`<p class="mute">${elite ? 'Elitegegner mit eigener Belohnung. ' : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
+      : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
+          <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
           <div class="cards two">
             ${run.missions.map(
               (m, i) => html`<button class="rcard" @click=${() => pickMission(i)}>
@@ -253,12 +315,15 @@ const OUT = { sieg: 'Sieg!', teil: 'Teilerfolg', niederlage: 'Niederlage' } as c
 function resultScreen(run: Run) {
   const r = run.result!, G = S.G;
   return html`<div class="rsheet bottom ${r.outcome}">
+    ${r.outcome !== 'niederlage' && run.n < run.length ? progress(run) : ''}
     <h1>${OUT[r.outcome]}</h1>
     <p class="mute">
       ${r.outcome === 'niederlage'
-        ? 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
+        ? r.reason === 'pflicht'
+          ? 'Pflichtmission verfehlt. Der Feldzug ist vorbei.'
+          : 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
         : r.outcome === 'teil'
-          ? 'Die Hauptstadt steht, aber die Mission ist nicht erfüllt.'
+          ? 'Die Hauptstadt steht, aber die Mission ist nicht erfüllt. Mission verfehlt: keine Beförderung.'
           : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
     </p>
     <div class="gold">
@@ -275,6 +340,7 @@ function promoScreen(run: Run) {
   const e = eff(run);
   return html`<div class="rsheet">
     ${status(run)}
+    ${progress(run)}
     <h1>Beförderung</h1>
     <p class="mute">Wähle eine Verbesserung.</p>
     <div class="cards">
@@ -293,6 +359,7 @@ function shopScreen(run: Run) {
   const rc = rerollCost(run), owned = (id: string) => run.generals.filter((g) => g.id === id).map((g) => ['I', 'II', 'III', 'IV'][g.tier - 1]).join(', ');
   return html`<div class="rsheet">
     ${status(run)}
+    ${progress(run)}
     <h1>Shop</h1>
     <div class="cards shop">
       ${run.shop.map((o, i) => {

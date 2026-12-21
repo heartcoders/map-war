@@ -1,6 +1,8 @@
 import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
+import { ME, nextWaveSize } from '../run/battle.ts';
+import { UNREST_NEED } from '../run/data.ts';
 import { SK, type Skin } from '../skins.ts';
 import { INS, S, alive, flags, isGame, view } from '../state.ts';
 import type { Ev } from '../types.ts';
@@ -278,30 +280,78 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
-/** Kronenfeldzug: Hauptstadt, angekündigte Wellen und Sturmschild. */
+/** Beschriftung unter einer Markierung, mit Kontur für die Lesbarkeit. */
+function label(tx: string, x: number, y: number, MK: number, col: string) {
+  const C = R.C;
+  C.font = `700 ${Math.round(13 * MK + 3)}px ${SK().font}`;
+  C.lineWidth = 3;
+  C.strokeStyle = SK().ink;
+  C.strokeText(tx, x, y);
+  C.fillStyle = col;
+  C.fillText(tx, x, y);
+}
+
+/** Kleine Fackel als Zeichen für Unruhe. */
+function torch(x: number, y: number, MK: number, k: number) {
+  const C = R.C, s = 5 * MK;
+  C.strokeStyle = SK().ink;
+  C.lineWidth = 1.4;
+  C.fillStyle = '#8a5a2b';
+  C.fillRect(x - s * 0.18, y, s * 0.36, s * 1.4);
+  C.strokeRect(x - s * 0.18, y, s * 0.36, s * 1.4);
+  C.beginPath();
+  C.moveTo(x, y - s * (1.2 + 0.2 * k));
+  C.quadraticCurveTo(x + s * 0.8, y - s * 0.2, x, y + s * 0.1);
+  C.quadraticCurveTo(x - s * 0.8, y - s * 0.2, x, y - s * (1.2 + 0.2 * k));
+  C.fillStyle = '#f2c14e';
+  C.fill();
+  C.stroke();
+}
+
+/** Kronenfeldzug: Hauptstadt, angekündigte Wellen, Unruhe und Sturmschild. */
 function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
   const C = R.C, G = S.G!, B = G.battle!;
-  if (!reduced && !G.over && B.waves.length) flags.dirty = true;
+  if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.dirty = true;
   C.save();
+  const wave = B.waves.length && !G.over ? `Welle ${nextWaveSize()} · nächste Runde` : '';
   for (const t of B.waves) {
-    const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5;
+    const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5, mine = G.owner[t] === ME;
+    if (mine) {
+      // Trifft dich: rot gefüllt und mit eigener Zeile
+      C.fillStyle = '#ff3b2b';
+      C.globalAlpha = 0.16 + 0.14 * k;
+      C.beginPath();
+      C.arc(x, y, 27 * MK, 0, 7);
+      C.fill();
+    }
     C.setLineDash([5 * MK, 4 * MK]);
     C.lineDashOffset = reduced ? 0 : -tm * 18;
     C.strokeStyle = '#ff6b5b';
     C.globalAlpha = 0.55 + 0.45 * k;
-    C.lineWidth = 2.4;
+    C.lineWidth = mine ? 3.4 : 2.4;
     C.beginPath();
     C.arc(x, y, 27 * MK, 0, 7);
     C.stroke();
     C.setLineDash([]);
     C.globalAlpha = 1;
-    C.font = `700 ${Math.round(13 * MK + 3)}px ${SK().font}`;
-    C.lineWidth = 3;
-    C.strokeStyle = SK().ink;
-    C.strokeText('Welle', x, y + 36 * MK);
-    C.fillStyle = '#ff8a7a';
-    C.fillText('Welle', x, y + 36 * MK);
+    label(wave, x, y + 36 * MK, MK, '#ff8a7a');
+    if (mine) label('greift dich an', x, y + 36 * MK + 13 * MK + 4, MK, '#ff5a4a');
   }
+  // Unruhe: gelber Ring, Fackel und Beschriftung über dem Gebiet (Wellen stehen darunter)
+  if (!G.over)
+    for (const u of B.unrest) {
+      const [x, y] = Sx(u.t), k = reduced ? 0 : Math.sin(tm * 4 + u.t) * 0.5 + 0.5;
+      C.strokeStyle = '#f2c14e';
+      C.globalAlpha = 0.6 + 0.4 * k;
+      C.lineWidth = 2.6;
+      C.beginPath();
+      C.arc(x, y, 23 * MK, 0, 7);
+      C.stroke();
+      C.globalAlpha = 1;
+      const tx = `Unruhe · ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'} · braucht ${UNREST_NEED}`, ly = y - 33 * MK;
+      label(tx, x + 6 * MK, ly, MK, '#f2c14e');
+      torch(x + 6 * MK - C.measureText(tx).width / 2 - 8 * MK, ly - 4 * MK, MK, k);
+    }
   if (B.shield >= 0 && G.turn <= B.shieldUntil) {
     const [x, y] = Sx(B.shield);
     C.strokeStyle = '#9fd8ff';

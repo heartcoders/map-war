@@ -8,8 +8,10 @@ export type Rarity = 0 | 1 | 2 | 3;
 export type Terrain = 'flach' | 'wald' | 'berg';
 export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' | 'toten' | 'kueste';
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
-export type MissionId = 'halten' | 'landnahme' | 'region';
+export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
 export type BossId = 'kriegsherr';
+/** Gegner-Boni ab Akt 2 */
+export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
 export type OfferKind = 'general' | 'relic' | 'order';
 export type Outcome = 'sieg' | 'teil' | 'niederlage';
 
@@ -35,6 +37,10 @@ export interface Mods {
   gold?: number;
   /** Faktor auf Beute pro Eroberung */
   loot?: number;
+  /** Zusätzliche Grundbeute je Eroberung (negativ: weniger) */
+  lootBase?: number;
+  /** Zusätzliches Gold je gehaltenem Gebiet am Gefechtsende */
+  landGold?: number;
   /** Neuwürfe pro Zug */
   rerolls?: number;
   /** Faktor auf den Nachschub */
@@ -109,6 +115,8 @@ export interface BattleResult {
   missionDone: boolean;
   /** Belohnungs-Relikt (Mission Region) */
   relic?: string;
+  /** Grund einer Niederlage: Hauptstadt gefallen oder Pflichtmission verfehlt */
+  reason?: 'hauptstadt' | 'pflicht';
 }
 
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
@@ -133,6 +141,16 @@ export interface Run {
   rerolls: number;
   result: BattleResult | null;
   history: BattleRecord[];
+  /** Gegner-Boni im aktuellen oder nächsten Gefecht */
+  foe: FoeModId[];
+  /** Boss je Akt, ausgelost beim Start des Akts */
+  bosses: BossId[];
+}
+
+export interface Unrest {
+  t: number;
+  /** Runden, bis die Unruhe von selbst endet */
+  left: number;
 }
 
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
@@ -153,8 +171,12 @@ export interface Battle {
   boss: number;
   bossId: BossId | null;
   elite: boolean;
+  /** Gegner-Boni in diesem Gefecht */
+  foe: FoeModId[];
   /** Angekündigte Gebiete der nächsten Randwelle */
   waves: number[];
+  /** Unruhe in eigenen Gebieten: Gebiet und verbleibende Runden */
+  unrest: Unrest[];
   /** Gold, das im Gefecht verdient wurde */
   earned: number;
   /** Schwierigkeitsfaktor für den Nachschub der KI */

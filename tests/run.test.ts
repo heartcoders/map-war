@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
-import { reach } from '../src/game/rules.ts';
-import { ME, bump, missionDone, resolve, startBattle } from '../src/run/battle.ts';
-import { GENERAL_SLOTS, RARITY_FROM, SHOP_SIZE } from '../src/run/data.ts';
+import { reach, terrOf } from '../src/game/rules.ts';
+import {
+  ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+} from '../src/run/battle.ts';
+import type { MissionOffer } from '../src/run/types.ts';
+import { AI_GROWTH, GENERAL_SLOTS, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, buy, chooseMission, chooseVolk, eff, leaveShop, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -96,8 +99,11 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
     const r = settle(run, 'teil', 10, false, rng(1));
     expect(r.bonus).toBe(0);
     expect(run.gold).toBe(10);
-    afterResult(run);
-    expect(run.stage).toBe('promo');
+    afterResult(run, rng(2));
+    // Teilerfolg: keine Beförderung, direkt in den Shop
+    expect(run.stage).toBe('shop');
+    expect(run.promo).toEqual([]);
+    expect(run.shop.length).toBe(SHOP_SIZE);
     settle(run, 'niederlage', 3, false, rng(1));
     afterResult(run);
     expect(run.stage).toBe('over');
@@ -145,4 +151,245 @@ describe('Kronenfeldzug: Gefecht', () => {
     if (B.outcome === 'sieg') expect(missionDone()).toBe(true);
     if (B.outcome !== 'niederlage') expect(G.owner[B.capital]).toBe(ME);
   }, 30000);
+});
+
+/** Gefecht ohne Oberfläche aufbauen. */
+function battleFor(seed: number, n = 1, volk: 'land' | 'stein' = 'land', mission: MissionOffer = { id: 'halten' }) {
+  opt.dice = 'tray';
+  const run = (S.run = newRun(seed));
+  chooseVolk(run, volk, rng(1));
+  run.n = n;
+  run.missions = isBoss(n, run.length) ? [] : [mission];
+  run.mission = isBoss(n, run.length) ? defaultMission(run) : null;
+  chooseMission(run, 0);
+  startBattle();
+  return { run, G: S.G!, B: S.G!.battle! };
+}
+
+describe('Kronenfeldzug: Gold', () => {
+  test('Gebietsgold kommt nur am Gefechtsende', () => {
+    const { run, B } = battleFor(7);
+    B.earned = 0;
+    onEndTurn(ME);
+    onEndTurn(ME);
+    expect(B.earned).toBe(0);
+    const held = terrOf(ME).length;
+    finishBattle('sieg');
+    expect(B.earned).toBe(held * LAND_GOLD);
+    expect(run.result!.earned).toBe(held * LAND_GOLD);
+  });
+
+  test('Grundbuch verdoppelt das Gebietsgold und streicht die Grundbeute', () => {
+    const { run, G, B } = battleFor(9);
+    const plain = landGold(eff(run), 6);
+    expect(plain).toBe(6 * LAND_GOLD);
+    run.relics.push('grundbuch');
+    expect(landGold(eff(run), 6)).toBe(2 * plain);
+    // Eroberung bringt keine Beute mehr, Brandschatzer weiterhin
+    const d = alive().find((t) => G.owner[t] !== ME)!;
+    G.owner[d] = ME;
+    B.earned = 0;
+    onConquer(d, ME);
+    expect(B.earned).toBe(0);
+    run.generals.push({ id: 'brand', tier: 1 });
+    onConquer(d, ME);
+    expect(B.earned).toBe(3);
+    B.earned = 0;
+    const held = terrOf(ME).length;
+    finishBattle('sieg');
+    expect(B.earned).toBe(2 * held * LAND_GOLD);
+  });
+
+  test('bei einer Niederlage gibt es kein Gebietsgold', () => {
+    const { B } = battleFor(8);
+    B.earned = 0;
+    finishBattle('niederlage');
+    expect(B.earned).toBe(0);
+  });
+});
+
+describe('Kronenfeldzug: Randwellen', () => {
+  test('Wellengröße wächst mit Gefecht und Runde', () => {
+    expect([2, 3, 4, 5].map((r) => waveSize(1, r, false))).toEqual([4, 6, 7, 9]);
+    expect([2, 5].map((r) => waveSize(3, r, false))).toEqual([6, 10]);
+    expect([2, 5].map((r) => waveSize(10, r, false))).toEqual([11, 15]);
+    expect(waveSize(5, 2, true)).toBe(Math.round(7 * 1.3));
+  });
+
+  test('Landepunkte: 1, ab Gefecht 4 zwei, ab Gefecht 10 drei', () => {
+    expect([1, 3, 4, 9, 10, 20].map(wavePoints)).toEqual([1, 1, 2, 2, 3, 3]);
+  });
+
+  test('angekündigte Welle erklärt sich beim Antippen', () => {
+    const { G, B } = battleFor(11, 4);
+    expect(B.waves.length).toBe(2);
+    const t = B.waves[0]!;
+    expect(markInfo(t)).toContain(`${waveSize(4, G.turn + 1, false)} Armeen`);
+    G.owner[t] = ME;
+    expect(markInfo(t)).toContain('gegen dich');
+  });
+});
+
+describe('Kronenfeldzug: Unruhe', () => {
+  /** Gefecht mit einem eigenen Gebiet t (nicht die Hauptstadt) und ohne vorhandene Unruhe */
+  const setup = () => {
+    const { G, B } = battleFor(21);
+    B.unrest = [];
+    const t = terrOf(ME).find((x) => x !== B.capital)!;
+    return { G, B, t };
+  };
+
+  test('trifft nie die Hauptstadt, Hinterland zuerst, höchstens so viele wie erlaubt', () => {
+    expect([1, 3, 4, 10].map(unrestMax)).toEqual([1, 1, 2, 3]);
+    for (let i = 0; i < 40; i++) {
+      const { G, B } = setup();
+      for (const t of terrOf(ME)) G.armies[t] = 1;
+      announceUnrest(rng(i));
+      expect(B.unrest.length).toBe(1);
+      expect(B.unrest[0]!.t).not.toBe(B.capital);
+      expect(B.unrest[0]!.left).toBe(UNREST_ROUNDS);
+      const inner = terrOf(ME).filter((t) => t !== B.capital && S.P!.adj[t]!.every((v) => G.owner[v] === ME));
+      if (inner.length) expect(inner).toContain(B.unrest[0]!.t);
+      announceUnrest(rng(i + 100));
+      expect(B.unrest.length).toBe(1);
+    }
+  });
+
+  test('kostet pro Runde genau 1 Armee und fällt bei 0 an die Freien Lande', () => {
+    const { G, B, t } = setup();
+    G.armies[t] = 2;
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    tickUnrest();
+    expect(G.armies[t]).toBe(1);
+    expect(G.owner[t]).toBe(ME);
+    expect(B.unrest[0]!.left).toBe(UNREST_ROUNDS - 1);
+    tickUnrest();
+    expect(G.owner[t]).toBe(B.neutral);
+    expect(G.armies[t]).toBe(REBEL_ARMIES);
+    expect(B.unrest.length).toBe(0);
+  });
+
+  test('endet sofort, wenn die Schwelle erreicht ist', () => {
+    const { G, B, t } = setup();
+    G.armies[t] = UNREST_NEED;
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    tickUnrest();
+    expect(G.armies[t]).toBe(UNREST_NEED);
+    expect(B.unrest.length).toBe(0);
+  });
+
+  test('legt sich nach der Dauer von selbst', () => {
+    const { G, B, t } = setup();
+    // knapp unter der Schwelle halten, damit sie weder niedergeschlagen wird noch abfällt
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    for (let i = 0; i < UNREST_ROUNDS; i++) {
+      G.armies[t] = UNREST_NEED - 1;
+      tickUnrest();
+    }
+    expect(B.unrest.length).toBe(0);
+    expect(G.owner[t]).toBe(ME);
+    expect(markInfo(t) ?? '').not.toContain('Unruhe');
+  });
+});
+
+describe('Kronenfeldzug: Gegner', () => {
+  test('zwei KI-Fraktionen ab Gefecht 3, Freie Lande stärker besetzt', () => {
+    const { G, B } = battleFor(31, 3);
+    expect(G.players.filter((_, p) => isFaction(p)).length).toBe(2);
+    for (const t of alive().filter((x) => G.owner[x] === B.neutral)) expect(G.armies[t]).toBe(2);
+    expect(B.diff).toBeCloseTo(1 + 2 * AI_GROWTH);
+  });
+
+  test('Gegner-Boni erst in Akt 2, alte Spielstände bekommen ein leeres Feld', () => {
+    expect(rollFoe(10, rng(1))).toEqual([]);
+    expect(rollFoe(11, rng(1)).length).toBe(1);
+    expect(new Set(rollFoe(15, rng(1))).size).toBe(2);
+    const old = newRun(3) as Partial<ReturnType<typeof newRun>>;
+    delete old.foe;
+    expect(migrateRun(old as ReturnType<typeof newRun>).foe).toEqual([]);
+  });
+
+  test('Volle Kriegskasse erhöht den KI-Nachschub', () => {
+    const { B } = battleFor(32, 3);
+    const p = 1, base = battleIncome(p)!;
+    B.foe = ['kasse'];
+    expect(battleIncome(p)!).toBeGreaterThan(base);
+  });
+});
+
+describe('Kronenfeldzug: Akte und Bossvorschau', () => {
+  test('zwei Akte, jeder endet mit seinem Boss', () => {
+    expect(actRange(0, 20)).toEqual([1, 10]);
+    expect(actRange(1, 20)).toEqual([11, 20]);
+    expect([1, 10, 11, 20].map((n) => actOf(n, 20))).toEqual([0, 0, 1, 1]);
+  });
+
+  test('Boss wird beim Start des Akts ausgelost und gespeichert', () => {
+    const run = newRun(4);
+    chooseVolk(run, 'land', rng(1));
+    expect(run.bosses.length).toBe(1);
+    expect(bossOf(run)).toBe('kriegsherr');
+    run.n = 10;
+    run.stage = 'shop';
+    leaveShop(run, rng(2));
+    expect(run.n).toBe(11);
+    expect(run.bosses.length).toBe(2);
+  });
+
+  test('alte Spielstände ohne Boss-Feld laden weiter', () => {
+    const old = newRun(5) as Partial<ReturnType<typeof newRun>>;
+    old.stage = 'shop';
+    old.n = 12;
+    delete old.bosses;
+    delete old.foe;
+    const run = migrateRun(old as ReturnType<typeof newRun>);
+    expect(run.bosses.length).toBe(2);
+    expect(run.foe).toEqual([]);
+  });
+});
+
+describe('Kronenfeldzug: Pflichtmissionen', () => {
+  /** Gefecht bis zum Zuglimit vorspulen und auswerten */
+  const toLimit = () => {
+    const G = S.G!;
+    G.turn = G.battle!.limit + 1;
+    expect(onRound()).toBe(true);
+    return S.run!;
+  };
+  const tooMuch: MissionOffer = { id: 'landnahme', target: 99 };
+
+  test('Teilerfolg im normalen Gefecht führt direkt in den Shop', () => {
+    battleFor(41, 2, 'land', tooMuch);
+    S.G!.battle!.mission.target = 99;
+    const run = toLimit();
+    expect(run.result!.outcome).toBe('teil');
+    expect(run.result!.bonus).toBe(0);
+    afterResult(run, rng(1));
+    expect(run.stage).toBe('shop');
+  });
+
+  test('verfehlte Mission im Elitegefecht beendet den Run', () => {
+    battleFor(42, 5, 'land', tooMuch);
+    expect(S.G!.battle!.elite).toBe(true);
+    S.G!.battle!.mission.target = 99;
+    const run = toLimit();
+    expect(run.result!.outcome).toBe('niederlage');
+    expect(run.result!.reason).toBe('pflicht');
+    afterResult(run, rng(1));
+    expect(run.stage).toBe('over');
+  });
+
+  test('Bossgefecht: Stapel des Bosses muss fallen', () => {
+    const { B } = battleFor(43, 10);
+    expect(B.mission.id).toBe('boss');
+    expect(missionDone()).toBe(false);
+    const run = toLimit();
+    expect(run.result!.outcome).toBe('niederlage');
+    afterResult(run, rng(1));
+    expect(run.stage).toBe('over');
+    // ohne Boss-Gebiete ist die Mission erfüllt
+    const b2 = battleFor(44, 10);
+    for (const t of terrOf(b2.B.boss)) b2.G.owner[t] = b2.B.neutral;
+    expect(missionDone()).toBe(true);
+  });
 });
