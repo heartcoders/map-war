@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
-import { reach, terrOf } from '../src/game/rules.ts';
+import { gTap, reach, terrOf } from '../src/game/rules.ts';
 import {
   ME, aiDiff, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
@@ -314,6 +314,23 @@ describe('Kronenfeldzug: Unruhe', () => {
       announceUnrest(rng(i + 100));
       expect(B.unrest.length).toBe(1);
     }
+  });
+
+  test('wird im eigenen Zug sofort gebannt, sobald die Schwelle erreicht ist', () => {
+    const { G, B, t } = setup();
+    G.cur = ME;
+    G.phase = 'reinforce';
+    G.left = 10;
+    G.step = 1;
+    G.armies[t] = UNREST_NEED - 2;
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    gTap(t);
+    expect(G.armies[t]).toBe(UNREST_NEED - 1);
+    expect(B.unrest.length).toBe(1);
+    gTap(t);
+    expect(G.armies[t]).toBe(UNREST_NEED);
+    expect(B.unrest.length).toBe(0);
+    expect(G.log[0]).toContain('gebannt');
   });
 
   test('kostet pro Runde genau 1 Armee und fällt bei 0 an die Freien Lande', () => {

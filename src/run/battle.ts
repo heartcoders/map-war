@@ -392,6 +392,18 @@ export function announceUnrest(r: () => number = Math.random) {
   }
 }
 
+/** Im eigenen Zug: erreicht ein Gebiet unter Unruhe die Schwelle, ist sie sofort gebannt. */
+export function onArmies(t: number) {
+  const b = B(), G = S.G!;
+  if (!b || G.cur !== ME || G.owner[t] !== ME || G.armies[t]! < UNREST_NEED) return;
+  const i = b.unrest.findIndex((u) => u.t === t);
+  if (i < 0) return;
+  b.unrest.splice(i, 1);
+  log(`Unruhe in ${S.P!.T[t]!.name} gebannt`);
+  bus.fx({ type: 'txt', t, tx: 'Unruhe gebannt', col: '#9fe6a0', dur: 1500 });
+  bus.info(-1, null);
+}
+
 /** Zu Beginn einer Runde: Unruhe niederschlagen oder 1 Armee verlieren; bei 0 fällt das Gebiet ab. */
 export function tickUnrest() {
   const b = B()!, G = S.G!, P = S.P!, keep: typeof b.unrest = [];

@@ -4,7 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn } from '../run/battle.ts';
+import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn, onArmies } from '../run/battle.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -343,6 +343,7 @@ export function fortify() {
   G.armies[G.sel]! -= v;
   G.armies[G.tgt]! += v;
   rec({ type: 'fort', a: G.sel, d: G.tgt, n: v });
+  onArmies(G.tgt);
   log(`${G.players[G.cur]!.name} verlegt ${v} nach ${S.P!.T[G.tgt]!.name}`);
   if (G.battle && --G.battle.moves > 0) {
     G.sel = G.tgt = -1;
@@ -389,6 +390,7 @@ export function gTap(t: number) {
       G.left -= n;
       bus.fx({ type: 'txt', t, tx: '+' + n, col: '#ffffff', dur: 800 });
       bus.pop(t);
+      onArmies(t);
       const L = lastH();
       if (L && L.type === 'rein' && L.p === p && L.t === t) L.n! += n;
       else rec({ type: 'rein', t, n });
