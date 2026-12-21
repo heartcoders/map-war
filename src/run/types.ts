@@ -141,6 +141,8 @@ export interface Run {
   history: BattleRecord[];
   /** Gegner-Boni im aktuellen oder nächsten Gefecht */
   foe: FoeModId[];
+  /** Boss je Akt, ausgelost beim Start des Akts */
+  bosses: BossId[];
 }
 
 export interface Unrest {

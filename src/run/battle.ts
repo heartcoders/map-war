@@ -5,11 +5,11 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  AI_ELITE, AI_GROWTH, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
   isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
-import { eff, landGold, settle } from './run.ts';
+import { bossOf, eff, landGold, settle } from './run.ts';
 import type { Battle, Outcome, Run } from './types.ts';
 
 /* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
@@ -43,7 +43,8 @@ export function startBattle() {
   const neutral = players.length;
   players.push({ name: NEUTRAL_NAME, ai: true });
   const bossP = boss ? players.length : -1;
-  if (boss) players.push({ name: 'Der Kriegsherr', ai: true });
+  const bossId = bossOf(R);
+  if (boss) players.push({ name: BOSSES[bossId].name, ai: true });
 
   if (S.G) S.G.tok++;
   const G: Game = (S.G = blankGame(players));
@@ -120,7 +121,7 @@ export function startBattle() {
   const m = R.mission ?? { id: 'halten' as const };
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? 'kriegsherr' : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, diff,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
   });
   const tax = Math.round(e.steuern * 2 * e.goldMul);
@@ -136,7 +137,7 @@ export function startBattle() {
   S.sel = -1;
   S.needFit = true;
   if (opt.dice === 'table' && !reduced) diceHooks.preload();
-  log(boss ? 'Der Kriegsherr marschiert auf deine Hauptstadt!' : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
+  log(boss ? `${BOSSES[bossId].name} marschiert auf deine Hauptstadt!` : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
   bus.fit();
   beginTurn();
 }

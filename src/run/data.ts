@@ -191,3 +191,15 @@ export const FACTION_NAMES = ['Haus Vorrn', 'Die Ostmark', 'Fürstin Kael', 'Der
 export const isBoss = (n: number, len: number) => n === Math.round(len / 2) || n === len;
 export const isElite = (n: number, len: number) => n === Math.round(len / 4) || n === Math.round((len * 3) / 4);
 
+/* ---------- Akte: jeder Akt endet mit einem Boss ---------- */
+
+/** Letzte Gefechte der Akte (bei 20 Gefechten: 10 und 20) */
+export const actEnds = (len: number) => [Math.round(len / 2), len];
+/** Akt eines Gefechts (0 = Akt 1) */
+export const actOf = (n: number, len: number) => Math.max(0, actEnds(len).findIndex((e) => n <= e));
+/** Erstes und letztes Gefecht eines Akts */
+export const actRange = (act: number, len: number): [number, number] => [act ? actEnds(len)[act - 1]! + 1 : 1, actEnds(len)[act]!];
+
+/** Text zum Elitegefecht */
+export const ELITE_INFO = { name: 'Elitegegner', rule: `KI ${Math.round((AI_ELITE - 1) * 100)} % stärker, größere Wellen`, lohn: 'episches Relikt' };
+

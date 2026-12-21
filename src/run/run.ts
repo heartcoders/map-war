@@ -1,9 +1,9 @@
 import { shuffle } from '../util.ts';
 import {
-  FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
-  generalOf, isBoss, isElite, relicOf, volkOf,
+  BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  actOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
-import type { BattleResult, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
 
@@ -13,7 +13,7 @@ export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH):
   return {
     seed, volk: 'land', n: 1, length, stage: 'volk',
     stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], orders: [],
-    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [],
+    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [],
   };
 }
 
@@ -28,11 +28,23 @@ export function chooseVolk(run: Run, id: VolkId, r: Rnd = Math.random) {
 /** Alte Spielstände: fehlende Felder mit Standardwerten ergänzen. */
 export function migrateRun(run: Run) {
   run.foe = run.foe || [];
+  run.bosses = run.bosses || [];
+  if (run.stage !== 'volk') rollBosses(run);
   return run;
 }
 
-/** Nächstes Gefecht vorbereiten: Missionen und Gegner-Boni auslosen. */
+/** Boss des aktuellen Akts auslosen, falls noch keiner feststeht. */
+export function rollBosses(run: Run, r: Rnd = Math.random) {
+  const a = actOf(run.n, run.length), ids = Object.keys(BOSSES) as BossId[];
+  while (run.bosses.length <= a) run.bosses.push(ids[(r() * ids.length) | 0]!);
+}
+
+/** Boss eines Akts (Standard: Akt des aktuellen Gefechts) */
+export const bossOf = (run: Run, act = actOf(run.n, run.length)): BossId => run.bosses[act] ?? 'kriegsherr';
+
+/** Nächstes Gefecht vorbereiten: Boss des Akts, Missionen und Gegner-Boni auslosen. */
 export function prepareBattle(run: Run, r: Rnd = Math.random) {
+  rollBosses(run, r);
   run.missions = rollMissions(run, r);
   run.mission = run.missions.length ? null : { id: 'halten' };
   run.foe = rollFoe(run.n, r);

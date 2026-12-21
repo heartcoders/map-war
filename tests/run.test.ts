@@ -4,10 +4,10 @@ import { reach, terrOf } from '../src/game/rules.ts';
 import {
   ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
-import { GENERAL_SLOTS, RARITY_FROM, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { GENERAL_SLOTS, RARITY_FROM, actOf, actRange, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, buy, chooseMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, bossOf, buy, chooseMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -309,5 +309,36 @@ describe('Kronenfeldzug: Gegner', () => {
     const p = 1, base = battleIncome(p)!;
     B.foe = ['kasse'];
     expect(battleIncome(p)!).toBeGreaterThan(base);
+  });
+});
+
+describe('Kronenfeldzug: Akte und Bossvorschau', () => {
+  test('zwei Akte, jeder endet mit seinem Boss', () => {
+    expect(actRange(0, 20)).toEqual([1, 10]);
+    expect(actRange(1, 20)).toEqual([11, 20]);
+    expect([1, 10, 11, 20].map((n) => actOf(n, 20))).toEqual([0, 0, 1, 1]);
+  });
+
+  test('Boss wird beim Start des Akts ausgelost und gespeichert', () => {
+    const run = newRun(4);
+    chooseVolk(run, 'land', rng(1));
+    expect(run.bosses.length).toBe(1);
+    expect(bossOf(run)).toBe('kriegsherr');
+    run.n = 10;
+    run.stage = 'shop';
+    leaveShop(run, rng(2));
+    expect(run.n).toBe(11);
+    expect(run.bosses.length).toBe(2);
+  });
+
+  test('alte Spielstände ohne Boss-Feld laden weiter', () => {
+    const old = newRun(5) as Partial<ReturnType<typeof newRun>>;
+    old.stage = 'shop';
+    old.n = 12;
+    delete old.bosses;
+    delete old.foe;
+    const run = migrateRun(old as ReturnType<typeof newRun>);
+    expect(run.bosses.length).toBe(2);
+    expect(run.foe).toEqual([]);
   });
 });

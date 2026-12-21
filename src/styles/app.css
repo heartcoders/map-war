@@ -385,6 +385,19 @@ body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{disp
 .gen{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line)}
 .gen .chip{align-self:flex-start;min-height:32px;font-size:12px;margin-top:4px}
 .tag{display:inline-block;padding:2px 8px;margin:0 4px 4px 0;border:1px solid var(--line2);border-radius:12px;font-size:13px}
+.prog{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
+.prog>small{color:var(--mute);font-size:12.5px;letter-spacing:.04em}
+.prog .newact{color:#f2c14e;font:700 16px var(--head)}
+.prog .cells{display:flex;gap:4px;justify-content:center;flex-wrap:wrap}
+.prog .cell{width:30px;height:30px;min-height:0;padding:0;display:grid;place-items:center;border-radius:7px;border:1px solid var(--line2);background:var(--field);font-size:12px;color:var(--mute)}
+.prog .cell svg{width:15px;height:15px}
+.prog .cell.elite{border-color:#b77bff;color:#cda4ff}
+.prog .cell.boss{border-color:#ff8a7a;color:#ff8a7a;width:36px}
+.prog .cell.cur{outline:2px solid var(--ink);outline-offset:1px;color:var(--ink)}
+.prog .cell.sieg{background:#2f6b3a;color:#fff}.prog .cell.teil{background:#6b5a22;color:#fff}.prog .cell.niederlage{background:#7a2a24;color:#fff}
+.prog .bossline{display:inline-flex;gap:6px;align-items:center;min-height:32px;font-size:13px;text-transform:none;letter-spacing:0;border-color:#ff8a7a66}
+.prog .bossline svg{width:15px;height:15px;color:#ff8a7a}
+.prog .bossline span{color:var(--mute)}
 .foe{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;align-items:center;font-size:14px;color:#ff9a8a}.foe .tag{border-color:#ff8a7a88;margin:0}
 .hist{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:6px 0}
 .hist .h{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-size:12px;border:1px solid var(--line2)}
