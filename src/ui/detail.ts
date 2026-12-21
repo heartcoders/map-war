@@ -1,5 +1,5 @@
 import { html } from 'lit';
-import { CLASS_NAMES, RARITY_NAMES, SET_BONUS, generalOf, orderOf, relicOf } from '../run/data.ts';
+import { CLASS_NAMES, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, generalOf, orderOf, relicOf, relicText } from '../run/data.ts';
 import type { OfferKind } from '../run/types.ts';
 import { openModal } from './modal.ts';
 
@@ -20,8 +20,8 @@ export function detailInfo(d: DetailRef) {
     return { name: g.name, rarity: g.rarity, sub: `Klasse ${CLASS_NAMES[g.cls]}`, text: g.text(t), haken: '', extra: `Set-Bonus ab 2 ${CLASS_NAMES[g.cls]}: ${SET_BONUS[g.cls].text}` };
   }
   if (d.kind === 'relic') {
-    const r = relicOf(d.id);
-    return { name: r.name, rarity: r.rarity, sub: '', text: r.text, haken: r.haken ?? '', extra: '' };
+    const r = relicOf(d.id), x = relicText(d.id, d.tier ?? 1), nx = d.tier && d.tier < RELIC_MAX_TIER ? relicText(d.id, d.tier + 1) : null;
+    return { name: r.name, rarity: r.rarity, sub: '', text: x.text, haken: x.haken ?? '', extra: nx ? `Nächste Stufe: ${nx.text}${nx.haken ? `, ${nx.haken}` : ''}` : '' };
   }
   const o = orderOf(d.id);
   return { name: o.name, rarity: o.rarity, sub: 'einmalig im Gefecht einsetzbar', text: o.text, haken: '', extra: '' };

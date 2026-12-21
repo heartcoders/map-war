@@ -10,6 +10,10 @@ export const TURN_LIMIT = 5;
 export const GENERAL_SLOTS = 6;
 /** Angebote im Shop */
 export const SHOP_SIZE = 4;
+/** Plätze in der Reliktleiste */
+export const RELIC_SLOTS = 5;
+/** Höchste Stufe eines Relikts; ein zweites Exemplar hebt die Stufe statt einen Platz zu belegen */
+export const RELIC_MAX_TIER = 3;
 
 export const STAT_NAMES: Record<StatKey, string> = {
   heer: 'Heeresgröße',
@@ -177,15 +181,23 @@ export const RELICS: RelicDef[] = [
   { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung', haken: '−1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
   {
     id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen',
+    tt: (t) => ({ text: t > 1 ? `+${LAND_GOLD * t} Gold je gehaltenem Gebiet am Gefechtsende` : `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen' }),
     mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
   },
   { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit', haken: '−2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
-  { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', mods: { rerolls: 1 } },
+  { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', tt: (t) => ({ text: t > 1 ? `${t} Neuwürfe pro Zug` : 'ein Neuwurf pro Zug' }), mods: { rerolls: 1 } },
   { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute', haken: '−1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
   { id: 'kronbanner', name: 'Banner der Krone', rarity: 2, text: '+1 Angriff, +1 Verteidigung', haken: '−2 Nachschub', mods: { stats: { angriff: 1, verteidigung: 1, nachschub: -2 } } },
-  { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub', haken: 'halbe Heeresgröße', mods: { nachMul: 1, heerMul: -0.5 } },
+  { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub', haken: 'halbe Heeresgröße',
+    tt: (t) => ({ text: t > 1 ? `${t + 1}-facher Nachschub` : 'doppelter Nachschub', haken: t > 1 ? 'Heeresgröße nur noch 3' : 'halbe Heeresgröße' }),
+    mods: { nachMul: 1, heerMul: -0.5 } },
 ];
 export const relicOf = (id: string) => RELICS.find((r) => r.id === id)!;
+/** Wirkung und Nachteil eines Relikts auf Stufe t */
+export function relicText(id: string, t = 1) {
+  const r = relicOf(id), sc = (s?: string) => (s && t > 1 ? s.replace(/\d+/g, (n) => String(+n * t)) : s);
+  return r.tt ? r.tt(t) : { text: sc(r.text)!, haken: sc(r.haken) };
+}
 
 export const ORDERS: OrderDef[] = [
   { id: 'gewaltmarsch', name: 'Gewaltmarsch', rarity: 0, text: 'in diesem Zug zweimal verschieben' },

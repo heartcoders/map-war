@@ -5,10 +5,10 @@ import {
   ME, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -121,6 +121,82 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
   });
 });
 
+describe('Kronenfeldzug: Reliktleiste', () => {
+  const fresh = () => {
+    const run = newRun(5);
+    chooseVolk(run, 'land', rng(1));
+    run.gold = 1000;
+    return run;
+  };
+  const offer = (id: string, price = 10) => ({ kind: 'relic' as const, id, rarity: 0 as const, price });
+
+  test('gleiches Relikt hebt die Stufe statt einen Platz zu belegen, Wirkung mal Stufe', () => {
+    const run = fresh(), n0 = eff(run).nachschub;
+    run.shop = [offer('trommel'), offer('trommel', 12), offer('trommel'), offer('trommel')];
+    expect(buy(run, 0)).toBe(true);
+    expect(buy(run, 1)).toBe(true);
+    expect(run.relics).toEqual([{ id: 'trommel', tier: 2, paid: 22 }]);
+    expect(eff(run).nachschub).toBe(n0 + 2);
+    expect(buy(run, 2)).toBe(true);
+    expect(run.relics[0]!.tier).toBe(RELIC_MAX_TIER);
+    expect(canBuy(run, 3)).toBe('Höchste Stufe');
+    expect(relicText('trommel', 3).text).toBe('+3 Nachschub');
+    // Nachteile wachsen mit
+    run.relics = [{ id: 'blutbanner', tier: 2, paid: 0 }];
+    expect(eff(run).verteidigung).toBe(-2);
+  });
+
+  test('Verkaufen bringt die Hälfte des bezahlten Preises', () => {
+    const run = fresh();
+    run.relics = [{ id: 'trommel', tier: 2, paid: 23 }];
+    const g = run.gold;
+    expect(sellRelic(run, 0)).toBe(11);
+    expect(run.gold).toBe(g + 11);
+    expect(run.relics.length).toBe(0);
+  });
+
+  test('volle Leiste: Kauf nur gegen Verkauf, Belohnung wartet auf eine Entscheidung', () => {
+    const run = fresh();
+    run.relics = ['trommel', 'rekruten', 'steuerbuch', 'muenze', 'waage'].map((id) => ({ id, tier: 1, paid: 10 }));
+    expect(run.relics.length).toBe(RELIC_SLOTS);
+    run.shop = [offer('blutbanner'), offer('trommel')];
+    expect(canBuy(run, 0)).toBe('Reliktleiste voll');
+    expect(buy(run, 0)).toBe(false);
+    // Stufe heben geht auch bei voller Leiste
+    expect(canBuy(run, 1)).toBeNull();
+    const g = run.gold;
+    expect(swapBuy(run, 0, 1)).toBe(true);
+    expect(run.gold).toBe(g + 5 - 10);
+    expect(run.relics.map((r) => r.id)).toEqual(['trommel', 'steuerbuch', 'muenze', 'waage', 'blutbanner']);
+    // Belohnung der Region-Mission bei voller Leiste
+    run.relics = ['trommel', 'rekruten', 'steuerbuch', 'muenze', 'muenze2'].map((id, i) => ({ id: i === 4 ? 'altekarte' : id, tier: 1, paid: 10 }));
+    run.mission = { id: 'region' };
+    const res = settle(run, 'sieg', 0, true, rng(3));
+    expect(res.relic).toBeTruthy();
+    expect(run.pending?.id).toBe(res.relic!);
+    expect(run.relics.length).toBe(RELIC_SLOTS);
+    resolvePending(run, 0);
+    expect(run.pending).toBeNull();
+    expect(run.relics.some((r) => r.id === res.relic)).toBe(true);
+    expect(run.relics.some((r) => r.id === 'trommel')).toBe(false);
+    // Auslassen
+    run.pending = { id: 'blutbanner', paid: 14 };
+    resolvePending(run, -1);
+    expect(run.pending).toBeNull();
+    expect(run.relics.length).toBe(RELIC_SLOTS);
+  });
+
+  test('alte Spielstände: Liste von Ids wird zur Leiste, Doppelte werden zu Stufen', () => {
+    const run = fresh() as unknown as Record<string, unknown>;
+    run.relics = ['trommel', 'trommel', 'waage', 'trommel', 'trommel'];
+    delete run.pending;
+    const m = migrateRun(run as unknown as ReturnType<typeof newRun>);
+    expect(m.pending).toBeNull();
+    expect(m.relics.map((r) => [r.id, r.tier])).toEqual([['trommel', RELIC_MAX_TIER], ['waage', 1]]);
+    expect(m.relics[0]!.paid).toBe(3 * priceOf(m.n, 'relic', 0));
+  });
+});
+
 describe('Kronenfeldzug: Würfel', () => {
   test('+1 auf den höchsten Würfel, höchstens 6', () => {
     expect(bump([5, 3, 1], 1)).toEqual([6, 3, 1]);
@@ -209,7 +285,7 @@ describe('Kronenfeldzug: Gold', () => {
     const { run, G, B } = battleFor(9);
     const plain = landGold(eff(run), 6);
     expect(plain).toBe(6 * LAND_GOLD);
-    run.relics.push('grundbuch');
+    run.relics.push({ id: 'grundbuch', tier: 1, paid: 14 });
     expect(landGold(eff(run), 6)).toBe(2 * plain);
     // Eroberung bringt keine Beute mehr, Brandschatzer weiterhin
     const d = alive().find((t) => G.owner[t] !== ME)!;

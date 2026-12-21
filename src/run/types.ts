@@ -66,7 +66,19 @@ export interface RelicDef {
   text: string;
   /** Nachteil, getrennt angezeigt */
   haken?: string;
+  /** Eigene Texte je Stufe; sonst werden die Zahlen in text und haken mit der Stufe malgenommen */
+  tt?: (tier: number) => { text: string; haken?: string };
   mods: Mods;
+}
+
+export interface OwnedRelic {
+  id: string;
+  /** Stufe 1 bis RELIC_MAX_TIER, jede Stufe wirkt wie ein weiteres Exemplar */
+  tier: number;
+  /** Bisher bezahlt (Belohnungen zählen mit ihrem Shoppreis); Verkauf bringt die Hälfte */
+  paid: number;
+  /** Gewachsener Wert (Heldenlied: Gold je Gefecht) */
+  grow?: number;
 }
 
 export interface OrderDef {
@@ -153,7 +165,9 @@ export interface Run {
   stats: Stats;
   gold: number;
   generals: OwnedGeneral[];
-  relics: string[];
+  relics: OwnedRelic[];
+  /** Belohnungs-Relikt, das wegen voller Reliktleiste auf eine Entscheidung wartet */
+  pending: { id: string; paid: number } | null;
   orders: string[];
   missions: MissionOffer[];
   mission: MissionOffer | null;
