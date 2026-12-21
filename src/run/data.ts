@@ -44,7 +44,7 @@ export const PRICE_GROWTH = 0.12;
 /* ---------- Gegner ---------- */
 
 /** KI-Nachschub wächst je Gefecht um diesen Anteil */
-export const AI_GROWTH = 0.1;
+export const AI_GROWTH = 0.15;
 /** Faktor auf die KI in Elitegefechten */
 export const AI_ELITE = 1.5;
 /** Ab diesem Gefecht gibt es zwei KI-Fraktionen */
@@ -52,6 +52,14 @@ export const TWO_FACTIONS_FROM = 3;
 /** Besatzung der Freien Lande: NEUTRAL_BASE + floor(Gefecht / NEUTRAL_STEP) */
 export const NEUTRAL_BASE = 2;
 export const NEUTRAL_STEP = 4;
+/** Startbesatzung der KI je Gebiet: AI_START + AI_START_PER_N · Gefecht (mal Schwierigkeit) */
+export const AI_START = 1;
+export const AI_START_PER_N = 0.2;
+/** Mindest-Nachschub einer KI-Fraktion pro Zug (vor der Schwierigkeit) */
+export const AI_INCOME_MIN = 5;
+/** Stapel des Bosses: BOSS_BASE + BOSS_PER_N · Gefecht (Konzept: 40 Armeen in Gefecht 10) */
+export const BOSS_BASE = 20;
+export const BOSS_PER_N = 2;
 /** Zielwahl der KI: Vorliebe für Angriffe auf dich */
 export const AI_PLAYER_BIAS = 1;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
@@ -95,7 +103,7 @@ export const REBEL_ARMIES = 2;
 /* ---------- Gold im Gefecht ---------- */
 
 /** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
-export const LAND_GOLD = 1;
+export const LAND_GOLD = 2;
 /** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */
 export const LOOT_GOLD = 1;
 /** Brandschatzer: Beute je Stufe */
@@ -149,7 +157,10 @@ export const RELICS: RelicDef[] = [
   { id: 'blutbanner', name: 'Blutbanner', rarity: 1, text: '+1 Angriff, −1 Verteidigung', mods: { stats: { angriff: 1, verteidigung: -1 } } },
   { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold, −1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
   { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung, −1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
-  { id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: '+1 Gold je gehaltenem Gebiet am Gefechtsende, keine Grundbeute bei Eroberungen', mods: { landGold: 1, lootBase: -LOOT_GOLD } },
+  {
+    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet), keine Grundbeute bei Eroberungen`,
+    mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
+  },
   { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit, −2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
   { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', mods: { rerolls: 1 } },
   { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute, −1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
@@ -174,9 +185,9 @@ export interface MissionDef {
   gold: number;
 }
 export const MISSIONS: Record<MissionId, MissionDef> = {
-  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
-  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 14 },
-  region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 6 },
+  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 8 },
+  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 18 },
+  region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 10 },
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
 };
 

@@ -5,7 +5,7 @@ import {
   ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { GENERAL_SLOTS, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_GROWTH, GENERAL_SLOTS, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -175,14 +175,14 @@ describe('Kronenfeldzug: Gold', () => {
     expect(B.earned).toBe(0);
     const held = terrOf(ME).length;
     finishBattle('sieg');
-    expect(B.earned).toBe(held);
-    expect(run.result!.earned).toBe(held);
+    expect(B.earned).toBe(held * LAND_GOLD);
+    expect(run.result!.earned).toBe(held * LAND_GOLD);
   });
 
   test('Grundbuch verdoppelt das Gebietsgold und streicht die Grundbeute', () => {
     const { run, G, B } = battleFor(9);
     const plain = landGold(eff(run), 6);
-    expect(plain).toBe(6);
+    expect(plain).toBe(6 * LAND_GOLD);
     run.relics.push('grundbuch');
     expect(landGold(eff(run), 6)).toBe(2 * plain);
     // Eroberung bringt keine Beute mehr, Brandschatzer weiterhin
@@ -197,7 +197,7 @@ describe('Kronenfeldzug: Gold', () => {
     B.earned = 0;
     const held = terrOf(ME).length;
     finishBattle('sieg');
-    expect(B.earned).toBe(2 * held);
+    expect(B.earned).toBe(2 * held * LAND_GOLD);
   });
 
   test('bei einer Niederlage gibt es kein Gebietsgold', () => {
@@ -297,7 +297,7 @@ describe('Kronenfeldzug: Gegner', () => {
     const { G, B } = battleFor(31, 3);
     expect(G.players.filter((_, p) => isFaction(p)).length).toBe(2);
     for (const t of alive().filter((x) => G.owner[x] === B.neutral)) expect(G.armies[t]).toBe(2);
-    expect(B.diff).toBeCloseTo(1.2);
+    expect(B.diff).toBeCloseTo(1 + 2 * AI_GROWTH);
   });
 
   test('Gegner-Boni erst in Akt 2, alte Spielstände bekommen ein leeres Feld', () => {

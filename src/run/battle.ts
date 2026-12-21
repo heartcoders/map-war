@@ -5,7 +5,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  AI_ELITE, AI_GROWTH, AI_INCOME_MIN, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
   isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
@@ -68,7 +68,7 @@ export function startBattle() {
   if (boss) {
     const far = free.slice().sort((a, b) => dCap[b]! - dCap[a]!)[0]!;
     G.owner[far] = bossP;
-    G.armies[far] = Math.round(20 + n * 1.25);
+    G.armies[far] = Math.round(BOSS_BASE + BOSS_PER_N * n);
     free = free.filter((t) => t !== far);
   }
   // Horde beginnt auf einem fernen Küstengebiet
@@ -113,7 +113,7 @@ export function startBattle() {
   for (let f = 0; f < nFac; f++) {
     const own = ids.filter((t) => G.owner[t] === 1 + f);
     own.forEach((t) => (G.armies[t] = 1));
-    let extra = Math.round(own.length * (0.6 + 0.08 * n) * diff);
+    let extra = Math.round(own.length * (AI_START + AI_START_PER_N * n) * diff);
     const bord = own.filter((t) => P.adj[t]!.some((v) => G.owner[v] !== 1 + f)), pick = bord.length ? bord : own;
     while (extra-- > 0) G.armies[pick[(r() * pick.length) | 0]!]!++;
   }
@@ -181,7 +181,7 @@ export function battleIncome(p: number): number | null {
   const b = B(), G = S.G!;
   if (!b) return null;
   if (p === b.horde || p === b.boss || p === b.neutral) return 0;
-  let v = p === ME ? eff(run()).nachschub : Math.round(Math.max(3, Math.floor(terrOf(p).length / 3)) * b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1));
+  let v = p === ME ? eff(run()).nachschub : Math.round(Math.max(AI_INCOME_MIN, Math.floor(terrOf(p).length / 3)) * b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1));
   S.P!.R.forEach((reg, i) => {
     const m = regMembers(i);
     if (m.length && m.every((t) => G.owner[t] === p)) v += reg.bonus;
@@ -318,7 +318,7 @@ export function onConquer(d: number, me: number) {
 /** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. */
 export const keepsAlive = (p: number) => !!B() && p === B()!.horde;
 
-/** Zug überspringen (Waffenruhe oder keine Gebiete)? */
+/** Zug überspringen (Waffenruhe, keine Gebiete, Freie Lande)? Die Horde zieht nie selbst, sie greift nur mit angekündigten Wellen an. */
 export function skipTurn(p: number) {
   const b = B();
   if (!b) return false;
@@ -327,7 +327,7 @@ export function skipTurn(p: number) {
     log(`${S.G!.players[p]!.name} hält Waffenruhe`);
     return true;
   }
-  return p === b.neutral || (p !== ME && !terrOf(p).length);
+  return p === b.neutral || p === b.horde || (p !== ME && !terrOf(p).length);
 }
 
 /** Zu Beginn des eigenen Zuges: Verschieben, Neuwürfe und Hinterhalt zurücksetzen. */
