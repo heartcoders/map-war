@@ -1,6 +1,6 @@
 import { shuffle } from '../util.ts';
 import {
-  BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
   actOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
 import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
@@ -166,15 +166,14 @@ function randomRelic(rarity: Rarity, r: Rnd) {
   return pool[(r() * pool.length) | 0]!.id;
 }
 
-/** Nach der Ergebnisanzeige: Beförderung, Run-Ende oder Sieg. Ein Teilerfolg geht ohne Beförderung direkt in den Shop. */
+/** Nach der Ergebnisanzeige: Beförderung, Run-Ende oder Sieg. Ein Teilerfolg bringt eine Beförderung mit weniger Auswahl. */
 export function afterResult(run: Run, r: Rnd = Math.random) {
   const o = run.result?.outcome;
   if (o === 'niederlage') run.stage = 'over';
   else if (run.n >= run.length) run.stage = 'won';
-  else if (o === 'teil') openShop(run, r);
   else {
     run.stage = 'promo';
-    run.promo = promoOptions(run, r);
+    run.promo = promoOptions(run, r, o === 'teil' ? PROMO_OPTIONS_TEIL : PROMO_OPTIONS);
   }
 }
 
@@ -187,8 +186,9 @@ function openShop(run: Run, r: Rnd) {
 
 /* ---------- Beförderung ---------- */
 
-export function promoOptions(run: Run, r: Rnd = Math.random): PromoOption[] {
-  const n = 4 + (volkOf(run.volk).promoExtra || 0);
+/** Beförderungsoptionen: k Werte (Sieg 4, Teilerfolg 2), das Landvolk bekommt eine mehr. */
+export function promoOptions(run: Run, r: Rnd = Math.random, k = PROMO_OPTIONS): PromoOption[] {
+  const n = k + (volkOf(run.volk).promoExtra || 0);
   return shuffle(Object.keys(PROMO_STEP) as StatKey[], r)
     .slice(0, n)
     .map((stat) => ({ stat, v: PROMO_STEP[stat] }));

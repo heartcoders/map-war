@@ -31,6 +31,10 @@ export const STAT_INFO: Record<StatKey, string> = {
   steuern: 'Gold zu Beginn jedes Gefechts',
 };
 
+/** Auswahl bei einer Beförderung nach einem Sieg */
+export const PROMO_OPTIONS = 4;
+/** Auswahl nach einem Teilerfolg: Beförderung gibt es, aber mit weniger Optionen */
+export const PROMO_OPTIONS_TEIL = 2;
 /** Wie viel eine Beförderung bringt */
 export const PROMO_STEP: Record<StatKey, number> = { heer: 3, nachschub: 1, angriff: 1, verteidigung: 1, beweglichkeit: 1, glueck: 2, steuern: 2 };
 

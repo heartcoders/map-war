@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
   actEnds, actOf, actRange, generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
 } from '../run/data.ts';
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
@@ -324,7 +324,7 @@ function resultScreen(run: Run) {
           ? 'Pflichtmission verfehlt. Der Feldzug ist vorbei.'
           : 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
         : r.outcome === 'teil'
-          ? 'Die Hauptstadt steht, aber die Mission ist nicht erfüllt. Mission verfehlt: keine Beförderung.'
+          ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${PROMO_OPTIONS_TEIL} Beförderungen zur Wahl.`
           : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
     </p>
     <div class="gold">
@@ -343,7 +343,7 @@ function promoScreen(run: Run) {
     ${status(run)}
     ${progress(run)}
     <h1>Beförderung</h1>
-    <p class="mute">Wähle eine Verbesserung.</p>
+    <p class="mute">${run.result?.outcome === 'teil' ? 'Teilerfolg: weniger Auswahl als nach einem Sieg. ' : ''}Wähle eine Verbesserung.</p>
     <div class="cards">
       ${run.promo.map(
         (o, i) => html`<button class="rcard" @click=${() => pickPromo(i)}>

@@ -5,7 +5,7 @@ import {
   ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_GROWTH, GENERAL_SLOTS, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_GROWTH, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -100,9 +100,10 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
     expect(r.bonus).toBe(0);
     expect(run.gold).toBe(10);
     afterResult(run, rng(2));
-    // Teilerfolg: keine Beförderung, direkt in den Shop
-    expect(run.stage).toBe('shop');
-    expect(run.promo).toEqual([]);
+    // Teilerfolg: Beförderung mit weniger Auswahl (Landvolk +1)
+    expect(run.stage).toBe('promo');
+    expect(run.promo.length).toBe(PROMO_OPTIONS_TEIL + 1);
+    promote(run, 0, rng(3));
     expect(run.shop.length).toBe(SHOP_SIZE);
     settle(run, 'niederlage', 3, false, rng(1));
     afterResult(run);
@@ -393,14 +394,15 @@ describe('Kronenfeldzug: Pflichtmissionen', () => {
   };
   const tooMuch: MissionOffer = { id: 'landnahme', target: 99 };
 
-  test('Teilerfolg im normalen Gefecht führt direkt in den Shop', () => {
+  test('Teilerfolg im normalen Gefecht bringt eine Beförderung mit 2 Optionen', () => {
     battleFor(41, 2, 'land', tooMuch);
     S.G!.battle!.mission.target = 99;
     const run = toLimit();
     expect(run.result!.outcome).toBe('teil');
     expect(run.result!.bonus).toBe(0);
     afterResult(run, rng(1));
-    expect(run.stage).toBe('shop');
+    expect(run.stage).toBe('promo');
+    expect(run.promo.length).toBe(PROMO_OPTIONS_TEIL + 1);
   });
 
   test('verfehlte Mission im Elitegefecht beendet den Run', () => {
