@@ -13,7 +13,7 @@ import { LightElement } from './base.ts';
 import { gameOver } from './dialogs.ts';
 import { dock } from './dock.ts';
 import { setModal, openModal, type KkModal } from './modal.ts';
-import type { KkFeed, KkToast } from './notices.ts';
+import type { KkFeed, KkInfo, KkToast } from './notices.ts';
 import './command.ts';
 import './notices.ts';
 import './overlay.ts';
@@ -45,7 +45,7 @@ export class KkApp extends LightElement {
           <kk-rail id="rail" role="navigation" aria-label="Werkzeuge"></kk-rail><kk-prop id="prop"></kk-prop>
           <kk-topbar id="top" role="banner"></kk-topbar><kk-command id="cmd"></kk-command><kk-overlay id="ov2"></kk-overlay><kk-run id="runov"></kk-run>
           <div id="busy">Karte wird vorbereitet …</div>
-          <kk-toast id="toast" role="status"></kk-toast>
+          <kk-toast id="toast" role="status"></kk-toast><kk-info id="info" role="status" hidden></kk-info>
         </main>
       </div>
       <kk-modal id="modal" hidden></kk-modal>`;
@@ -57,10 +57,11 @@ export class KkApp extends LightElement {
     attachInput(cv);
     setModal($<KkModal>('modal'));
     installDice();
-    const feed = $<KkFeed>('feed'), toast = $<KkToast>('toast');
+    const feed = $<KkFeed>('feed'), toast = $<KkToast>('toast'), info = $<KkInfo>('info');
     Object.assign(bus, {
       dock,
       toast: (m: string) => toast.show(m),
+      info: (t: number, m: string | null) => info.show(t, m),
       feed: (m: string) => feed.push(m),
       busy: (t: string | false) => {
         if (t) busy.textContent = t;

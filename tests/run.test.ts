@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
-import { reach, terrOf } from '../src/game/rules.ts';
+import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, aiDiff, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
@@ -190,6 +190,21 @@ describe('Kronenfeldzug: Gold', () => {
     expect(run.result!.earned).toBe(held * LAND_GOLD);
   });
 
+  test('Auszahlung wird nach Quelle aufgeschlüsselt: Gebiete, Beute, Steuern, Missionsstand', () => {
+    const { run, G, B } = battleFor(7);
+    const t = alive().find((x) => G.owner[x] !== ME)!;
+    G.owner[t] = ME;
+    onConquer(t, ME);
+    const held = terrOf(ME).length;
+    finishBattle('sieg');
+    const p = run.result!.parts!;
+    expect(p.landN).toBe(held);
+    expect(p.land).toBe(held * LAND_GOLD);
+    expect(p.lootN).toBe(1);
+    expect(p.land + p.loot + p.tax).toBe(B.earned);
+    expect(run.result!.progress).toBeTruthy();
+  });
+
   test('Grundbuch verdoppelt das Gebietsgold und streicht die Grundbeute', () => {
     const { run, G, B } = battleFor(9);
     const plain = landGold(eff(run), 6);
@@ -235,9 +250,30 @@ describe('Kronenfeldzug: Randwellen', () => {
     const { G, B } = battleFor(11, 4);
     expect(B.waves.length).toBe(2);
     const t = B.waves[0]!;
-    expect(markInfo(t)).toContain(`${waveSize(4, G.turn + 1, false)} Armeen`);
+    expect(markInfo(t)).toContain(`Welle ${waveSize(4, G.turn + 1, false)}`);
     G.owner[t] = ME;
     expect(markInfo(t)).toContain('gegen dich');
+  });
+});
+
+describe('Kronenfeldzug: Gefechtslog', () => {
+  test('behält alle Zeilen des Gefechts mit Rundennummer', () => {
+    const { G, B } = battleFor(5);
+    const vorher = B.log!.length;
+    for (let i = 0; i < 12; i++) {
+      if (i === 6) G.turn = 3;
+      log(`Eintrag ${i}`);
+    }
+    expect(G.log.length).toBeLessThanOrEqual(6);
+    expect(B.log!.length).toBe(vorher + 12);
+    expect(B.log!.at(-1)).toEqual({ r: 3, m: 'Eintrag 11' });
+    expect(B.log![vorher]).toEqual({ r: 1, m: 'Eintrag 0' });
+  });
+
+  test('Text zum Kopieren und Speichern: Überschrift und eine Zeile je Eintrag', () => {
+    const { B } = battleFor(5);
+    B.log = [{ r: 1, m: 'Das Gefecht beginnt.' }, { r: 2, m: 'Unruhe in Osteth gebannt' }];
+    expect(logText(B, 'Kronenfeldzug · Gefecht 1')).toBe('Kronenfeldzug · Gefecht 1\n\nRunde 1 · Das Gefecht beginnt.\nRunde 2 · Unruhe in Osteth gebannt\n');
   });
 });
 
@@ -299,6 +335,23 @@ describe('Kronenfeldzug: Unruhe', () => {
       announceUnrest(rng(i + 100));
       expect(B.unrest.length).toBe(1);
     }
+  });
+
+  test('wird im eigenen Zug sofort gebannt, sobald die Schwelle erreicht ist', () => {
+    const { G, B, t } = setup();
+    G.cur = ME;
+    G.phase = 'reinforce';
+    G.left = 10;
+    G.step = 1;
+    G.armies[t] = UNREST_NEED - 2;
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    gTap(t);
+    expect(G.armies[t]).toBe(UNREST_NEED - 1);
+    expect(B.unrest.length).toBe(1);
+    gTap(t);
+    expect(G.armies[t]).toBe(UNREST_NEED);
+    expect(B.unrest.length).toBe(0);
+    expect(G.log[0]).toContain('gebannt');
   });
 
   test('kostet pro Runde genau 1 Armee und fällt bei 0 an die Freien Lande', () => {

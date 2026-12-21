@@ -64,6 +64,8 @@ export interface RelicDef {
   name: string;
   rarity: Rarity;
   text: string;
+  /** Nachteil, getrennt angezeigt */
+  haken?: string;
   mods: Mods;
 }
 
@@ -119,6 +121,23 @@ export interface BattleResult {
   relic?: string;
   /** Grund einer Niederlage: Hauptstadt gefallen oder Pflichtmission verfehlt */
   reason?: 'hauptstadt' | 'pflicht';
+  /** Aufschlüsselung des Golds aus dem Gefecht (fehlt in alten Spielständen) */
+  parts?: Pay;
+  /** Missionsstand am Gefechtsende, z. B. „Region 4/5“ */
+  progress?: string;
+}
+
+/** Gold aus einem Gefecht nach Quelle */
+export interface Pay {
+  /** Gebietsgold am Gefechtsende, gehaltene Gebiete und Gold je Gebiet */
+  land: number;
+  landN: number;
+  rate: number;
+  /** Beute aus Eroberungen und deren Anzahl */
+  loot: number;
+  lootN: number;
+  /** Steuern zu Beginn */
+  tax: number;
 }
 
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
@@ -181,6 +200,10 @@ export interface Battle {
   unrest: Unrest[];
   /** Gold, das im Gefecht verdient wurde */
   earned: number;
+  /** Aufschlüsselung von earned (fehlt in alten Spielständen) */
+  pay?: Pay;
+  /** Vollständiges Log dieses Gefechts mit Runde (fehlt in alten Spielständen) */
+  log?: { r: number; m: string }[];
   /** Schwierigkeitsfaktor für den Nachschub der KI */
   diff: number;
   /** Verbleibende Verschiebungen in diesem Zug */

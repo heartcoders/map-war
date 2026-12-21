@@ -11,6 +11,7 @@ import { pickImage, pickMap } from './files.ts';
 import { icon, type IconName } from './icons.ts';
 import { act, openModal } from './modal.ts';
 import { abandonRun, openArmy, openOrders } from './run.ts';
+import { logButtons } from './logexport.ts';
 
 /* ---------- Dialoge ---------- */
 
@@ -102,6 +103,7 @@ export function openMenu() {
       <div class="menu">
         ${S.run.stage !== 'volk' ? html`<button @click=${act(openArmy)}>Heer ansehen</button>` : ''}
         ${inBattle ? html`<button @click=${act(openOrders)}>Befehle</button><button @click=${act(regList)}>Regionen und Boni</button>` : ''}
+        ${G?.battle ? logButtons(act) : ''}
         <button @click=${act(openSkins)}>Design wechseln</button>
         ${SK().paint && opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
         <button @click=${act(A.toggleDiceMode)}>Würfel: ${opt.dice === 'table' ? 'echte 3D-Würfel' : 'kompakt im Kasten'}</button>

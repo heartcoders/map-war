@@ -27,7 +27,9 @@ export function applyInsets() {
   const scr = document.body.dataset.scr, top = scr === 'title' ? 0 : $('top')?.offsetHeight || 0,
     il = scr === 'edit' ? $('rail')?.offsetWidth || 0 : 0,
     bot = scr === 'game' ? $('cmd') : scr === 'edit' ? $('prop') : null,
-    ib = Math.max(0, bot ? bot.offsetHeight + (scr === 'edit' ? 12 : -22) : 0);
+    ibc = Math.max(0, bot ? bot.offsetHeight + (scr === 'edit' ? 12 : -22) : 0),
+    info = scr === 'game' ? $('info') : null,
+    ib = ibc + (info && !info.hidden ? info.offsetHeight + 8 : 0);
   INS.il = il;
   INS.ir = 0;
   INS.ib = ib;
@@ -36,6 +38,7 @@ export function applyInsets() {
   if (!st) return;
   st.setProperty('--il', il + 'px');
   st.setProperty('--ib', ib + 'px');
+  st.setProperty('--ibc', ibc + 'px');
   st.setProperty('--it', top + 'px');
 }
 
@@ -96,10 +99,10 @@ export function zoomAt(x: number, y: number, f: number) {
   flags.dirty = true;
 }
 
-/** Kamera sanft zum Gebiet t schwenken, falls es am Rand liegt. */
-export function follow(t: number) {
-  if (S.G && S.G.fast) return;
-  const T = S.P!.T[t]!, x = view.x + T.lx * view.s, y = view.y + T.ly * view.s, v = vis(), m = 40;
+/** Kamera sanft zum Gebiet t schwenken, falls es am Rand (Abstand m) oder unter einer Leiste liegt. */
+export function follow(t: number, m = 40) {
+  if ((S.G && S.G.fast) || !S.P?.T[t]) return;
+  const T = S.P!.T[t]!, x = view.x + T.lx * view.s, y = view.y + T.ly * view.s, v = vis();
   if (x < v.x + m || y < v.y + m || x > v.x + v.w - m || y > v.y + v.h - m) {
     const [tx, ty] = clampCam(view.x + v.x + v.w / 2 - x, view.y + v.y + v.h / 2 - y, view.s);
     S.fitted = false;

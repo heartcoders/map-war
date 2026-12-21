@@ -68,6 +68,7 @@ function restore(v: Snapshot) {
       G.turnStart = G.turnStart || 0;
       if (G.battle) {
         G.battle.unrest = G.battle.unrest || [];
+        G.battle.log = G.battle.log || [];
         G.battle.foe = G.battle.foe || [];
       }
     }

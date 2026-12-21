@@ -172,18 +172,18 @@ export const RELICS: RelicDef[] = [
   { id: 'rekruten', name: 'Rekrutenliste', rarity: 0, text: '+3 Heeresgröße', mods: { stats: { heer: 3 } } },
   { id: 'steuerbuch', name: 'Steuerbuch', rarity: 0, text: '+2 Steuern', mods: { stats: { steuern: 2 } } },
   { id: 'muenze', name: 'Glücksmünze', rarity: 0, text: '+2 Glück', mods: { stats: { glueck: 2 } } },
-  { id: 'blutbanner', name: 'Blutbanner', rarity: 1, text: '+1 Angriff, −1 Verteidigung', mods: { stats: { angriff: 1, verteidigung: -1 } } },
-  { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold, −1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
-  { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung, −1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
+  { id: 'blutbanner', name: 'Blutbanner', rarity: 1, text: '+1 Angriff', haken: '−1 Verteidigung', mods: { stats: { angriff: 1, verteidigung: -1 } } },
+  { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold', haken: '−1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
+  { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung', haken: '−1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
   {
-    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet), keine Grundbeute bei Eroberungen`,
+    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen',
     mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
   },
-  { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit, −2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
+  { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit', haken: '−2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
   { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', mods: { rerolls: 1 } },
-  { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute, −1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
-  { id: 'kronbanner', name: 'Banner der Krone', rarity: 2, text: '+1 Angriff, +1 Verteidigung, −2 Nachschub', mods: { stats: { angriff: 1, verteidigung: 1, nachschub: -2 } } },
-  { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub, halbe Heeresgröße', mods: { nachMul: 1, heerMul: -0.5 } },
+  { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute', haken: '−1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
+  { id: 'kronbanner', name: 'Banner der Krone', rarity: 2, text: '+1 Angriff, +1 Verteidigung', haken: '−2 Nachschub', mods: { stats: { angriff: 1, verteidigung: 1, nachschub: -2 } } },
+  { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub', haken: 'halbe Heeresgröße', mods: { nachMul: 1, heerMul: -0.5 } },
 ];
 export const relicOf = (id: string) => RELICS.find((r) => r.id === id)!;
 

@@ -2,12 +2,11 @@ import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { ME, nextWaveSize } from '../run/battle.ts';
-import { UNREST_NEED } from '../run/data.ts';
 import { SK, type Skin } from '../skins.ts';
 import { INS, S, alive, flags, isGame, view } from '../state.ts';
 import type { Ev } from '../types.ts';
 import { clamp, hex, mixc, reduced, type RGB } from '../util.ts';
-import { stepCam } from './camera.ts';
+import { stepCam, vis } from './camera.ts';
 import { R } from './ctx.ts';
 import { gest } from './gesture.ts';
 import { glowCv, ov, renderOv, tintCv } from './overlay.ts';
@@ -72,7 +71,13 @@ function buildBase() {
 }
 
 /* Geschwungene Gebietsnamen als SVG (nur Krone) */
-let nameFs: number[] = [], nameEls: SVGTextElement[] = [], lastNS = 0;
+let nameFs: number[] = [], nameEls: SVGTextElement[] = [], lastNS = 0, holes: SVGCircleElement[] = [], lholes: SVGGElement | null = null, lastL = '';
+/** Zoom-Knöpfe in Zeichenflächen-Koordinaten (für Beschriftungen), je Bild neu gemessen */
+let zoomBox: { left: number; top: number; bottom: number } | null = null;
+/** Flächen der Markierungs-Beschriftungen in diesem Bild (Bildschirm: x, y, Breite, Höhe) */
+const LBL: [number, number, number, number][] = [];
+/** Halbmesser der Aussparung um ein Armee-Abzeichen in Bildschirmpunkten (bei Markergröße 1) */
+const BADGE_HOLE = 19;
 function buildNames() {
   const el = R.names, P = S.P, G = S.G;
   flags.namesDirty = false;
@@ -95,8 +100,16 @@ function buildNames() {
     tx.push(svg`<text font-size=${fs.toFixed(1)}><textPath href=${'#np' + t} startOffset="50%">${nm}</textPath></text>`);
     nameFs.push(+fs.toFixed(1));
   }
-  render(svg`<defs>${defs}</defs><g id="ng" class=${game ? 'dim' : ''}>${tx}</g>`, el);
+  // Im Spiel: Namen blenden unter den Armee-Abzeichen aus, damit die Zahlen lesbar bleiben
+  const mask = game
+    ? svg`<radialGradient id="nhole"><stop offset="55%" stop-color="#000"></stop><stop offset="100%" stop-color="#fff"></stop></radialGradient>
+        <mask id="nmask" maskUnits="userSpaceOnUse" x="-1e5" y="-1e5" width="2e5" height="2e5"><rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="#fff"></rect>${alive().map((t) => svg`<circle cx=${P.T[t]!.lx + 3} cy=${P.T[t]!.ly + 1} r="10" fill="url(#nhole)"></circle>`)}<g id="lholes"></g></mask>`
+    : svg``;
+  render(svg`<defs>${defs}${mask}</defs><g id="ng" class=${game ? 'dim' : ''} mask=${game ? 'url(#nmask)' : ''}>${tx}</g>`, el);
   nameEls = [...el.querySelectorAll('text')];
+  holes = [...el.querySelectorAll('mask circle')] as SVGCircleElement[];
+  lholes = el.querySelector('#lholes');
+  lastL = '';
 }
 export const markNames = () => {
   flags.namesDirty = true;
@@ -280,15 +293,22 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
-/** Beschriftung unter einer Markierung, mit Kontur für die Lesbarkeit. */
-function label(tx: string, x: number, y: number, MK: number, col: string) {
-  const C = R.C;
-  C.font = `700 ${Math.round(13 * MK + 3)}px ${SK().font}`;
+/** Beschriftung einer Markierung, mit Kontur und innerhalb des sichtbaren Bereichs; pad = Platz links (Fackel). Gibt die linke Kante zurück. */
+function label(tx: string, x: number, y: number, MK: number, col: string, pad = 0) {
+  const C = R.C, v = vis(), fs = Math.round(13 * MK + 3);
+  C.font = `700 ${fs}px ${SK().font}`;
+  const hw = C.measureText(tx).width / 2, m = 4;
+  y = clamp(y, v.y + fs, Math.max(v.y + fs, v.y + v.h - fs));
+  // Rechts nicht unter die Zoom-Knöpfe, wenn die Zeile auf ihrer Höhe liegt
+  const z = zoomBox, right = z && y + fs > z.top && y - fs < z.bottom ? Math.min(v.x + v.w, z.left) : v.x + v.w;
+  x = clamp(x, v.x + hw + pad + m, Math.max(v.x + hw + pad + m, right - hw - m));
   C.lineWidth = 3;
   C.strokeStyle = SK().ink;
   C.strokeText(tx, x, y);
   C.fillStyle = col;
   C.fillText(tx, x, y);
+  LBL.push([x - hw - 3, y - fs * 0.65, hw * 2 + 6, fs * 1.3]);
+  return [x - hw, y] as const;
 }
 
 /** Kleine Fackel als Zeichen für Unruhe. */
@@ -310,10 +330,32 @@ function torch(x: number, y: number, MK: number, k: number) {
 
 /** Kronenfeldzug: Hauptstadt, angekündigte Wellen, Unruhe und Sturmschild. */
 function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
-  const C = R.C, G = S.G!, B = G.battle!;
+  const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('zoom')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
+  LBL.length = 0;
+  zoomBox = zr && zr.width ? { left: zr.left - cr.left, top: zr.top - cr.top, bottom: zr.bottom - cr.top } : null;
   if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.dirty = true;
   C.save();
-  const wave = B.waves.length && !G.over ? `Welle ${nextWaveSize()} · nächste Runde` : '';
+  // Kleine Bildschirme: kurze Beschriftungen
+  const small = R.cv.clientWidth < 480, ws = B.waves.length && !G.over ? nextWaveSize() : 0;
+  const wave = small ? `Welle ${ws}` : `Welle ${ws} · nächste Runde`;
+  // Beschriftungen stehen unter dem Armee-Abzeichen, mehrere Zeilen je Gebiet untereinander
+  // Im Holo-Stil steht der Gebietsname auf der Karte direkt unter dem Abzeichen: dann erst darunter beginnen
+  const sk = SK(), P = S.P!, named = (t: number) => !sk.paint && !P.raw && P.T[t]!.r * view.s > 34;
+  const row: Record<number, number> = {}, below = (t: number, y: number) => y + ((named(t) ? 44 : 31) + 16 * (row[t] = (row[t] ?? -1) + 1)) * MK;
+  if (!G.over)
+    for (const u of B.unrest) {
+      const [x, y] = Sx(u.t), k = reduced ? 0 : Math.sin(tm * 4 + u.t) * 0.5 + 0.5;
+      C.strokeStyle = '#f2c14e';
+      C.globalAlpha = 0.6 + 0.4 * k;
+      C.lineWidth = 2.6;
+      C.beginPath();
+      C.arc(x, y, 23 * MK, 0, 7);
+      C.stroke();
+      C.globalAlpha = 1;
+      const tx = small ? `Unruhe ${u.left}` : `Unruhe · ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}`;
+      const [lx, ly] = label(tx, x + 6 * MK, below(u.t, y), MK, '#f2c14e', 14 * MK);
+      torch(lx - 8 * MK, ly - 4 * MK, MK, k);
+    }
   for (const t of B.waves) {
     const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5, mine = G.owner[t] === ME;
     if (mine) {
@@ -334,24 +376,10 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     C.stroke();
     C.setLineDash([]);
     C.globalAlpha = 1;
-    label(wave, x, y + 36 * MK, MK, '#ff8a7a');
-    if (mine) label('greift dich an', x, y + 36 * MK + 13 * MK + 4, MK, '#ff5a4a');
+    // Trifft die Welle dich, ist die Zeile kräftiger rot; auf großen Schirmen mit Zusatzzeile
+    if (wave) label(wave, x, below(t, y), MK, mine ? '#ff5a4a' : '#ff8a7a');
+    if (mine && !small) label('greift dich an', x, below(t, y), MK, '#ff5a4a');
   }
-  // Unruhe: gelber Ring, Fackel und Beschriftung über dem Gebiet (Wellen stehen darunter)
-  if (!G.over)
-    for (const u of B.unrest) {
-      const [x, y] = Sx(u.t), k = reduced ? 0 : Math.sin(tm * 4 + u.t) * 0.5 + 0.5;
-      C.strokeStyle = '#f2c14e';
-      C.globalAlpha = 0.6 + 0.4 * k;
-      C.lineWidth = 2.6;
-      C.beginPath();
-      C.arc(x, y, 23 * MK, 0, 7);
-      C.stroke();
-      C.globalAlpha = 1;
-      const tx = `Unruhe · ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'} · braucht ${UNREST_NEED}`, ly = y - 33 * MK;
-      label(tx, x + 6 * MK, ly, MK, '#f2c14e');
-      torch(x + 6 * MK - C.measureText(tx).width / 2 - 8 * MK, ly - 4 * MK, MK, k);
-    }
   if (B.shield >= 0 && G.turn <= B.shieldUntil) {
     const [x, y] = Sx(B.shield);
     C.strokeStyle = '#9fd8ff';
@@ -438,6 +466,8 @@ export function draw(now: number) {
       if (Math.abs(view.s - lastNS) > lastNS * 0.04) {
         lastNS = view.s;
         nameEls.forEach((e, i) => (e.style.display = nameFs[i]! * view.s < 6 ? 'none' : ''));
+        const r = ((BADGE_HOLE * clamp(view.s * 1.9, 0.62, 1)) / view.s).toFixed(1);
+        holes.forEach((c) => c.setAttribute('r', r));
       }
     }
   }
@@ -501,6 +531,20 @@ export function draw(now: number) {
         C.stroke();
         C.globalAlpha = 1;
       }
+    // Namen zuerst, Abzeichen darüber: die Zahlen bleiben immer lesbar
+    if (!sk.paint && !P.raw)
+      for (const t of alive()) {
+        if (P.T[t]!.r * view.s <= 34) continue;
+        const [x, y] = Sx(t);
+        C.font = `${sk.labW} 12px ${sk.mapFont}`;
+        const nm = P.T[t]!.name.toUpperCase(), yy = y + 24 * MK;
+        C.lineWidth = 3;
+        C.lineJoin = 'round';
+        C.strokeStyle = sk.halo;
+        C.strokeText(nm, x, yy);
+        C.fillStyle = sk.lab;
+        C.fillText(nm, x, yy);
+      }
     for (const t of alive()) {
       const [x, y] = Sx(t);
       let sc = 1;
@@ -513,17 +557,6 @@ export function draw(now: number) {
         } else delete POP[t];
       }
       marker(x, y, G!.armies[t]!, playerColor(G!.owner[t]!), t === G!.sel ? 'sel' : t === G!.tgt ? 'tgt' : '', sc, G!.owner[t]!);
-      const rs = P.T[t]!.r * view.s;
-      if (rs > 34 && !sk.paint && !P.raw) {
-        C.font = `${sk.labW} 12px ${sk.mapFont}`;
-        const nm = P.T[t]!.name.toUpperCase(), yy = y + 24 * MK;
-        C.lineWidth = 3;
-        C.lineJoin = 'round';
-        C.strokeStyle = sk.halo;
-        C.strokeText(nm, x, yy);
-        C.fillStyle = sk.lab;
-        C.fillText(nm, x, yy);
-      }
     }
     if (G!.sel >= 0 && human && !sk.paint) {
       const [x, y] = Sx(G!.sel);
@@ -621,6 +654,31 @@ export function draw(now: number) {
     const hw = c.offsetWidth / 2 + 8;
     c.style.left = clamp(x, hw, Math.max(hw, w - hw)) + 'px';
     c.style.top = Math.max(INS.it + 40, y - 26 * MK) + 'px';
+  }
+  if (S.G?.battle) unblock(w);
+  holeLabels();
+}
+
+/** Krone: Gebietsnamen (SVG über der Karte) unter den Markierungs-Beschriftungen ausblenden. */
+function holeLabels() {
+  if (!lholes) return;
+  const k = (v: number) => v.toFixed(1), rs = S.G?.battle ? LBL.map(([x, y, w, h]) => [(x - view.x) / view.s, (y - view.y) / view.s, w / view.s, h / view.s]) : [];
+  const key = rs.map((r) => r.map(k).join(',')).join(';');
+  if (key === lastL) return;
+  lastL = key;
+  render(svg`${rs.map(([x, y, w, h]) => svg`<rect x=${k(x!)} y=${k(y!)} width=${k(w!)} height=${k(h!)} rx=${k(h! / 2)} fill="#000"></rect>`)}`, lholes);
+}
+
+/** Im Gefecht: Meldungen ausblenden, solange sie das gewählte oder erklärte Gebiet verdecken. */
+function unblock(w: number) {
+  const G = S.G!, P = S.P!, info = document.getElementById('info') as (HTMLElement & { about: number }) | null;
+  const f = info && !info.hidden && info.about >= 0 ? info.about : G.tgt >= 0 ? G.tgt : G.sel;
+  const T = f >= 0 ? P.T[f] : null, x = T ? view.x + T.lx * view.s : -1e4, y = T ? view.y + T.ly * view.s : -1e4, r = 30 * R.MK;
+  for (const id of ['feed', 'toast']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const b = el.getBoundingClientRect(), hit = !!T && x + r > b.left && x - r < b.right && y + r > b.top && y - r < b.bottom && b.width > 0 && b.left < w;
+    el.style.visibility = hit ? 'hidden' : '';
   }
 }
 

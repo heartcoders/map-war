@@ -121,12 +121,13 @@ export function startBattle() {
   const m = R.mission ?? defaultMission(R);
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, diff,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
   });
   const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
   if (tax) {
     battle.earned += tax;
+    battle.pay!.tax = tax;
     log(`Steuern: +${tax} Gold`);
   }
   announceWaves();
@@ -159,20 +160,15 @@ export function markInfo(t: number): string | null {
   const b = B(), G = S.G!;
   if (!b || G.over) return null;
   const out: string[] = [], u = b.unrest.find((x) => x.t === t);
-  if (b.waves.includes(t))
-    out.push(`Welle: Zu Beginn der nächsten Runde landen hier ${nextWaveSize()} Armeen der ${HORDE_NAME} und kämpfen gegen den, dem das Gebiet dann gehört${G.owner[t] === ME ? ', also gegen dich' : ''}.`);
-  if (u)
-    out.push(`Unruhe: Stehen zu Beginn der nächsten Runde mindestens ${UNREST_NEED} Armeen hier, ist sie niedergeschlagen. Sonst verliert das Gebiet jede Runde 1 Armee und fällt bei 0 an Aufständische. Sie legt sich nach ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
+  if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.`);
+  if (u) out.push(`Unruhe: ${UNREST_NEED} Armeen hier bis Rundenbeginn, sonst −1 Armee pro Runde. Legt sich in ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
   return out.length ? out.join(' ') : null;
 }
 
-let told = '';
-/** Erklärung beim ersten Antippen einer Markierung (einmal pro Gebiet und Runde). */
+/** Erklärung zu einer Markierung als Info-Karte am unteren Rand. */
 export function explainMark(t: number) {
-  const i = t >= 0 ? markInfo(t) : null, k = `${S.G?.turn}:${t}`;
-  if (!i || k === told) return;
-  told = k;
-  bus.toast(i);
+  const i = t >= 0 ? markInfo(t) : null;
+  if (i) bus.info(t, i);
 }
 
 /** Stärke der KI in Gefecht n: wächst je Gefecht, in Akt 2 schneller, Elite obendrauf */
@@ -307,6 +303,10 @@ export function onConquer(d: number, me: number) {
   if (me === ME) {
     const e = eff(run()), g = Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
     b.earned += g;
+    if (b.pay) {
+      b.pay.loot += g;
+      b.pay.lootN++;
+    }
     if (g) bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
   }
   if (d === b.capital && me !== ME) {
@@ -349,6 +349,7 @@ export function onBeginTurn(p: number) {
 export function onEndTurn(p: number) {
   const b = B();
   if (!b || p !== ME) return;
+  bus.info(-1, null);
   const n = terrOf(ME).length;
   log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
 }
@@ -389,6 +390,30 @@ export function announceUnrest(r: () => number = Math.random) {
     log(`Unruhe in ${P.T[t]!.name}: ${UNREST_NEED} Armeen schlagen sie nieder`);
     bus.fx({ type: 'ring', t, col: '#f2c14e', dur: 1600 });
   }
+}
+
+/** Jede Log-Zeile im Gefecht mit Rundennummer mitschreiben (G.log behält nur die letzten Zeilen). */
+export function onLog(m: string) {
+  const b = B();
+  if (b) (b.log ||= []).push({ r: S.G!.turn, m });
+}
+
+/** Log des Gefechts als Text, eine Zeile je Eintrag: „Runde 2 · …“ */
+export function logText(b: Battle, title = ''): string {
+  const head = title ? [title, ''] : [];
+  return [...head, ...(b.log || []).map((l) => `Runde ${l.r} · ${l.m}`)].join('\n') + '\n';
+}
+
+/** Im eigenen Zug: erreicht ein Gebiet unter Unruhe die Schwelle, ist sie sofort gebannt. */
+export function onArmies(t: number) {
+  const b = B(), G = S.G!;
+  if (!b || G.cur !== ME || G.owner[t] !== ME || G.armies[t]! < UNREST_NEED) return;
+  const i = b.unrest.findIndex((u) => u.t === t);
+  if (i < 0) return;
+  b.unrest.splice(i, 1);
+  log(`Unruhe in ${S.P!.T[t]!.name} gebannt`);
+  bus.fx({ type: 'txt', t, tx: 'Unruhe gebannt', col: '#9fe6a0', dur: 1500 });
+  bus.info(-1, null);
 }
 
 /** Zu Beginn einer Runde: Unruhe niederschlagen oder 1 Armee verlieren; bei 0 fällt das Gebiet ab. */
@@ -526,9 +551,12 @@ export function finishBattle(outcome: Outcome) {
   if (outcome !== 'niederlage') {
     const n = terrOf(ME).length, g = landGold(eff(run()), n);
     b.earned += g;
+    if (b.pay) Object.assign(b.pay, { land: g, landN: n });
     if (g) log(`+${g} Gold aus ${n} Gebieten`);
   }
-  const res = settle(run(), outcome, b.earned, outcome === 'sieg');
+  const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');
+  res.progress = progress;
+  if (b.pay) res.parts = { ...b.pay };
   if (outcome === 'niederlage') res.reason = G.owner[b.capital] === ME ? 'pflicht' : 'hauptstadt';
   bus.hideDice(0);
   redraw();

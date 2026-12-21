@@ -129,8 +129,14 @@ h3{font-family:var(--head);margin:0 0 8px;font-size:21px;font-weight:700}
 [data-skin=modern] #zoom button{background:rgba(3,12,18,.6);border-color:var(--line)}
 #busy{position:absolute;inset:0;display:grid;place-items:center;background:#000d;font:700 20px var(--head);text-align:center;padding:20px;z-index:8}
 #busy[hidden]{display:none}
-#toast{position:absolute;left:50%;top:calc(var(--it) + 120px);transform:translate(-50%,-14px);padding:8px 16px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:80%;text-align:center;z-index:7}
+#toast{position:absolute;left:50%;bottom:calc(var(--ib) + 10px);transform:translate(-50%,-14px);padding:8px 16px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:80%;text-align:center;z-index:7}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+#info{position:absolute;left:8px;right:8px;bottom:calc(var(--ibc) + 6px);z-index:6;padding:8px 12px;font-size:14px;line-height:1.3;animation:feedIn .2s ease-out}
+#info[hidden]{display:none}
+#info p{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+[data-skin=modern] #info{background:rgba(3,12,18,.94);border:1px solid var(--acc)}
+[data-skin=medieval] #info{background:var(--pn);border:1px solid #b8975a;box-shadow:0 6px 16px #000b}
+@media (min-width:700px){#info{left:50%;right:auto;width:520px;transform:translateX(-50%)}}
 [data-skin=modern] #toast{background:rgba(3,12,18,.94);border:1px solid var(--warn);box-shadow:0 0 16px rgba(255,127,189,.3)}
 
 /* Kommando unten */
@@ -358,6 +364,9 @@ body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{disp
 .rcard b{font:700 17px/1.15 var(--head)}
 .rcard small{color:var(--mute);font-size:12.5px}
 .rcard .plus{color:#9fe6a0}.rcard .minus{color:#ff9a8a}
+.linkb{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;text-align:inherit;cursor:pointer;text-decoration:underline dotted 1px;text-underline-offset:3px}
+button.tag{background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.detail .minus{color:#ff9a8a}.detail h3{margin:2px 0 6px}.detail .kind{opacity:.75}
 .rcard.off{opacity:.45}
 .rcard.boss{border-color:#ff8a7a;width:100%;max-width:420px;min-height:0}
 .offer{position:relative;min-height:190px}
@@ -380,6 +389,12 @@ body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{disp
 .gold{width:100%;display:flex;flex-direction:column;gap:4px;margin:4px 0}
 .gold div,.stats div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
 .gold .sum{border-bottom:0;font-size:17px}
+kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.gold .pay{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0;animation:feedIn .25s ease-out}
+.gold .pay.wait{visibility:hidden;animation:none}
+.gold .pay.sum{font-weight:700}
+.logrow{justify-content:center;gap:8px}.logrow button{font-size:13px;padding:6px 10px}
+.prog-line{margin:0;font-weight:700;letter-spacing:.04em}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-bottom:6px}
 #modal h4{margin:14px 0 6px;font-family:var(--head)}
 .gen{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line)}
