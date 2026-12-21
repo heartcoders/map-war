@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
   generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
 } from '../run/data.ts';
 import { afterResult, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
@@ -229,6 +229,12 @@ function missionScreen(run: Run) {
   return html`<div class="rsheet">
     ${status(run)}
     <h1>Gefecht ${run.n}${boss ? ': Boss' : elite ? ': Elite' : ''}</h1>
+    ${run.foe.length
+      ? html`<div class="foe">
+          <b>Die Gegner sind verstärkt:</b>
+          ${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
+        </div>`
+      : ''}
     ${boss
       ? html`<div class="rcard boss">
             <b>${BOSSES.kriegsherr.name}</b>

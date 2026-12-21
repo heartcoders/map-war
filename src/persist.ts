@@ -1,6 +1,7 @@
 import { bus, redraw } from './bus.ts';
 import { demo, endGame, loadProj, ser, setImage } from './core/project.ts';
 import { aiTurn } from './game/ai.ts';
+import { migrateRun } from './run/run.ts';
 import { S } from './state.ts';
 import type { Game, Snapshot } from './types.ts';
 
@@ -65,9 +66,12 @@ function restore(v: Snapshot) {
       G.hist = G.hist || [];
       G.recap = G.recap || [];
       G.turnStart = G.turnStart || 0;
-      if (G.battle) G.battle.unrest = G.battle.unrest || [];
+      if (G.battle) {
+        G.battle.unrest = G.battle.unrest || [];
+        G.battle.foe = G.battle.foe || [];
+      }
     }
-    S.run = v.run || null;
+    S.run = v.run ? migrateRun(v.run) : null;
     S.mode = v.mode || 'edit';
     S.titleOn = !(S.G && !S.G.over);
     redraw();

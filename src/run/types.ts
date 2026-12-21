@@ -10,6 +10,8 @@ export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' |
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
 export type MissionId = 'halten' | 'landnahme' | 'region';
 export type BossId = 'kriegsherr';
+/** Gegner-Boni ab Akt 2 */
+export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
 export type OfferKind = 'general' | 'relic' | 'order';
 export type Outcome = 'sieg' | 'teil' | 'niederlage';
 
@@ -137,6 +139,8 @@ export interface Run {
   rerolls: number;
   result: BattleResult | null;
   history: BattleRecord[];
+  /** Gegner-Boni im aktuellen oder nächsten Gefecht */
+  foe: FoeModId[];
 }
 
 export interface Unrest {
@@ -163,6 +167,8 @@ export interface Battle {
   boss: number;
   bossId: BossId | null;
   elite: boolean;
+  /** Gegner-Boni in diesem Gefecht */
+  foe: FoeModId[];
   /** Angekündigte Gebiete der nächsten Randwelle */
   waves: number[];
   /** Unruhe in eigenen Gebieten: Gebiet und verbleibende Runden */

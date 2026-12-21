@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, announceUnrest, bump, finishBattle, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import { GENERAL_SLOTS, RARITY_FROM, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, buy, chooseMission, chooseVolk, eff, landGold, leaveShop, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, buy, chooseMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -284,5 +284,30 @@ describe('Kronenfeldzug: Unruhe', () => {
     expect(B.unrest.length).toBe(0);
     expect(G.owner[t]).toBe(ME);
     expect(markInfo(t) ?? '').not.toContain('Unruhe');
+  });
+});
+
+describe('Kronenfeldzug: Gegner', () => {
+  test('zwei KI-Fraktionen ab Gefecht 3, Freie Lande stärker besetzt', () => {
+    const { G, B } = battleFor(31, 3);
+    expect(G.players.filter((_, p) => isFaction(p)).length).toBe(2);
+    for (const t of alive().filter((x) => G.owner[x] === B.neutral)) expect(G.armies[t]).toBe(2);
+    expect(B.diff).toBeCloseTo(1.2);
+  });
+
+  test('Gegner-Boni erst in Akt 2, alte Spielstände bekommen ein leeres Feld', () => {
+    expect(rollFoe(10, rng(1))).toEqual([]);
+    expect(rollFoe(11, rng(1)).length).toBe(1);
+    expect(new Set(rollFoe(15, rng(1))).size).toBe(2);
+    const old = newRun(3) as Partial<ReturnType<typeof newRun>>;
+    delete old.foe;
+    expect(migrateRun(old as ReturnType<typeof newRun>).foe).toEqual([]);
+  });
+
+  test('Volle Kriegskasse erhöht den KI-Nachschub', () => {
+    const { B } = battleFor(32, 3);
+    const p = 1, base = battleIncome(p)!;
+    B.foe = ['kasse'];
+    expect(battleIncome(p)!).toBeGreaterThan(base);
   });
 });

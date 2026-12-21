@@ -1,4 +1,4 @@
-import type { BossId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
+import type { BossId, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Inhalte ---------- */
 
@@ -40,6 +40,33 @@ export const RARITY_FROM = [1, 3, 8, 12] as const;
 export const RARITY_PRICE = [8, 14, 22, 34] as const;
 /** Preisanstieg pro Gefecht (0.12 = +12 % je Gefecht) */
 export const PRICE_GROWTH = 0.12;
+
+/* ---------- Gegner ---------- */
+
+/** KI-Nachschub wächst je Gefecht um diesen Anteil */
+export const AI_GROWTH = 0.1;
+/** Faktor auf die KI in Elitegefechten */
+export const AI_ELITE = 1.5;
+/** Ab diesem Gefecht gibt es zwei KI-Fraktionen */
+export const TWO_FACTIONS_FROM = 3;
+/** Besatzung der Freien Lande: NEUTRAL_BASE + floor(Gefecht / NEUTRAL_STEP) */
+export const NEUTRAL_BASE = 2;
+export const NEUTRAL_STEP = 4;
+/** Zielwahl der KI: Vorliebe für Angriffe auf dich */
+export const AI_PLAYER_BIAS = 1;
+/** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
+export const AI_CAPITAL_BIAS = 4;
+
+/** Ab diesen Gefechten bekommt die KI je einen Bonus mehr (Akt 2) */
+export const FOE_MODS_FROM = [11, 15] as const;
+/** Volle Kriegskasse: Faktor auf den KI-Nachschub */
+export const FOE_KASSE = 1.5;
+export const FOE_MODS: Record<FoeModId, { name: string; text: string }> = {
+  tuerme: { name: 'Belagerungstürme', text: 'deine Verteidigungsboni zählen 1 weniger' },
+  kasse: { name: 'Volle Kriegskasse', text: '+50 % Nachschub für die KI' },
+  garde: { name: 'Elitegarde', text: '+1 Angriff für die KI' },
+  spaeher: { name: 'Späher', text: 'Wellen landen auch im Hinterland' },
+};
 
 /* ---------- Randwellen ---------- */
 

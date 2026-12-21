@@ -3,7 +3,8 @@ import { PCOL } from '../skins.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
-import { attackable, bossStep } from '../run/battle.ts';
+import { ME, attackable, bossStep, isFaction } from '../run/battle.ts';
+import { AI_CAPITAL_BIAS, AI_PLAYER_BIAS } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -15,7 +16,29 @@ function regWant(e: number, p: number) {
   return own / m.length + (P.R[r]?.bonus || 0) * 0.04 - (m.length > 12 ? 0.2 : 0);
 }
 
+/**
+ * Kronenfeldzug: Durchbruch statt Verteilen. Das eigene Gebiet an deiner Grenze, wo die Übermacht
+ * am größten ist; Gebiete neben deiner Hauptstadt haben Vorrang. -1, wenn es keine Grenze zu dir gibt.
+ */
+export function aiFront(p: number) {
+  const G = S.G!, P = S.P!, B = G.battle;
+  if (!B || !isFaction(p)) return -1;
+  let best = -1, bs = -1e9;
+  for (const t of terrOf(p))
+    for (const e of P.adj[t]!) {
+      if (G.owner[e] !== ME) continue;
+      const s = G.armies[t]! - G.armies[e]! + (P.adj[B.capital]!.includes(t) ? AI_CAPITAL_BIAS : 0) + Math.random() * 0.3;
+      if (s > bs) {
+        bs = s;
+        best = t;
+      }
+    }
+  return best;
+}
+
 export function aiReinforceTarget(p: number) {
+  const front = aiFront(p);
+  if (front >= 0) return front;
   const G = S.G!, P = S.P!, own = terrOf(p);
   let best = own[0]!, bs = -1e9;
   for (const t of own)
@@ -39,7 +62,7 @@ export function aiAttackPick(p: number): [number, number] | null {
       if (G.owner[e] === p || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!, ratio = a / d;
       if (!(ratio >= 1.3 || (a >= 3 && ratio >= 1.05))) continue;
-      const s = ratio + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0);
+      const s = ratio + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (G.owner[e] === ME && isFaction(p) ? AI_PLAYER_BIAS : 0);
       if (s > bs) {
         bs = s;
         best = [t, e];
@@ -50,6 +73,7 @@ export function aiAttackPick(p: number): [number, number] | null {
 }
 
 export function aiFortify(p: number) {
+  if (aiGather(p)) return;
   const G = S.G!, P = S.P!, own = terrOf(p), threat = (t: number) => P.adj[t]!.filter((v) => G.owner[v] !== p).reduce((s, v) => s + G.armies[v]!, 0);
   const inner = own.filter((t) => G.armies[t]! > 1 && threat(t) === 0).sort((a, b) => G.armies[b]! - G.armies[a]!);
   for (const t of inner) {
@@ -65,6 +89,24 @@ export function aiFortify(p: number) {
     log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[to]!.name}`);
     return;
   }
+}
+
+/** Kronenfeldzug: den größten erreichbaren Stapel zum Durchbruchsgebiet verlegen. */
+function aiGather(p: number) {
+  const G = S.G!, P = S.P!, front = aiFront(p);
+  if (front < 0) return false;
+  const src = terrOf(p)
+    .filter((t) => t !== front && G.armies[t]! > 1 && !P.adj[t]!.some((v) => G.owner[v] === ME) && reach(t, p).has(front))
+    .sort((a, b) => G.armies[b]! - G.armies[a]!)[0];
+  if (src === undefined) return false;
+  const v = G.armies[src]! - 1;
+  G.armies[src] = 1;
+  G.armies[front]! += v;
+  G.sel = src;
+  G.tgt = front;
+  rec({ type: 'fort', a: src, d: front, n: v });
+  log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[front]!.name}`);
+  return true;
 }
 
 export async function aiTurn() {

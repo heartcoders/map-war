@@ -385,6 +385,7 @@ body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{disp
 .gen{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line)}
 .gen .chip{align-self:flex-start;min-height:32px;font-size:12px;margin-top:4px}
 .tag{display:inline-block;padding:2px 8px;margin:0 4px 4px 0;border:1px solid var(--line2);border-radius:12px;font-size:13px}
+.foe{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;align-items:center;font-size:14px;color:#ff9a8a}.foe .tag{border-color:#ff8a7a88;margin:0}
 .hist{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:6px 0}
 .hist .h{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-size:12px;border:1px solid var(--line2)}
 .hist .sieg{background:#2f6b3a}.hist .teil{background:#6b5a22}.hist .niederlage{background:#7a2a24}

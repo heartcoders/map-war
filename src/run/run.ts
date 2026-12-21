@@ -1,9 +1,9 @@
 import { shuffle } from '../util.ts';
 import {
-  GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
   generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
-import type { BattleResult, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+import type { BattleResult, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
 
@@ -13,7 +13,7 @@ export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH):
   return {
     seed, volk: 'land', n: 1, length, stage: 'volk',
     stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], orders: [],
-    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [],
+    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [],
   };
 }
 
@@ -22,8 +22,26 @@ export function chooseVolk(run: Run, id: VolkId, r: Rnd = Math.random) {
   run.volk = id;
   run.stats = { ...v.stats };
   run.stage = 'mission';
+  prepareBattle(run, r);
+}
+
+/** Alte Spielstände: fehlende Felder mit Standardwerten ergänzen. */
+export function migrateRun(run: Run) {
+  run.foe = run.foe || [];
+  return run;
+}
+
+/** Nächstes Gefecht vorbereiten: Missionen und Gegner-Boni auslosen. */
+export function prepareBattle(run: Run, r: Rnd = Math.random) {
   run.missions = rollMissions(run, r);
   run.mission = run.missions.length ? null : { id: 'halten' };
+  run.foe = rollFoe(run.n, r);
+}
+
+/** Gegner-Boni: ab Gefecht 11 einer, ab Gefecht 15 zwei. */
+export function rollFoe(n: number, r: Rnd = Math.random): FoeModId[] {
+  const k = FOE_MODS_FROM.filter((f) => n >= f).length;
+  return shuffle(Object.keys(FOE_MODS) as FoeModId[], r).slice(0, k);
 }
 
 /* ---------- Missionen ---------- */
@@ -264,6 +282,5 @@ export function leaveShop(run: Run, r: Rnd = Math.random) {
   run.shop = run.shop.filter((o) => o.locked && !o.sold);
   run.result = null;
   run.stage = 'mission';
-  run.missions = rollMissions(run, r);
-  run.mission = run.missions.length ? null : { id: 'halten' };
+  prepareBattle(run, r);
 }
