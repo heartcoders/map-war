@@ -5,8 +5,8 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_INCOME_MIN, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
-  isBoss, isElite, orderOf, volkOf,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  actEnds, isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
 import { bossOf, defaultMission, eff, landGold, settle } from './run.ts';
@@ -109,7 +109,7 @@ export function startBattle() {
     G.owner[t] = neutral;
     G.armies[t] = NEUTRAL_BASE + Math.floor(n / NEUTRAL_STEP);
   }
-  const diff = (1 + AI_GROWTH * (n - 1)) * (elite ? AI_ELITE : 1);
+  const diff = aiDiff(n, R.length, elite);
   for (let f = 0; f < nFac; f++) {
     const own = ids.filter((t) => G.owner[t] === 1 + f);
     own.forEach((t) => (G.armies[t] = 1));
@@ -124,7 +124,7 @@ export function startBattle() {
     terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
   });
-  const tax = Math.round(e.steuern * 2 * e.goldMul);
+  const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
   if (tax) {
     battle.earned += tax;
     log(`Steuern: +${tax} Gold`);
@@ -175,12 +175,19 @@ export function explainMark(t: number) {
   bus.toast(i);
 }
 
+/** Stärke der KI in Gefecht n: wächst je Gefecht, in Akt 2 schneller, Elite obendrauf */
+export const aiDiff = (n: number, len: number, elite: boolean) =>
+  (1 + AI_GROWTH * (n - 1) + AI_GROWTH_ACT2 * Math.max(0, n - actEnds(len)[0]!)) * (elite ? AI_ELITE : 1);
+
+/** Mindest-Nachschub einer KI-Fraktion in Gefecht n: steigt im Einstieg von AI_INCOME_MIN_START bis AI_INCOME_MIN */
+export const aiIncomeMin = (n: number) => Math.min(AI_INCOME_MIN, AI_INCOME_MIN_START + n - 1);
+
 /** Nachschub im Gefecht; null = Regeln der freien Partie. */
 export function battleIncome(p: number): number | null {
   const b = B(), G = S.G!;
   if (!b) return null;
   if (p === b.horde || p === b.boss || p === b.neutral) return 0;
-  let v = p === ME ? eff(run()).nachschub : Math.round(Math.max(AI_INCOME_MIN, Math.floor(terrOf(p).length / 3)) * b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1));
+  let v = p === ME ? eff(run()).nachschub : Math.round(Math.max(aiIncomeMin(b.n), Math.floor(terrOf(p).length / 3)) * b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1));
   S.P!.R.forEach((reg, i) => {
     const m = regMembers(i);
     if (m.length && m.every((t) => G.owner[t] === p)) v += reg.bonus;

@@ -2,13 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, aiDiff, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_GROWTH, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -98,7 +98,7 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
       const run = fresh();
       run.n = 3;
       chooseMission(run, 0);
-      expect(settle(run, o, 0, o === 'sieg', rng(1)).sold).toBe(o === 'niederlage' ? 0 : 9);
+      expect(settle(run, o, 0, o === 'sieg', rng(1)).sold).toBe(o === 'niederlage' ? 0 : Math.round(SOLD_BASE + 3 * SOLD_PER_N));
     }
   });
 
@@ -107,8 +107,8 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
     chooseMission(run, 0);
     const r = settle(run, 'teil', 10, false, rng(1));
     expect(r.bonus).toBe(0);
-    expect(r.sold).toBe(SOLD_BASE + SOLD_PER_N);
-    expect(run.gold).toBe(10 + SOLD_BASE + SOLD_PER_N);
+    expect(r.sold).toBe(soldOf(eff(run), 1));
+    expect(run.gold).toBe(10 + soldOf(eff(run), 1));
     afterResult(run, rng(2));
     // Teilerfolg: Beförderung mit weniger Auswahl (Landvolk +1)
     expect(run.stage).toBe('promo');
@@ -344,6 +344,18 @@ describe('Kronenfeldzug: Gegner', () => {
     expect(G.players.filter((_, p) => isFaction(p)).length).toBe(2);
     for (const t of alive().filter((x) => G.owner[x] === B.neutral)) expect(G.armies[t]).toBe(2);
     expect(B.diff).toBeCloseTo(1 + 2 * AI_GROWTH);
+  });
+
+  test('Einstieg: KI-Mindestnachschub steigt von Gefecht zu Gefecht bis zum Normalwert', () => {
+    expect([1, 2, 3, 4, 5, 10].map(aiIncomeMin)).toEqual([1, 2, 3, 4, 5, 5].map((v) => Math.min(AI_INCOME_MIN, v - 1 + AI_INCOME_MIN_START)));
+    expect(aiIncomeMin(1)).toBe(AI_INCOME_MIN_START);
+    expect(aiIncomeMin(20)).toBe(AI_INCOME_MIN);
+  });
+
+  test('KI wächst in Akt 2 schneller, Elite obendrauf', () => {
+    expect(aiDiff(10, 20, false)).toBeCloseTo(1 + 9 * AI_GROWTH);
+    expect(aiDiff(12, 20, false)).toBeCloseTo(1 + 11 * AI_GROWTH + 2 * AI_GROWTH_ACT2);
+    expect(aiDiff(5, 20, true)).toBeCloseTo((1 + 4 * AI_GROWTH) * AI_ELITE);
   });
 
   test('Gegner-Boni erst in Akt 2, alte Spielstände bekommen ein leeres Feld', () => {
