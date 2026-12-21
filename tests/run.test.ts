@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, addAll, addTop, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, HELDENLIED_CAP, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -252,6 +252,110 @@ function battleFor(seed: number, n = 1, volk: 'land' | 'stein' = 'land', mission
   startBattle();
   return { run, G: S.G!, B: S.G!.battle! };
 }
+
+describe('Kronenfeldzug: Unterzahl', () => {
+  /** Eigenes Gebiet a mit feindlichem Nachbarn d */
+  const pair = (): [number, number] => {
+    const G = S.G!;
+    for (const a of alive().filter((t) => G.owner[t] === ME)) for (const d of S.P!.adj[a]!) if (G.owner[d] !== ME) return [a, d];
+    throw new Error('kein Paar');
+  };
+  const setup = (relics: [string, number][] = []) => {
+    const o = battleFor(11), [a, d] = pair();
+    o.run.relics = relics.map(([id, tier]) => ({ id, tier, paid: 10 }));
+    o.B.rerolls = 0;
+    o.G.armies[a] = 3;
+    o.G.armies[d] = 5;
+    return { ...o, a, d };
+  };
+
+  test('wird einmal zu Beginn des Angriffs festgestellt und gilt bis zur Eroberung', () => {
+    const { G, a, d } = setup();
+    expect(underdog(a, d)).toBe(true);
+    // Der Verteidiger verliert Armeen, der Angriff bleibt in Unterzahl
+    G.armies[d] = 1;
+    expect(underdog(a, d)).toBe(true);
+    onBeginTurn(ME);
+    expect(underdog(a, d)).toBe(false);
+    // Gleich viele Armeen sind keine Unterzahl
+    onBeginTurn(ME);
+    G.armies[d] = 3;
+    expect(underdog(a, d)).toBe(false);
+    // Angriffe der KI zählen nie
+    expect(underdog(d, a)).toBe(false);
+  });
+
+  test('Schleuder: Stufe I +1 auf den höchsten Würfel, II +1 und III +2 auf alle', () => {
+    const { run, G, B, a, d } = setup([['schleuder', 1]]);
+    expect(addTop([4, 6, 2].sort((x, y) => y - x), 1)).toEqual([6, 4, 2]);
+    expect(addAll([6, 2], 2)).toEqual([6, 4]);
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([5, 2]);
+    run.relics[0]!.tier = 2;
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([5, 3]);
+    run.relics[0]!.tier = 3;
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([6, 4]);
+    expect(B.trig!.schleuder).toBe(3);
+    // Ohne Unterzahl keine Wirkung
+    onBeginTurn(ME);
+    G.armies[a] = 9;
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([4, 2]);
+  });
+
+  test('Davids Krone: Gleichstand gewinnt in Unterzahl der Angreifer, sonst −1 Angriff', () => {
+    const { G, B, a, d } = setup([['davidskrone', 1]]);
+    const r = modRoll(a, d, resolve([5, 3], [5, 3]));
+    expect([r.la, r.ld, r.tie]).toEqual([0, 2, true]);
+    expect(B.trig!.davidskrone).toBe(1);
+    onBeginTurn(ME);
+    G.armies[a] = 9;
+    const n = modRoll(a, d, resolve([5, 3], [4, 3]));
+    expect(n.ad).toEqual([4, 3]);
+    expect([n.la, n.ld]).toEqual([2, 0]);
+  });
+
+  test('Heldenlied wächst mit jeder Eroberung in Unterzahl bis zur Grenze und zahlt am Gefechtsende', () => {
+    const { run, G, a, d } = setup([['heldenlied', 1]]);
+    const own = G.owner[d]!;
+    for (let i = 0; i < HELDENLIED_CAP[0] + 2; i++) {
+      G.owner[d] = own;
+      G.armies[a] = 3;
+      G.armies[d] = 5;
+      expect(underdog(a, d)).toBe(true);
+      G.owner[d] = ME;
+      onConquer(d, ME, a);
+    }
+    expect(run.relics[0]!.grow).toBe(HELDENLIED_CAP[0]);
+    // Eroberung ohne Unterzahl zählt nicht
+    run.relics[0]!.tier = 2;
+    G.owner[d] = own;
+    G.armies[a] = 9;
+    underdog(a, d);
+    G.owner[d] = ME;
+    onConquer(d, ME, a);
+    expect(run.relics[0]!.grow).toBe(HELDENLIED_CAP[0]);
+    expect(eff(run).nachschub).toBe(run.stats.nachschub - 1);
+    finishBattle('teil');
+    expect(run.result!.parts!.extra).toEqual([['Heldenlied', HELDENLIED_CAP[0]]]);
+  });
+
+  test('Todesmut: nach einer Eroberung in Unterzahl zählt der nächste Angriff im Zug auch als Unterzahl', () => {
+    const { run, G, B, a, d } = setup([['todesmut', 1]]);
+    expect(eff(run).heer).toBe(Math.max(3, run.stats.heer + TODESMUT_HEER));
+    const others = alive().filter((t) => t !== a && t !== d);
+    expect(underdog(a, d)).toBe(true);
+    G.owner[d] = ME;
+    onConquer(d, ME, a);
+    expect(B.mut).toBe(1);
+    G.armies[d] = 9;
+    expect(underdog(d, others[0]!)).toBe(true);
+    expect(B.trig!.todesmut).toBe(1);
+    expect(underdog(d, others[1]!)).toBe(false);
+    // Neuer Zug: Todesmut verfällt
+    B.mut = 1;
+    onBeginTurn(ME);
+    expect(underdog(d, others[2]!)).toBe(false);
+  });
+});
 
 describe('Kronenfeldzug: Gold', () => {
   test('Gebietsgold kommt nur am Gefechtsende', () => {

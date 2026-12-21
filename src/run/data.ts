@@ -171,6 +171,13 @@ export const GENERALS: GeneralDef[] = [
 ];
 export const generalOf = (id: string) => GENERALS.find((g) => g.id === id)!;
 
+/* ---------- Unterzahl: Angriffe mit weniger Armeen als der Verteidiger ---------- */
+
+/** Heldenlied: höchstes Gold je Gefecht nach Stufe I/II/III */
+export const HELDENLIED_CAP = [5, 8, 12] as const;
+/** Todesmut: Nachteil Heeresgröße */
+export const TODESMUT_HEER = -2;
+
 export const RELICS: RelicDef[] = [
   { id: 'trommel', name: 'Kriegstrommel', rarity: 0, text: '+1 Nachschub', mods: { stats: { nachschub: 1 } } },
   { id: 'rekruten', name: 'Rekrutenliste', rarity: 0, text: '+3 Heeresgröße', mods: { stats: { heer: 3 } } },
@@ -191,6 +198,24 @@ export const RELICS: RelicDef[] = [
   { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub', haken: 'halbe Heeresgröße',
     tt: (t) => ({ text: t > 1 ? `${t + 1}-facher Nachschub` : 'doppelter Nachschub', haken: t > 1 ? 'Heeresgröße nur noch 3' : 'halbe Heeresgröße' }),
     mods: { nachMul: 1, heerMul: -0.5 } },
+  // Unterzahl
+  {
+    id: 'schleuder', name: 'Schleuder', rarity: 0, text: 'in Unterzahl: +1 auf den höchsten Angriffswürfel',
+    tt: (t) => ({ text: `in Unterzahl: ${t === 1 ? '+1 auf den höchsten Angriffswürfel' : `+${t - 1} auf alle Angriffswürfel`}` }), mods: {},
+  },
+  {
+    id: 'heldenlied', name: 'Heldenlied', rarity: 1, text: `jede Eroberung in Unterzahl bringt dauerhaft +1 Gold je Gefecht (höchstens ${HELDENLIED_CAP[0]})`, haken: '−1 Nachschub', fix: true,
+    tt: (t) => ({ text: `jede Eroberung in Unterzahl bringt dauerhaft +1 Gold je Gefecht (höchstens ${HELDENLIED_CAP[t - 1]})`, haken: '−1 Nachschub' }), mods: { stats: { nachschub: -1 } },
+  },
+  {
+    id: 'todesmut', name: 'Todesmut', rarity: 2, text: 'nach einer Eroberung in Unterzahl zählt der nächste Angriff in diesem Zug auch als Unterzahl', haken: `${TODESMUT_HEER} Heeresgröße`, fix: true,
+    tt: (t) => ({ text: `nach einer Eroberung in Unterzahl zählen ${t === 1 ? 'der nächste Angriff' : `die nächsten ${t} Angriffe`} in diesem Zug auch als Unterzahl`, haken: `${TODESMUT_HEER} Heeresgröße` }),
+    mods: { stats: { heer: TODESMUT_HEER } },
+  },
+  {
+    id: 'davidskrone', name: 'Davids Krone', rarity: 3, text: 'in Unterzahl gewinnst du Gleichstände', haken: '−1 Angriff, wenn du nicht in Unterzahl angreifst', fix: true,
+    tt: (t) => ({ text: `in Unterzahl gewinnst du Gleichstände${t > 1 ? ` und bekommst +${t - 1} auf den höchsten Angriffswürfel` : ''}`, haken: '−1 Angriff, wenn du nicht in Unterzahl angreifst' }), mods: {},
+  },
 ];
 export const relicOf = (id: string) => RELICS.find((r) => r.id === id)!;
 /** Wirkung und Nachteil eines Relikts auf Stufe t */

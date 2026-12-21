@@ -308,7 +308,7 @@ export function conquer(a: number, d: number, an: number) {
   const max = G.armies[a]! - 1;
   G.move = { a, d, min: Math.min(an, max), max, v: max };
   log(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`);
-  if (onConquer(d, me)) return;
+  if (onConquer(d, me, a)) return;
   if (op >= 0 && !terrOf(op).length && !keepsAlive(op)) {
     const o = G.players[op]!;
     o.alive = false;

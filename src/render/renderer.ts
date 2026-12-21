@@ -580,6 +580,8 @@ export function draw(now: number) {
       }
     }
     if (G!.battle) battleMarks(Sx, MK, tm);
+    // Mehrere Texte auf demselben Gebiet stapeln, statt sie übereinander zu zeichnen
+    const cnt: Record<number, number> = {}, row = FX.map((f) => (f.type === 'ring' ? 0 : (cnt[f.t] = (cnt[f.t] ?? -1) + 1)));
     for (let i = FX.length - 1; i >= 0; i--) {
       const f = FX[i]!, q = (now - f.t0!) / f.dur;
       if (q >= 1 || !P.T[f.t]) {
@@ -597,7 +599,7 @@ export function draw(now: number) {
       } else {
         C.font = '700 19px ' + sk.font;
         C.globalAlpha = q < 0.65 ? 1 : (1 - q) / 0.35;
-        const yy = y - 20 * MK - q * 30;
+        const yy = y - 20 * MK - q * 30 - row[i]! * 22;
         C.lineWidth = 4;
         C.lineJoin = 'round';
         C.strokeStyle = sk.ink;

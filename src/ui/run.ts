@@ -376,6 +376,7 @@ function payLines(r: BattleResult): PayLine[] {
   } else out.push({ label: 'Gold aus dem Gefecht', v: r.earned });
   out.push({ label: 'Sold fürs Überstehen', v: sold });
   if (p) out.push({ label: 'Steuern', v: p.tax });
+  for (const [label, v] of p?.extra ?? []) out.push({ label, v });
   out.push({ label: 'Missionsbonus', v: r.bonus });
   out.push({ label: 'Summe', v: r.earned + sold + r.bonus, cls: 'sum' });
   return out;

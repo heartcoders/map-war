@@ -97,6 +97,8 @@ export interface Roll {
   la: number;
   ld: number;
   an: number;
+  /** Gleichstand gewinnt der Angreifer (Davids Krone) */
+  tie?: boolean;
 }
 
 export interface Move {

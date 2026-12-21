@@ -68,6 +68,8 @@ export interface RelicDef {
   haken?: string;
   /** Eigene Texte je Stufe; sonst werden die Zahlen in text und haken mit der Stufe malgenommen */
   tt?: (tier: number) => { text: string; haken?: string };
+  /** Nachteil in mods wächst nicht mit der Stufe */
+  fix?: boolean;
   mods: Mods;
 }
 
@@ -150,6 +152,8 @@ export interface Pay {
   lootN: number;
   /** Steuern zu Beginn */
   tax: number;
+  /** Weitere Posten am Gefechtsende, z. B. Heldenlied oder Mine */
+  extra?: [string, number][];
 }
 
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
@@ -234,6 +238,13 @@ export interface Battle {
   storms: number;
   /** Befehlskarten, die schon gespielt wurden */
   used: string[];
+  /** Laufender Angriff „a-d“ und ob er in Unterzahl begann (einmal je Angriff festgestellt) */
+  uzAt?: string;
+  uz?: boolean;
+  /** Todesmut: so viele weitere Angriffe in diesem Zug zählen als Unterzahl */
+  mut?: number;
+  /** Wie oft Relikte und Bauten ausgelöst haben (Anzeige und Simulation) */
+  trig?: Record<string, number>;
   /** Ergebnis, sobald das Gefecht vorbei ist */
   outcome?: Outcome;
 }

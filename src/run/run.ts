@@ -122,7 +122,7 @@ function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }, k = 1) {
 /** Wirksame Werte: Grundwerte, Beförderungen, Relikte, Generäle und Set-Boni. */
 export function eff(run: Run): Eff {
   const e: Eff = { ...run.stats, goldMul: 1, landGold: LAND_GOLD, lootBase: LOOT_GOLD, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
-  for (const o of run.relics) addMods(e, relicOf(o.id).mods, mul, o.tier);
+  for (const o of run.relics) addMods(e, relicOf(o.id).mods, mul, relicOf(o.id).fix ? 1 : o.tier);
   const cnt: Partial<Record<GenClass, number>> = {};
   for (const g of run.generals) {
     e.tiers[g.id] = (e.tiers[g.id] || 0) + g.tier;
@@ -183,6 +183,9 @@ function randomRelic(run: Run, rarity: Rarity, r: Rnd) {
 }
 
 /* ---------- Reliktleiste ---------- */
+
+/** Stufe eines Relikts im Besitz (0 = nicht vorhanden) */
+export const relicTier = (run: Run, id: string) => run.relics.find((o) => o.id === id)?.tier ?? 0;
 
 /** Relikt hinzufügen: neues Relikt, höhere Stufe eines vorhandenen oder 'voll' (nichts geändert). */
 export function addRelic(run: Run, id: string, paid: number): 'neu' | 'stufe' | 'voll' | 'max' {

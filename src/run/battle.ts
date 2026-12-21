@@ -6,10 +6,10 @@ import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
   AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
-  actEnds, isBoss, isElite, orderOf, volkOf,
+  HELDENLIED_CAP, actEnds, isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
-import { bossOf, defaultMission, eff, landGold, settle } from './run.ts';
+import { bossOf, defaultMission, eff, landGold, relicTier, settle } from './run.ts';
 import type { Battle, Outcome, Run } from './types.ts';
 
 /* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
@@ -235,13 +235,49 @@ export function bump(dice: number[], k: number) {
   return out.sort((x, y) => y - x);
 }
 
-export function resolve(ad: number[], dd: number[]): Roll {
+/** Würfel vergleichen; Gleichstand gewinnt der Verteidiger, mit tie der Angreifer. */
+export function resolve(ad: number[], dd: number[], tie = false): Roll {
   let la = 0, ld = 0;
   for (let i = 0; i < Math.min(ad.length, dd.length); i++) {
-    if (ad[i]! > dd[i]!) ld++;
+    if (ad[i]! > dd[i]! || (tie && ad[i] === dd[i])) ld++;
     else la++;
   }
-  return { ad, dd, la, ld, an: ad.length };
+  return tie ? { ad, dd, la, ld, an: ad.length, tie } : { ad, dd, la, ld, an: ad.length };
+}
+
+/** +k auf den höchsten Würfel (bis 6) */
+export const addTop = (dice: number[], k: number) => (dice.length && k ? [Math.min(6, dice[0]! + k), ...dice.slice(1)].sort((x, y) => y - x) : dice);
+/** +k auf alle Würfel (bis 6) */
+export const addAll = (dice: number[], k: number) => (k ? dice.map((v) => Math.min(6, v + k)).sort((x, y) => y - x) : dice);
+
+/* ---------- Unterzahl ---------- */
+
+/** Auslöser eines Relikts oder Baus zählen und über dem Gebiet anzeigen. */
+function trigger(id: string, t: number, tx: string) {
+  const b = B()!;
+  b.trig = b.trig || {};
+  b.trig[id] = (b.trig[id] || 0) + 1;
+  bus.fx({ type: 'txt', t, tx, col: '#ffd27a', dur: 1300 });
+}
+
+/**
+ * Greifst du in Unterzahl an? Wird einmal je Angriff (Paar a-d) zu Beginn festgestellt:
+ * weniger Armeen als der Verteidiger, oder Todesmut nach einer Eroberung in Unterzahl.
+ */
+export function underdog(a: number, d: number) {
+  const b = B(), G = S.G!;
+  if (!b || G.owner[a] !== ME) return false;
+  const k = `${a}-${d}`;
+  if (b.uzAt !== k) {
+    b.uzAt = k;
+    b.uz = G.armies[a]! < G.armies[d]!;
+    if (!b.uz && b.mut) {
+      b.mut--;
+      b.uz = true;
+      trigger('todesmut', a, 'Todesmut');
+    }
+  }
+  return !!b.uz;
 }
 
 const d6 = () => (1 + Math.random() * 6) | 0;
@@ -251,9 +287,18 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
   const b = B(), G = S.G!;
   if (!b) return r;
   const R = run(), e = eff(R), v = volkOf(R.volk);
-  let ad = r.ad, dd = r.dd, aB = 0, dB = 0;
+  let ad = r.ad, dd = r.dd, aB = 0, dB = 0, top = 0, all = 0, tie = false;
   if (G.owner[a] === ME) {
     aB += e.angriff;
+    const uz = underdog(a, d), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
+    if (uz) {
+      // Schleuder: Stufe I +1 auf den höchsten Würfel, ab Stufe II auf alle
+      if (sl === 1) top++;
+      else all += Math.max(0, sl - 1);
+      if (sl) trigger('schleuder', a, `Schleuder +${sl === 1 ? 1 : sl - 1}`);
+      tie = dk > 0;
+      top += Math.max(0, dk - 1);
+    } else if (dk) aB -= 1;
     if (e.tiers.belagerer && G.armies[d]! >= 5) aB += e.tiers.belagerer;
     // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
     if (b.rerolls > 0 && r.la > 0) {
@@ -276,16 +321,19 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
     if (b.foe.includes('tuerme') && dB > 0) dB--;
   }
   if (aB) ad = bump(ad, aB);
+  ad = addAll(addTop(ad, top), all);
   if (dB) dd = bump(dd, dB);
   if (aB > 0 && G.owner[a] === ME) bus.fx({ type: 'txt', t: a, tx: `+${aB} Angriff`, col: '#9fe6a0', dur: 900 });
   if (dB > 0 && G.owner[d] === ME) bus.fx({ type: 'txt', t: d, tx: `+${dB} Verteidigung`, col: '#9fe6a0', dur: 900 });
-  return resolve(ad, dd);
+  if (tie && ad.some((v, i) => i < dd.length && v === dd[i])) trigger('davidskrone', a, 'Davids Krone');
+  return resolve(ad, dd, tie);
 }
 
 /** Bogenhauptmann: vor jedem Angriff verliert der Verteidiger bei einem Treffer 1 Armee. */
 export function preAttack(a: number, d: number) {
   const b = B(), G = S.G!;
   if (!b || G.owner[a] !== ME) return;
+  underdog(a, d);
   const t = eff(run()).top.bogen;
   if (t && G.armies[d]! > 1 && d6() >= 7 - t) {
     G.armies[d]!--;
@@ -296,10 +344,19 @@ export function preAttack(a: number, d: number) {
 
 /* ---------- Ereignisse ---------- */
 
-/** Beute bei Eroberung; true, wenn das Gefecht dadurch endet. */
-export function onConquer(d: number, me: number) {
+/** Beute bei Eroberung, Heldenlied und Todesmut; true, wenn das Gefecht dadurch endet. */
+export function onConquer(d: number, me: number, a = -1) {
   const b = B(), G = S.G!;
   if (!b) return false;
+  if (me === ME && b.uz && b.uzAt === `${a}-${d}`) {
+    const R = run(), lied = R.relics.find((o) => o.id === 'heldenlied'), mut = relicTier(R, 'todesmut');
+    if (lied && (lied.grow || 0) < HELDENLIED_CAP[lied.tier - 1]!) {
+      lied.grow = (lied.grow || 0) + 1;
+      trigger('heldenlied', d, `Heldenlied +1 (${lied.grow})`);
+    }
+    if (mut) b.mut = mut;
+  }
+  if (me === ME) b.uzAt = undefined;
   if (me === ME) {
     const e = eff(run()), g = Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
     b.earned += g;
@@ -342,6 +399,8 @@ export function onBeginTurn(p: number) {
   if (!b || p !== ME) return;
   b.moves = 1;
   b.rerolls = eff(run()).rerolls;
+  b.uzAt = undefined;
+  b.mut = 0;
   if (typeof b.ambush === 'string') b.ambush = false;
 }
 
@@ -553,6 +612,12 @@ export function finishBattle(outcome: Outcome) {
     b.earned += g;
     if (b.pay) Object.assign(b.pay, { land: g, landN: n });
     if (g) log(`+${g} Gold aus ${n} Gebieten`);
+    const lied = run().relics.find((o) => o.id === 'heldenlied')?.grow || 0;
+    if (lied) {
+      b.earned += lied;
+      if (b.pay) (b.pay.extra ||= []).push(['Heldenlied', lied]);
+      log(`Heldenlied: +${lied} Gold`);
+    }
   }
   const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');
   res.progress = progress;
