@@ -226,29 +226,47 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 | Würfel | bleiben; Werte verändern die Augen (höchstens 6, mindestens 1) |
 | Armeen zwischen Gefechten | jedes Gefecht beginnt frisch mit der Heeresgröße |
 | Zugreihenfolge | nacheinander, du ziehst in jeder Runde zuerst |
+| Gebietsgold | einmal am Gefechtsende statt nach jedem Zug |
 | Bezahlmodell | offen |
 
 ### Umgesetzt
 
 - **Karten:** jede Gefechtskarte wird neu erzeugt (12–20 Gebiete, 2–3 Regionen, Gelände Berge/Wald/Flachland, Küste). Die Hauptstadt liegt im Inland und ist befestigt (+1 Verteidigung).
-- **Gegner:** 1 KI-Fraktion bis Gefecht 3, danach 2; der Rest der Karte sind schwach besetzte, passive „Freie Lande“. Die KI wird mit jedem Gefecht stärker, Elite (5/15) bekommt +50 %.
-- **Randwellen:** die „Grenzhorden“ landen zu Beginn jeder Runde an angekündigten Küstengebieten (rot gestrichelt markiert) und kämpfen sofort um besetzte Gebiete.
-- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage, Gold je Gebiet am Zugende, Beute je Eroberung, Steuern zu Beginn.
-- **Missionen:** Halten, Landnahme, Region (Region gibt ein seltenes Relikt). Vor einem Boss gibt es keine Wahl.
+- **Gegner:** 1 KI-Fraktion in Gefecht 1–2, ab Gefecht 3 zwei; der Rest der Karte sind passive „Freie Lande“ mit 2 + n/4 Armeen. Der KI-Nachschub wächst um 15 % je Gefecht, Elite (5/15) bekommt +50 %. Im Kronenfeldzug greifen die KI-Fraktionen bevorzugt dich an und sammeln ihre Armeen an einer Durchbruchstelle an deiner Grenze, Gebiete neben deiner Hauptstadt mit Vorrang.
+- **Gegner-Boni ab Akt 2:** ab Gefecht 11 einer, ab Gefecht 15 zwei, angekündigt auf der Missionswahl: Belagerungstürme, Volle Kriegskasse, Elitegarde, Späher.
+- **Randwellen:** die „Grenzhorden“ ziehen nicht selbst, sie landen nur zu Beginn jeder Runde an angekündigten Küstengebieten und kämpfen sofort gegen den Besitzer. Größe (2 + 0,7·n + 1,5·(Runde − 1)), 1 Landepunkt, ab Gefecht 4 zwei, ab Gefecht 10 drei. Die Markierung zeigt Stärke und Zeitpunkt („Welle 6 · nächste Runde“), eigene Gebiete werden rot hervorgehoben („greift dich an“); Antippen erklärt die Regel.
+- **Unruhe im Hinterland:** in eigenen Gebieten mit höchstens 2 Armeen (Hinterland zuerst, nie die Hauptstadt), gleichzeitig höchstens 1, ab Gefecht 4 zwei, ab Gefecht 10 drei. Mit 3 Armeen zu Beginn einer Runde niedergeschlagen, sonst −1 Armee pro Runde, bei 0 fällt das Gebiet an Aufständische; nach 3 Runden legt sie sich. Gelbe Markierung mit Fackel.
+- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage. Gold: 2 je gehaltenem Gebiet einmal am Gefechtsende, 1 Beute je Eroberung, Steuern zu Beginn.
+- **Missionen:** Halten (8 Gold), Landnahme (18), Region (10 und ein seltenes Relikt), jeweils + n/2. Teilerfolg bringt weder Missionsbonus noch Beförderung, es geht direkt in den Shop. In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
+- **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
 - **Beförderung:** 1 aus 4 Werten (Landvolk 5).
-- **Shop:** 4 Angebote aus einem Pool von 20 (5 Generäle, 12 Relikte, 3 Befehlskarten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, steigende Preise, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General verkaufen in „Heer ansehen“.
+- **Shop:** 4 Angebote aus einem Pool von 21 (5 Generäle, 13 Relikte, 3 Befehlskarten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +12 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General verkaufen in „Heer ansehen“.
+- **Relikt Grundbuch (selten):** doppeltes Gebietsgold, dafür keine Grundbeute bei Eroberungen.
 - **Generäle:** alle 5 aus der Tabelle mit Stufen I–IV und Set-Boni (Ritter +Angriff, Schützen +Verteidigung, Taktiker +Nachschub, Plünderer +Gold, Magier +Sturm).
 - **Völker:** Landvolk und Steinvolk spielbar, die übrigen 6 werden als gesperrt angezeigt.
-- **Boss:** Der Kriegsherr in Gefecht 10 und 20 (Stapel von etwa 32 bzw. 45 Armeen, ein Schritt pro Zug auf dem kürzesten Weg zur Hauptstadt).
-- **Speichern:** der Run wird mit Karte und Gefecht im Browser gespeichert und lässt sich vom Titelbild fortsetzen.
+- **Boss:** Der Kriegsherr in Gefecht 10 und 20 (Stapel von 20 + 2·n Armeen, also 40 bzw. 60, ein Schritt pro Zug auf dem kürzesten Weg zur Hauptstadt). Pflichtmission: den Stapel bis zum Zuglimit vernichten.
+- **Speichern:** der Run wird mit Karte und Gefecht im Browser gespeichert und lässt sich vom Titelbild fortsetzen; alte Spielstände bekommen fehlende Felder beim Laden ergänzt.
+
+### Balancing und Simulation
+
+`bun scripts/sim.ts` spielt Gefechte ohne Oberfläche mit einem vorsichtigen Spieler-Bot (Reserve in der Hauptstadt, ohne Shop-Käufe, mit n−1 zufälligen Beförderungen) über 200 Seeds. „Überstanden“ heißt: der Run geht weiter. Stand nach Balancing-Paket 1 (`docs/balancing.md`):
+
+| Gefecht | überstanden vorher | überstanden jetzt | Gold im Sieg vorher | Gold im Sieg jetzt |
+| --- | --- | --- | --- | --- |
+| 1 | 95 % | 70 % | 48 | 14 |
+| 3 | 98 % | 55 % | 53 | 15 |
+| 5 (Elite) | 87 % | 7 % | 34 | 15 |
+| 10 (Boss) | 53 % | 13 % | 74 | 42 |
+
+Der Bot erfüllt Landnahme und Region fast nie; seine Siege sind fast immer „Halten“ mit kaum Land. Darum liegt sein Gold unter dem Zielkorridor (20–28 in Gefecht 3); menschliche Spieler mit mehr Land liegen voraussichtlich höher. Alle Zahlen stehen als Konstanten in `src/run/data.ts`.
 
 ### Noch nicht umgesetzt
 
 - Völker Steppenreiter, Aschenhorde, Hainhüter, Silberbund, Totenschwur, Küstenfahrer (Söldner fehlen noch ganz)
-- Missionen Königsmord, Belagerung, Karawane, Ausbruch und Nebenziele
+- Missionen Königsmord, Belagerung, Karawane, Ausbruch und Nebenziele (Paket 2)
+- Neue Relikte, Reliktleiste, Verkaufen und Aufleveln (Paket 3)
 - Bosse Brutmutter, Nebelkönig, Drache, Usurpator, Zwillingskönige
 - Meta-Fortschritt: Freischaltungen, Kodex, Gefahrenstufen, Endlos-Modus
-- Balancing: Zahlen (Wellengröße, KI-Stärke, Preise, Gold) sind Startwerte und müssen in Testspielen eingestellt werden. Eine Simulation mit einem naiven Spieler ohne Ausbau gewinnt Gefecht 1 in etwa drei von vier Fällen.
 - Die mitgelieferte Karte „Mittelerde“ bleibt vorerst in der freien Partie und muss vor einer Veröffentlichung ersetzt werden.
 
 ### Zum Testen
