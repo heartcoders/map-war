@@ -121,7 +121,7 @@ export function startBattle() {
   const m = R.mission ?? defaultMission(R);
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
   });
   const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
@@ -390,6 +390,18 @@ export function announceUnrest(r: () => number = Math.random) {
     log(`Unruhe in ${P.T[t]!.name}: ${UNREST_NEED} Armeen schlagen sie nieder`);
     bus.fx({ type: 'ring', t, col: '#f2c14e', dur: 1600 });
   }
+}
+
+/** Jede Log-Zeile im Gefecht mit Rundennummer mitschreiben (G.log behält nur die letzten Zeilen). */
+export function onLog(m: string) {
+  const b = B();
+  if (b) (b.log ||= []).push({ r: S.G!.turn, m });
+}
+
+/** Log des Gefechts als Text, eine Zeile je Eintrag: „Runde 2 · …“ */
+export function logText(b: Battle, title = ''): string {
+  const head = title ? [title, ''] : [];
+  return [...head, ...(b.log || []).map((l) => `Runde ${l.r} · ${l.m}`)].join('\n') + '\n';
 }
 
 /** Im eigenen Zug: erreicht ein Gebiet unter Unruhe die Schwelle, ist sie sofort gebannt. */

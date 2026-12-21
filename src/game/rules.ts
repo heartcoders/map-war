@@ -4,7 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn, onArmies } from '../run/battle.ts';
+import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -56,6 +56,7 @@ export function log(m: string) {
   const G = g();
   G.log.unshift(m);
   G.log.length = Math.min(G.log.length, 6);
+  if (G.battle) onLog(m);
   if (!/ist am Zug/.test(m)) bus.feed(m);
 }
 

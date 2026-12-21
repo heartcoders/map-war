@@ -15,6 +15,7 @@ import { S } from '../state.ts';
 import { DockedElement } from './base.ts';
 import { screen } from './dock.ts';
 import { openDetail } from './detail.ts';
+import { logButtons } from './logexport.ts';
 import { icon } from './icons.ts';
 import { act, openModal } from './modal.ts';
 
@@ -352,6 +353,7 @@ function resultScreen(run: Run) {
       ${r.relic ? html`<div><span>Belohnung</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'relic', id: r.relic! }))}><b>${relicOf(r.relic).name}</b></button></div>` : ''}
       <div class="sum"><span>Kasse</span><b>${run.gold}</b></div>
     </div>
+    <div class="row logrow">${logButtons()}</div>
     <button class="tbtn pri" @click=${next}>Weiter</button>
   </div>`;
 }

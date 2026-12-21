@@ -202,6 +202,8 @@ export interface Battle {
   earned: number;
   /** Aufschlüsselung von earned (fehlt in alten Spielständen) */
   pay?: Pay;
+  /** Vollständiges Log dieses Gefechts mit Runde (fehlt in alten Spielständen) */
+  log?: { r: number; m: string }[];
   /** Schwierigkeitsfaktor für den Nachschub der KI */
   diff: number;
   /** Verbleibende Verschiebungen in diesem Zug */

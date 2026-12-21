@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
-import { gTap, reach, terrOf } from '../src/game/rules.ts';
+import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, aiDiff, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
@@ -253,6 +253,27 @@ describe('Kronenfeldzug: Randwellen', () => {
     expect(markInfo(t)).toContain(`Welle ${waveSize(4, G.turn + 1, false)}`);
     G.owner[t] = ME;
     expect(markInfo(t)).toContain('gegen dich');
+  });
+});
+
+describe('Kronenfeldzug: Gefechtslog', () => {
+  test('behält alle Zeilen des Gefechts mit Rundennummer', () => {
+    const { G, B } = battleFor(5);
+    const vorher = B.log!.length;
+    for (let i = 0; i < 12; i++) {
+      if (i === 6) G.turn = 3;
+      log(`Eintrag ${i}`);
+    }
+    expect(G.log.length).toBeLessThanOrEqual(6);
+    expect(B.log!.length).toBe(vorher + 12);
+    expect(B.log!.at(-1)).toEqual({ r: 3, m: 'Eintrag 11' });
+    expect(B.log![vorher]).toEqual({ r: 1, m: 'Eintrag 0' });
+  });
+
+  test('Text zum Kopieren und Speichern: Überschrift und eine Zeile je Eintrag', () => {
+    const { B } = battleFor(5);
+    B.log = [{ r: 1, m: 'Das Gefecht beginnt.' }, { r: 2, m: 'Unruhe in Osteth gebannt' }];
+    expect(logText(B, 'Kronenfeldzug · Gefecht 1')).toBe('Kronenfeldzug · Gefecht 1\n\nRunde 1 · Das Gefecht beginnt.\nRunde 2 · Unruhe in Osteth gebannt\n');
   });
 });
 
