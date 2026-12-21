@@ -71,7 +71,11 @@ function buildBase() {
 }
 
 /* Geschwungene Gebietsnamen als SVG (nur Krone) */
-let nameFs: number[] = [], nameEls: SVGTextElement[] = [], lastNS = 0, holes: SVGCircleElement[] = [];
+let nameFs: number[] = [], nameEls: SVGTextElement[] = [], lastNS = 0, holes: SVGCircleElement[] = [], lholes: SVGGElement | null = null, lastL = '';
+/** Zoom-Knöpfe in Zeichenflächen-Koordinaten (für Beschriftungen), je Bild neu gemessen */
+let zoomBox: { left: number; top: number; bottom: number } | null = null;
+/** Flächen der Markierungs-Beschriftungen in diesem Bild (Bildschirm: x, y, Breite, Höhe) */
+const LBL: [number, number, number, number][] = [];
 /** Halbmesser der Aussparung um ein Armee-Abzeichen in Bildschirmpunkten (bei Markergröße 1) */
 const BADGE_HOLE = 19;
 function buildNames() {
@@ -99,11 +103,13 @@ function buildNames() {
   // Im Spiel: Namen blenden unter den Armee-Abzeichen aus, damit die Zahlen lesbar bleiben
   const mask = game
     ? svg`<radialGradient id="nhole"><stop offset="55%" stop-color="#000"></stop><stop offset="100%" stop-color="#fff"></stop></radialGradient>
-        <mask id="nmask" maskUnits="userSpaceOnUse" x="-1e5" y="-1e5" width="2e5" height="2e5"><rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="#fff"></rect>${alive().map((t) => svg`<circle cx=${P.T[t]!.lx + 3} cy=${P.T[t]!.ly + 1} r="10" fill="url(#nhole)"></circle>`)}</mask>`
+        <mask id="nmask" maskUnits="userSpaceOnUse" x="-1e5" y="-1e5" width="2e5" height="2e5"><rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="#fff"></rect>${alive().map((t) => svg`<circle cx=${P.T[t]!.lx + 3} cy=${P.T[t]!.ly + 1} r="10" fill="url(#nhole)"></circle>`)}<g id="lholes"></g></mask>`
     : svg``;
   render(svg`<defs>${defs}${mask}</defs><g id="ng" class=${game ? 'dim' : ''} mask=${game ? 'url(#nmask)' : ''}>${tx}</g>`, el);
   nameEls = [...el.querySelectorAll('text')];
   holes = [...el.querySelectorAll('mask circle')] as SVGCircleElement[];
+  lholes = el.querySelector('#lholes');
+  lastL = '';
 }
 export const markNames = () => {
   flags.namesDirty = true;
@@ -292,13 +298,16 @@ function label(tx: string, x: number, y: number, MK: number, col: string, pad = 
   const C = R.C, v = vis(), fs = Math.round(13 * MK + 3);
   C.font = `700 ${fs}px ${SK().font}`;
   const hw = C.measureText(tx).width / 2, m = 4;
-  x = clamp(x, v.x + hw + pad + m, Math.max(v.x + hw + pad + m, v.x + v.w - hw - m));
   y = clamp(y, v.y + fs, Math.max(v.y + fs, v.y + v.h - fs));
+  // Rechts nicht unter die Zoom-Knöpfe, wenn die Zeile auf ihrer Höhe liegt
+  const z = zoomBox, right = z && y + fs > z.top && y - fs < z.bottom ? Math.min(v.x + v.w, z.left) : v.x + v.w;
+  x = clamp(x, v.x + hw + pad + m, Math.max(v.x + hw + pad + m, right - hw - m));
   C.lineWidth = 3;
   C.strokeStyle = SK().ink;
   C.strokeText(tx, x, y);
   C.fillStyle = col;
   C.fillText(tx, x, y);
+  LBL.push([x - hw - 3, y - fs * 0.65, hw * 2 + 6, fs * 1.3]);
   return [x - hw, y] as const;
 }
 
@@ -321,7 +330,9 @@ function torch(x: number, y: number, MK: number, k: number) {
 
 /** Kronenfeldzug: Hauptstadt, angekündigte Wellen, Unruhe und Sturmschild. */
 function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
-  const C = R.C, G = S.G!, B = G.battle!;
+  const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('zoom')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
+  LBL.length = 0;
+  zoomBox = zr && zr.width ? { left: zr.left - cr.left, top: zr.top - cr.top, bottom: zr.bottom - cr.top } : null;
   if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.dirty = true;
   C.save();
   // Kleine Bildschirme: kurze Beschriftungen
@@ -643,6 +654,17 @@ export function draw(now: number) {
     c.style.top = Math.max(INS.it + 40, y - 26 * MK) + 'px';
   }
   if (S.G?.battle) unblock(w);
+  holeLabels();
+}
+
+/** Krone: Gebietsnamen (SVG über der Karte) unter den Markierungs-Beschriftungen ausblenden. */
+function holeLabels() {
+  if (!lholes) return;
+  const k = (v: number) => v.toFixed(1), rs = S.G?.battle ? LBL.map(([x, y, w, h]) => [(x - view.x) / view.s, (y - view.y) / view.s, w / view.s, h / view.s]) : [];
+  const key = rs.map((r) => r.map(k).join(',')).join(';');
+  if (key === lastL) return;
+  lastL = key;
+  render(svg`${rs.map(([x, y, w, h]) => svg`<rect x=${k(x!)} y=${k(y!)} width=${k(w!)} height=${k(h!)} rx=${k(h! / 2)} fill="#000"></rect>`)}`, lholes);
 }
 
 /** Im Gefecht: Meldungen ausblenden, solange sie das gewählte oder erklärte Gebiet verdecken. */
