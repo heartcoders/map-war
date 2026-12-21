@@ -364,6 +364,9 @@ body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{disp
 .rcard b{font:700 17px/1.15 var(--head)}
 .rcard small{color:var(--mute);font-size:12.5px}
 .rcard .plus{color:#9fe6a0}.rcard .minus{color:#ff9a8a}
+.linkb{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;text-align:inherit;cursor:pointer;text-decoration:underline dotted 1px;text-underline-offset:3px}
+button.tag{background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.detail .minus{color:#ff9a8a}.detail h3{margin:2px 0 6px}.detail .kind{opacity:.75}
 .rcard.off{opacity:.45}
 .rcard.boss{border-color:#ff8a7a;width:100%;max-width:420px;min-height:0}
 .offer{position:relative;min-height:190px}

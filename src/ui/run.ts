@@ -14,6 +14,7 @@ import type { KkPayout, PayLine } from './payout.ts';
 import { S } from '../state.ts';
 import { DockedElement } from './base.ts';
 import { screen } from './dock.ts';
+import { openDetail } from './detail.ts';
 import { icon } from './icons.ts';
 import { act, openModal } from './modal.ts';
 
@@ -123,7 +124,7 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
   }
   if (o.kind === 'relic') {
     const r = relicOf(o.id);
-    return { name: r.name, sub: '', text: r.text };
+    return { name: r.name, sub: '', text: r.text, haken: r.haken };
   }
   const c = orderOf(o.id);
   return { name: c.name, sub: 'einmalig', text: c.text };
@@ -213,7 +214,7 @@ export function openArmy() {
       ${run.generals.length
         ? run.generals.map(
             (g, i) => html`<div class="gen">
-              <b>${generalOf(g.id).name} <small>${['I', 'II', 'III', 'IV'][g.tier - 1]}</small></b>
+              <button class="linkb" @click=${act(() => openDetail({ kind: 'general', id: g.id, tier: g.tier }, openArmy))}><b>${generalOf(g.id).name} <small>${['I', 'II', 'III', 'IV'][g.tier - 1]}</small></b></button>
               <span class="mute">${CLASS_NAMES[generalOf(g.id).cls]}: ${generalOf(g.id).text(g.tier)}</span>
               ${run.stage === 'shop'
                 ? html`<button class="chip" @click=${act(() => {
@@ -229,9 +230,9 @@ export function openArmy() {
         ? html`<p class="mute">Set-Boni: ${Object.entries(e.sets).map(([c, lv]) => `${CLASS_NAMES[c as keyof typeof CLASS_NAMES]} ${lv} (${SET_BONUS[c as keyof typeof SET_BONUS].text})`).join(', ')}</p>`
         : ''}
       <h4>Relikte</h4>
-      ${run.relics.length ? html`<p>${run.relics.map((id) => html`<span class="tag">${relicOf(id).name}</span> `)}</p>` : html`<p class="mute">Noch keine Relikte.</p>`}
+      ${run.relics.length ? html`<p>${run.relics.map((id) => html`<button class="tag" @click=${act(() => openDetail({ kind: 'relic', id }, openArmy))}>${relicOf(id).name}</button> `)}</p>` : html`<p class="mute">Noch keine Relikte.</p>`}
       <h4>Befehlskarten</h4>
-      ${run.orders.length ? html`<p>${run.orders.map((id) => html`<span class="tag">${orderOf(id).name}</span> `)}</p>` : html`<p class="mute">Keine.</p>`}`,
+      ${run.orders.length ? html`<p>${run.orders.map((id) => html`<button class="tag" @click=${act(() => openDetail({ kind: 'order', id }, openArmy))}>${orderOf(id).name}</button> `)}</p>` : html`<p class="mute">Keine.</p>`}`,
     ['Schließen'],
   );
 }
@@ -348,7 +349,7 @@ function resultScreen(run: Run) {
     </p>
     <div class="gold">
       <kk-payout .lines=${payLines(r)} key=${`${run.seed}:${run.n}:${r.outcome}`}></kk-payout>
-      ${r.relic ? html`<div><span>Belohnung</span><b>${relicOf(r.relic).name}</b></div>` : ''}
+      ${r.relic ? html`<div><span>Belohnung</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'relic', id: r.relic! }))}><b>${relicOf(r.relic).name}</b></button></div>` : ''}
       <div class="sum"><span>Kasse</span><b>${run.gold}</b></div>
     </div>
     <button class="tbtn pri" @click=${next}>Weiter</button>
@@ -385,9 +386,10 @@ function shopScreen(run: Run) {
         const inf = offerInfo(o), why = o.sold ? null : canBuy(run, i);
         return html`<div class="rcard offer ${RARITY_CLS[o.rarity]} ${o.sold ? 'sold' : ''}">
           <small class="kind">${KIND_NAMES[o.kind]} · ${RARITY_NAMES[o.rarity]}</small>
-          <b>${inf.name}</b>
+          <button class="linkb" @click=${() => openDetail({ kind: o.kind, id: o.id })}><b>${inf.name}</b></button>
           ${inf.sub ? html`<small>${inf.sub}${o.kind === 'general' && owned(o.id) ? `, du hast: ${owned(o.id)}` : ''}</small>` : ''}
           <span>${inf.text}</span>
+          ${'haken' in inf && inf.haken ? html`<span class="minus">${inf.haken}</span>` : ''}
           ${o.sold
             ? html`<em>gekauft</em>`
             : html`<div class="buyrow">

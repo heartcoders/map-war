@@ -64,6 +64,8 @@ export interface RelicDef {
   name: string;
   rarity: Rarity;
   text: string;
+  /** Nachteil, getrennt angezeigt */
+  haken?: string;
   mods: Mods;
 }
 
