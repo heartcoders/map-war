@@ -1,16 +1,19 @@
 /**
  * Kronenfeldzug-Simulation: spielt Gefechte ohne Oberfläche.
- * Ohne Shop und ohne Beförderungen (reine Grundwerte). Zwei Spieler-Bots:
+ * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Zwei Spieler-Bots:
  *   halter (Standard): wie ein vorsichtiger Mensch, hält eine Reserve in der Hauptstadt, greift sonst die schwächsten Ziele an
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
- *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|ki]
+ *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|ki] [--ohne-befoerderung] [--missionen]
+ *
+ * „Überstanden“: der Run geht weiter (Sieg oder Teilerfolg; in Elite- und Bossgefechten nur Sieg).
+ * „Gold im Sieg“: Gold aus dem Gefecht samt Missionsbonus, nur über die Siege gemittelt.
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, moveDepth, startBattle } from '../src/run/battle.ts';
 import { UNREST_NEED } from '../src/run/data.ts';
-import { chooseMission, chooseVolk, defaultMission, newRun, rollMissions } from '../src/run/run.ts';
+import { chooseMission, chooseVolk, defaultMission, promoOptions, newRun, rollMissions } from '../src/run/run.ts';
 import type { Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -19,7 +22,7 @@ const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1]! : d;
 };
-const SEEDS = Number(arg('seeds', '200')), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter');
+const SEEDS = Number(arg('seeds', '200')), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), PROMO = !process.argv.includes('--ohne-befoerderung');
 
 opt.dice = 'tray';
 const realRandom = Math.random;
@@ -48,8 +51,9 @@ function pick(): [number, number] | null {
     if (av < 1) continue;
     for (const d of P.adj[a]!) {
       if (G.owner[d] === ME || !attackable(d)) continue;
-      const ratio = av / G.armies[d]!;
-      if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05))) continue;
+      const ratio = av / G.armies[d]!, last = G.turn >= B.limit;
+      // In der letzten Runde zählt jedes Gebiet: dann auch knappe Angriffe
+      if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9))) continue;
       const s = ratio + (G.owner[d] === B.neutral ? 0.5 : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
       if (s > bs) {
         bs = s;
@@ -104,7 +108,9 @@ async function botTurn() {
     if (G.over) return;
     if (won && G.move) {
       const m = G.move;
-      applyMove(a === cap ? m.min : Math.max(m.min, m.max - reserve(a) - (threat(a) > 0 ? Math.floor(m.max / 3) : 0)));
+      // letzte Runde: breit ausschwärmen, sonst mit dem Stapel weiterziehen
+      const spread = G.turn >= B.limit && P.adj[a]!.some((v) => G.owner[v] !== ME && attackable(v));
+      applyMove(a === cap || spread ? m.min : Math.max(m.min, m.max - reserve(a) - (threat(a) > 0 ? Math.floor(m.max / 3) : 0)));
     }
   }
   // Verschieben: größter Stapel im Hinterland an die bedrohteste Grenze
@@ -136,6 +142,12 @@ async function play(n: number, seed: number): Promise<One | null> {
   const run = (S.run = newRun(seed));
   chooseVolk(run, VOLK, rng(seed));
   run.n = n;
+  // Beförderungen der bisherigen Gefechte, zufällig gewählt
+  if (PROMO)
+    for (let i = 1; i < n; i++) {
+      const o = promoOptions(run, rng(seed * 31 + i)), p = o[(rng(seed * 97 + i)() * o.length) | 0]!;
+      run.stats[p.stat] += p.v;
+    }
   run.missions = rollMissions(run, rng(seed + 1));
   run.mission = run.missions.length ? null : defaultMission(run);
   chooseMission(run, seed % 2);
@@ -161,9 +173,9 @@ async function play(n: number, seed: number): Promise<One | null> {
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)} %`.padStart(6);
 const num = (v: number) => v.toFixed(1).padStart(6);
 
-console.log(`Kronenfeldzug-Simulation: ${SEEDS} Seeds je Gefecht, Volk ${VOLK}, Bot ${BOT}, ohne Shop und Beförderung\n`);
-console.log('Gefecht |   Sieg |   Teil | Niederl. | Gold Gefecht | Missionsbonus | Gold gesamt | Abbrüche');
-console.log('------- | ------ | ------ | -------- | ------------ | ------------- | ----------- | --------');
+console.log(`Kronenfeldzug-Simulation: ${SEEDS} Seeds je Gefecht, Volk ${VOLK}, Bot ${BOT}, ohne Shop, ${PROMO ? 'mit n−1 zufälligen Beförderungen' : 'ohne Beförderung'}\n`);
+console.log('Gefecht |   Sieg |   Teil | Niederl. | Überstanden | Gold Gefecht | Missionsbonus | Gold gesamt | Gold im Sieg | Abbrüche');
+console.log('------- | ------ | ------ | -------- | ----------- | ------------ | ------------- | ----------- | ------------ | --------');
 const all: One[] = [];
 for (const n of NS) {
   const res: One[] = [];
@@ -173,9 +185,11 @@ for (const n of NS) {
     if (o) res.push(o), all.push(o);
     else stuck++;
   }
-  const c = (o: Outcome) => res.filter((x) => x.outcome === o).length, avg = (f: (x: One) => number) => res.reduce((a, x) => a + f(x), 0) / Math.max(1, res.length);
+  const c = (o: Outcome) => res.filter((x) => x.outcome === o).length,
+    avg = (f: (x: One) => number, xs = res) => xs.reduce((a, x) => a + f(x), 0) / Math.max(1, xs.length),
+    wins = res.filter((x) => x.outcome === 'sieg');
   console.log(
-    `${String(n).padStart(7)} | ${pct(c('sieg'), res.length)} | ${pct(c('teil'), res.length)} | ${pct(c('niederlage'), res.length).padStart(8)} | ${num(avg((x) => x.earned)).padStart(12)} | ${num(avg((x) => x.bonus)).padStart(13)} | ${num(avg((x) => x.earned + x.bonus)).padStart(11)} | ${String(stuck).padStart(8)}`,
+    `${String(n).padStart(7)} | ${pct(c('sieg'), res.length)} | ${pct(c('teil'), res.length)} | ${pct(c('niederlage'), res.length).padStart(8)} | ${pct(res.length - c('niederlage'), res.length).padStart(11)} | ${num(avg((x) => x.earned)).padStart(12)} | ${num(avg((x) => x.bonus)).padStart(13)} | ${num(avg((x) => x.earned + x.bonus)).padStart(11)} | ${num(avg((x) => x.earned + x.bonus, wins)).padStart(12)} | ${String(stuck).padStart(8)}`,
   );
 }
 if (process.argv.includes('--missionen')) {
