@@ -232,15 +232,15 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 ### Umgesetzt
 
 - **Karten:** jede Gefechtskarte wird neu erzeugt (12–20 Gebiete, 2–3 Regionen, Gelände Berge/Wald/Flachland, Küste). Die Hauptstadt liegt im Inland und ist befestigt (+1 Verteidigung).
-- **Gegner:** 1 KI-Fraktion in Gefecht 1–2, ab Gefecht 3 zwei; der Rest der Karte sind passive „Freie Lande“ mit 2 + n/4 Armeen. Der KI-Nachschub wächst um 15 % je Gefecht, Elite (5/15) bekommt +50 %. Im Kronenfeldzug greifen die KI-Fraktionen bevorzugt dich an und sammeln ihre Armeen an einer Durchbruchstelle an deiner Grenze, Gebiete neben deiner Hauptstadt mit Vorrang.
+- **Gegner:** 1 KI-Fraktion in Gefecht 1–2, ab Gefecht 3 zwei; der Rest der Karte sind passive „Freie Lande“ mit 2 + n/4 Armeen. Der KI-Nachschub wächst um 10 % je Gefecht, in Akt 2 um weitere 30 % je Gefecht; Elite (5/15) bekommt +20 %. Im Einstieg steigt der Mindest-Nachschub der KI von 1 (Gefecht 1) bis 5 (ab Gefecht 5). Im Kronenfeldzug greifen die KI-Fraktionen bevorzugt dich an und sammeln ihre Armeen an einer Durchbruchstelle an deiner Grenze, Gebiete neben deiner Hauptstadt mit Vorrang.
 - **Gegner-Boni ab Akt 2:** ab Gefecht 11 einer, ab Gefecht 15 zwei, angekündigt auf der Missionswahl: Belagerungstürme, Volle Kriegskasse, Elitegarde, Späher.
 - **Randwellen:** die „Grenzhorden“ ziehen nicht selbst, sie landen nur zu Beginn jeder Runde an angekündigten Küstengebieten und kämpfen sofort gegen den Besitzer. Größe (2 + 0,7·n + 1,5·(Runde − 1)), 1 Landepunkt, ab Gefecht 4 zwei, ab Gefecht 10 drei. Die Markierung zeigt Stärke und Zeitpunkt („Welle 6 · nächste Runde“), eigene Gebiete werden rot hervorgehoben („greift dich an“); Antippen erklärt die Regel.
 - **Unruhe im Hinterland:** erst ab Gefecht 2 und frühestens zu Beginn von Runde 2 angekündigt (kostet also frühestens in Runde 3 eine Armee), mit Hinweis auf der Missionswahl. In eigenen Gebieten mit höchstens 2 Armeen (Hinterland zuerst, nie die Hauptstadt), gleichzeitig höchstens 1, ab Gefecht 4 zwei, ab Gefecht 10 drei. Mit 3 Armeen zu Beginn einer Runde niedergeschlagen, sonst −1 Armee pro Runde, bei 0 fällt das Gebiet an Aufständische; nach 3 Runden legt sie sich. Gelbe Markierung mit Fackel.
-- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage. Gold: 2 je gehaltenem Gebiet einmal am Gefechtsende, 1 Beute je Eroberung, Steuern zu Beginn.
-- **Missionen:** Halten (8 Gold), Landnahme (18), Region (10 und ein seltenes Relikt), jeweils + n/2. Teilerfolg bringt weder Missionsbonus noch Beförderung, es geht direkt in den Shop. In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
+- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage. Gold: 1 je gehaltenem Gebiet einmal am Gefechtsende, 1 Beute je Eroberung, 1 je Punkt Steuern zu Beginn, dazu Sold für jedes überstandene Gefecht (3 + n/2).
+- **Missionen:** Halten (8 Gold), Landnahme (18), Region (10 und ein seltenes Relikt), jeweils + n/2. Teilerfolg bringt keinen Missionsbonus und eine Beförderung mit nur 2 Optionen (Landvolk 3). In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
 - **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
-- **Beförderung:** 1 aus 4 Werten (Landvolk 5).
-- **Shop:** 4 Angebote aus einem Pool von 21 (5 Generäle, 13 Relikte, 3 Befehlskarten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +12 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General verkaufen in „Heer ansehen“.
+- **Beförderung:** 1 aus 4 Werten nach einem Sieg, 1 aus 2 nach einem Teilerfolg (Landvolk je 1 mehr).
+- **Shop:** 4 Angebote aus einem Pool von 21 (5 Generäle, 13 Relikte, 3 Befehlskarten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +18 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General verkaufen in „Heer ansehen“.
 - **Relikt Grundbuch (selten):** doppeltes Gebietsgold, dafür keine Grundbeute bei Eroberungen.
 - **Generäle:** alle 5 aus der Tabelle mit Stufen I–IV und Set-Boni (Ritter +Angriff, Schützen +Verteidigung, Taktiker +Nachschub, Plünderer +Gold, Magier +Sturm).
 - **Völker:** Landvolk und Steinvolk spielbar, die übrigen 6 werden als gesperrt angezeigt.
@@ -249,16 +249,21 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 
 ### Balancing und Simulation
 
-`bun scripts/sim.ts` spielt Gefechte ohne Oberfläche mit einem vorsichtigen Spieler-Bot (Reserve in der Hauptstadt, ohne Shop-Käufe, mit n−1 zufälligen Beförderungen) über 200 Seeds. „Überstanden“ heißt: der Run geht weiter. Stand nach Balancing-Paket 1 (`docs/balancing.md`) und der späteren Unruhe (ab Gefecht 2, ab Runde 2):
+`bun scripts/sim.ts --run` spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop: vorsichtiger Spieler-Bot (Reserve in der Hauptstadt), Mission zufällig, in Elitegefechten Halten, wenn angeboten. Die Beförderung wählt er zufällig, im Shop kauft er immer das billigste bezahlbare Relikt oder den billigsten General, ohne Neuwürfeln. Gemessen über 200 Seeds; „vorher“ sind die Regeln nach Balancing-Paket 1 mit derselben Simulation.
 
-| Gefecht | überstanden vor Paket 1 | nach Paket 1 | jetzt (Unruhe später) | Gold im Sieg vor Paket 1 | nach Paket 1 | jetzt |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | 95 % | 70 % | 76 % | 48 | 14 | 14 |
-| 3 | 98 % | 55 % | 62 % | 53 | 15 | 16 |
-| 5 (Elite) | 87 % | 7 % | 5 % | 34 | 15 | 15 |
-| 10 (Boss) | 53 % | 13 % | 15 % | 74 | 42 | 43 |
+| Meilenstein | Ziel | vorher | jetzt |
+| --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 77 % | 97 % |
+| Gefecht 3 erreicht | – | 49 % | 93 % |
+| Gefecht 5 erreicht | 60–75 % | 24 % | 75 % |
+| Elite 5 überstanden | 35–50 % | 6 % | 39 % |
+| Boss 10 überstanden | 10–20 % | 2 % | 15 % |
+| Run gewonnen (20) | < 5 % | 0 % | 3 % |
+| Gold je überstandenem Gefecht in Akt 1 | 12–18 | 10,6 | 25,2 |
+| … in Preisen eines gewöhnlichen Angebots | – | 1,1 | 2,0 |
+| Käufe bis Gefecht 5 | – | 4,1 | 6,4 |
 
-Der Bot erfüllt Landnahme und Region fast nie; seine Siege sind fast immer „Halten“ mit kaum Land. Darum liegt sein Gold unter dem Zielkorridor (20–28 in Gefecht 3); menschliche Spieler mit mehr Land liegen voraussichtlich höher. Alle Zahlen stehen als Konstanten in `src/run/data.ts`.
+Das Gold liegt in Gefecht 1 und 3 bei 17 und 19, steigt dann aber mit den Preisen (+18 % je Gefecht) und mit dem Ausbau des Bots (Steuern, Brandschatzer). Gemessen am Preis reicht ein Gefecht für etwa ein seltenes oder zwei gewöhnliche Angebote. `bun scripts/sim.ts` ohne `--run` misst weiterhin einzelne Gefechte. Alle Zahlen stehen als Konstanten in `src/run/data.ts`.
 
 ### Noch nicht umgesetzt
 

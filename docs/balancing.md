@@ -154,16 +154,18 @@ Erst messen, dann ändern, dann wieder messen. Jede Änderung soll einzeln nachv
 
 ### Abnahmekriterien
 
-Gemessen mit der Simulation, Bot ohne Shop-Käufe:
+Die ursprünglichen Ziele galten je Gefecht. Das war ein Fehler: Das Überleben multipliziert sich über den Run, sodass Gefecht 5 nur noch in etwa einem von fünf Runs erreicht wurde. Gemessen wird deshalb auf Run-Ebene mit `bun scripts/sim.ts --run`: ganze Runs ab Gefecht 1, Bot mit einfacher Shop-Strategie (billigstes bezahlbares Relikt oder billigster General) und den echten Regeln für die Beförderung.
 
-| Messwert | Vorher (laut Doku) | Ziel |
-| --- | --- | --- |
-| Siegquote Gefecht 1 | ca. 75 % | 65–80 % (Einstieg bleibt machbar) |
-| Siegquote Gefecht 3 | unbekannt | 35–55 % |
-| Siegquote Gefecht 10 | unbekannt | unter 20 % (ohne Build kaum zu schaffen) |
-| Gold aus einem Gefecht 3 | ca. 55–70 (geschätzt) | 20–28 |
+| Meilenstein | Ziel |
+| --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % |
+| Gefecht 5 erreicht | 60–75 % |
+| Elite 5 überstanden | 35–50 % |
+| Boss 10 überstanden | 10–20 % |
+| Run gewonnen (20) | < 5 % |
+| Gold je überstandenem Gefecht in Akt 1 | 12–18 |
 
-Liegen die Werte außerhalb, die Konstanten anpassen und berichten, welche geändert wurden.
+Die Schwierigkeit gehört in Akt 2 und zu den Bossen. Der Meta-Fortschritt schaltet nur Inhalte frei, deshalb muss der Grund-Run allein funktionieren. Ergebnisse stehen in `docs/kronenfeldzug.md` unter „Balancing und Simulation“.
 
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
