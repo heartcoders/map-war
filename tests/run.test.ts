@@ -241,8 +241,12 @@ describe('Kronenfeldzug: Unruhe', () => {
 
   test('trifft nie die Hauptstadt, Hinterland zuerst, höchstens so viele wie erlaubt', () => {
     expect([1, 3, 4, 10].map(unrestMax)).toEqual([1, 1, 2, 3]);
+    // Karte nur einmal erzeugen und vor jedem Durchlauf zurücksetzen (Kartenerzeugung ist langsam)
+    const { G, B } = setup(), owner = G.owner.slice(), armies = G.armies.slice();
     for (let i = 0; i < 40; i++) {
-      const { G, B } = setup();
+      G.owner = owner.slice();
+      G.armies = armies.slice();
+      B.unrest = [];
       for (const t of terrOf(ME)) G.armies[t] = 1;
       announceUnrest(rng(i));
       expect(B.unrest.length).toBe(1);
