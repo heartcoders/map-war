@@ -5,7 +5,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  BRAND_GOLD, FACTION_NAMES, HORDE_NAME, LOOT_GOLD, NEUTRAL_NAME, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  BRAND_GOLD, FACTION_NAMES, HORDE_NAME, NEUTRAL_NAME, REBEL_ARMIES, TURN_LIMIT, UNREST_ARMIES, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
   isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
@@ -288,9 +288,9 @@ export function onConquer(d: number, me: number) {
   const b = B(), G = S.G!;
   if (!b) return false;
   if (me === ME) {
-    const e = eff(run()), g = Math.round((LOOT_GOLD + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
+    const e = eff(run()), g = Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
     b.earned += g;
-    bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
+    if (g) bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
   }
   if (d === b.capital && me !== ME) {
     log('Deine Hauptstadt ist gefallen!');

@@ -35,6 +35,10 @@ export interface Mods {
   gold?: number;
   /** Faktor auf Beute pro Eroberung */
   loot?: number;
+  /** Zusätzliche Grundbeute je Eroberung (negativ: weniger) */
+  lootBase?: number;
+  /** Zusätzliches Gold je gehaltenem Gebiet am Gefechtsende */
+  landGold?: number;
   /** Neuwürfe pro Zug */
   rerolls?: number;
   /** Faktor auf den Nachschub */

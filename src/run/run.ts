@@ -1,6 +1,6 @@
 import { shuffle } from '../util.ts';
 import {
-  GENERALS, GENERAL_SLOTS, LAND_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
   generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
 import type { BattleResult, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
@@ -50,6 +50,8 @@ export interface Eff extends Stats {
   goldMul: number;
   /** Gold je gehaltenem Gebiet am Gefechtsende */
   landGold: number;
+  /** Grundbeute je Eroberung */
+  lootBase: number;
   lootMul: number;
   rerolls: number;
   storms: number;
@@ -64,6 +66,8 @@ function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }) {
   for (const [k, v] of Object.entries(m.stats || {})) e[k as StatKey] += v;
   e.goldMul += m.gold || 0;
   e.lootMul += m.loot || 0;
+  e.lootBase += m.lootBase || 0;
+  e.landGold += m.landGold || 0;
   e.rerolls += m.rerolls || 0;
   e.storms += m.storms || 0;
   mul.nach += m.nachMul || 0;
@@ -72,7 +76,7 @@ function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }) {
 
 /** Wirksame Werte: Grundwerte, Beförderungen, Relikte, Generäle und Set-Boni. */
 export function eff(run: Run): Eff {
-  const e: Eff = { ...run.stats, goldMul: 1, landGold: LAND_GOLD, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
+  const e: Eff = { ...run.stats, goldMul: 1, landGold: LAND_GOLD, lootBase: LOOT_GOLD, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
   for (const id of run.relics) addMods(e, relicOf(id).mods, mul);
   const cnt: Partial<Record<GenClass, number>> = {};
   for (const g of run.generals) {
@@ -95,6 +99,7 @@ export function eff(run: Run): Eff {
   e.heer = Math.max(3, Math.round(e.heer * mul.heer));
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
+  e.lootBase = Math.max(0, e.lootBase);
   e.glueck = Math.max(0, e.glueck);
   return e;
 }

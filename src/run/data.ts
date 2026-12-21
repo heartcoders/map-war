@@ -122,6 +122,7 @@ export const RELICS: RelicDef[] = [
   { id: 'blutbanner', name: 'Blutbanner', rarity: 1, text: '+1 Angriff, −1 Verteidigung', mods: { stats: { angriff: 1, verteidigung: -1 } } },
   { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold, −1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
   { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung, −1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
+  { id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: '+1 Gold je gehaltenem Gebiet am Gefechtsende, keine Grundbeute bei Eroberungen', mods: { landGold: 1, lootBase: -LOOT_GOLD } },
   { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit, −2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
   { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', mods: { rerolls: 1 } },
   { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute, −1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },

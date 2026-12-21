@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, announceUnrest, bump, finishBattle, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, announceUnrest, bump, finishBattle, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import { GENERAL_SLOTS, RARITY_FROM, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, buy, chooseMission, chooseVolk, eff, leaveShop, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, buy, chooseMission, chooseVolk, eff, landGold, leaveShop, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -172,6 +172,27 @@ describe('Kronenfeldzug: Gold', () => {
     finishBattle('sieg');
     expect(B.earned).toBe(held);
     expect(run.result!.earned).toBe(held);
+  });
+
+  test('Grundbuch verdoppelt das Gebietsgold und streicht die Grundbeute', () => {
+    const { run, G, B } = battleFor(9);
+    const plain = landGold(eff(run), 6);
+    expect(plain).toBe(6);
+    run.relics.push('grundbuch');
+    expect(landGold(eff(run), 6)).toBe(2 * plain);
+    // Eroberung bringt keine Beute mehr, Brandschatzer weiterhin
+    const d = alive().find((t) => G.owner[t] !== ME)!;
+    G.owner[d] = ME;
+    B.earned = 0;
+    onConquer(d, ME);
+    expect(B.earned).toBe(0);
+    run.generals.push({ id: 'brand', tier: 1 });
+    onConquer(d, ME);
+    expect(B.earned).toBe(3);
+    B.earned = 0;
+    const held = terrOf(ME).length;
+    finishBattle('sieg');
+    expect(B.earned).toBe(2 * held);
   });
 
   test('bei einer Niederlage gibt es kein Gebietsgold', () => {
