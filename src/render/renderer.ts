@@ -339,7 +339,9 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
   const small = R.cv.clientWidth < 480, ws = B.waves.length && !G.over ? nextWaveSize() : 0;
   const wave = small ? `Welle ${ws}` : `Welle ${ws} · nächste Runde`;
   // Beschriftungen stehen unter dem Armee-Abzeichen, mehrere Zeilen je Gebiet untereinander
-  const row: Record<number, number> = {}, below = (t: number, y: number) => y + (31 + 16 * (row[t] = (row[t] ?? -1) + 1)) * MK;
+  // Im Holo-Stil steht der Gebietsname auf der Karte direkt unter dem Abzeichen: dann erst darunter beginnen
+  const sk = SK(), P = S.P!, named = (t: number) => !sk.paint && !P.raw && P.T[t]!.r * view.s > 34;
+  const row: Record<number, number> = {}, below = (t: number, y: number) => y + ((named(t) ? 44 : 31) + 16 * (row[t] = (row[t] ?? -1) + 1)) * MK;
   if (!G.over)
     for (const u of B.unrest) {
       const [x, y] = Sx(u.t), k = reduced ? 0 : Math.sin(tm * 4 + u.t) * 0.5 + 0.5;
