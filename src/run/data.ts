@@ -1,4 +1,4 @@
-import type { BossId, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
+import type { BossId, BuildingDef, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Inhalte ---------- */
 
@@ -223,6 +223,26 @@ export function relicText(id: string, t = 1) {
   const r = relicOf(id), sc = (s?: string) => (s && t > 1 ? s.replace(/\d+/g, (n) => String(+n * t)) : s);
   return r.tt ? r.tt(t) : { text: sc(r.text)!, haken: sc(r.haken) };
 }
+
+/* ---------- Bauten ---------- */
+
+/** Plätze für Bauten */
+export const BUILDING_SLOTS = 3;
+/** Festung: zusätzliche Verteidigung im Gebiet */
+export const FESTUNG_DEF = 2;
+/** Mine: Gold am Gefechtsende, wenn das Gebiet noch dir gehört */
+export const MINE_GOLD = 3;
+/** Heldenmal: zusätzlicher Angriff bei Angriffen in Unterzahl von hier aus */
+export const HELDENMAL_ATK = 1;
+
+export const BUILDINGS: BuildingDef[] = [
+  { id: 'heldenmal', name: 'Heldenmal', rarity: 0, mark: 'H', text: `+${HELDENMAL_ATK} Angriff, wenn du von hier aus in Unterzahl angreifst` },
+  { id: 'mine', name: 'Mine', rarity: 0, mark: 'M', text: `+${MINE_GOLD} Gold am Gefechtsende, wenn das Gebiet noch dir gehört` },
+  { id: 'festung', name: 'Festung', rarity: 1, mark: 'F', text: `+${FESTUNG_DEF} Verteidigung in diesem Gebiet, auch gegen Wellen` },
+];
+export const buildingOf = (id: string) => BUILDINGS.find((b) => b.id === id)!;
+/** Zusatz zu jedem Bau */
+export const BUILDING_RULE = 'Setze ihn zu Beginn jedes Gefechts auf ein eigenes Gebiet. Fällt das Gebiet, ist der Bau für den Rest des Gefechts verloren und steht im nächsten wieder.';
 
 export const ORDERS: OrderDef[] = [
   { id: 'gewaltmarsch', name: 'Gewaltmarsch', rarity: 0, text: 'in diesem Zug zweimal verschieben' },

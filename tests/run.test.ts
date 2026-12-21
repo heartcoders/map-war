@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, addAll, addTop, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, HELDENLIED_CAP, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -354,6 +354,100 @@ describe('Kronenfeldzug: Unterzahl', () => {
     B.mut = 1;
     onBeginTurn(ME);
     expect(underdog(d, others[2]!)).toBe(false);
+  });
+});
+
+describe('Kronenfeldzug: Bauten', () => {
+  const setup = (bs: string[]) => {
+    opt.dice = 'tray';
+    const run = (S.run = newRun(13));
+    chooseVolk(run, 'land', rng(1));
+    run.buildings = bs.slice();
+    run.missions = [{ id: 'halten' }];
+    chooseMission(run, 0);
+    startBattle();
+    const G = S.G!, B = G.battle!;
+    B.rerolls = 0;
+    return { run, G, B };
+  };
+  const foeNext = (t: number) => S.P!.adj[t]!.find((v) => S.G!.owner[v] !== ME)!;
+
+  test('Shop: höchstens 3 Bauten, Doppelte erlaubt, alte Spielstände ohne Bauten', () => {
+    const run = newRun(5);
+    chooseVolk(run, 'land', rng(1));
+    run.gold = 1000;
+    run.shop = [0, 1, 2, 3].map(() => ({ kind: 'building' as const, id: 'mine', rarity: 0 as const, price: 8 }));
+    for (let i = 0; i < BUILDING_SLOTS; i++) expect(buy(run, i)).toBe(true);
+    expect(run.buildings).toEqual(['mine', 'mine', 'mine']);
+    expect(canBuy(run, 3)).toBe('Alle Plätze für Bauten sind belegt');
+    const old = run as unknown as Record<string, unknown>;
+    delete old.buildings;
+    expect(migrateRun(run).buildings).toEqual([]);
+  });
+
+  test('Bauphase zu Beginn: nur eigene Gebiete, einer je Gebiet, Automatisch setzt die Festung in die Hauptstadt', () => {
+    const { G, B } = setup(['mine', 'festung']);
+    expect(nextPlace()).toBe(0);
+    const foe = alive().find((t) => G.owner[t] !== ME)!;
+    gTap(foe);
+    expect(B.place![0]).toBe(-1);
+    const own = alive().find((t) => G.owner[t] === ME && t !== B.capital)!;
+    gTap(own);
+    expect(B.place![0]).toBe(own);
+    // Während der Bauphase werden keine Armeen gesetzt
+    expect(G.phase).toBe('reinforce');
+    autoPlace();
+    expect(B.place![1]).toBe(B.capital);
+    expect(nextPlace()).toBe(-1);
+  });
+
+  test('Festung: +2 Verteidigung, fällt mit dem Gebiet für den Rest des Gefechts', () => {
+    const { G, B } = setup(['festung']);
+    autoPlace();
+    const t = B.capital, a = foeNext(t);
+    expect(buildingAt(t, 'festung')).toBe(true);
+    // Hauptstadt +1 und Festung +2, verteilt auf die höchsten Würfel
+    expect(modRoll(a, t, resolve([6, 5], [3, 2])).dd).toEqual([5, 3]);
+    expect(B.trig!.festung).toBe(1);
+    const own = alive().find((v) => G.owner[v] === ME && v !== t)!;
+    B.place = [own];
+    G.owner[own] = 1;
+    onConquer(own, 1, -1);
+    expect(B.razed![0]).toBe(true);
+    G.owner[own] = ME;
+    expect(buildingAt(own, 'festung')).toBe(false);
+  });
+
+  test('Heldenmal: +1 Angriff nur bei Angriffen in Unterzahl von hier', () => {
+    const { G, B } = setup(['heldenmal']);
+    autoPlace();
+    const a = B.place![0]!, d = foeNext(a);
+    G.armies[a] = 3;
+    G.armies[d] = 6;
+    expect(modRoll(a, d, resolve([4, 2], [6, 6])).ad).toEqual([5, 2]);
+    expect(B.trig!.heldenmal).toBe(1);
+    onBeginTurn(ME);
+    G.armies[a] = 9;
+    expect(modRoll(a, d, resolve([4, 2], [6, 6])).ad).toEqual([4, 2]);
+  });
+
+  test('Mine: +3 Gold am Gefechtsende, wenn das Gebiet noch dir gehört', () => {
+    for (const lose of [false, true]) {
+      const { run, G, B } = setup(['mine', 'mine']);
+      autoPlace();
+      // Die erste Mine steht in der Hauptstadt, die zweite fällt
+      const m2 = B.place![1]!;
+      expect(B.place![0]).toBe(B.capital);
+      if (lose) {
+        G.owner[m2] = 1;
+        onConquer(m2, 1, -1);
+      }
+      const e0 = B.earned;
+      finishBattle('teil');
+      const k = lose ? 1 : 2;
+      expect(run.result!.parts!.extra).toEqual([[k > 1 ? `Minen: ${k} × ${MINE_GOLD}` : 'Mine', k * MINE_GOLD]]);
+      expect(B.earned - e0).toBe(B.pay!.land + k * MINE_GOLD);
+    }
   });
 });
 

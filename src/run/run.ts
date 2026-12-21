@@ -1,7 +1,7 @@
 import { shuffle } from '../util.ts';
 import {
-  BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
-  actOf, generalOf, isBoss, isElite, relicOf, volkOf,
+  BUILDINGS, BUILDING_SLOTS, BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
+  actOf, buildingOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
 import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedRelic, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
@@ -12,7 +12,7 @@ type Rnd = () => number;
 export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH): Run {
   return {
     seed, volk: 'land', n: 1, length, stage: 'volk',
-    stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], pending: null, orders: [],
+    stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], pending: null, buildings: [], orders: [],
     missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [],
   };
 }
@@ -30,6 +30,7 @@ export function migrateRun(run: Run) {
   run.foe = run.foe || [];
   run.bosses = run.bosses || [];
   run.pending = run.pending ?? null;
+  run.buildings = run.buildings || [];
   // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
   const old = run.relics as (OwnedRelic | string)[];
   if (old.some((x) => typeof x === 'string')) {
@@ -275,6 +276,7 @@ function rollOffer(run: Run, r: Rnd): Offer {
     ...GENERALS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'general' as const, id: x.id })),
     ...RELICS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'relic' as const, id: x.id })),
     ...ORDERS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'order' as const, id: x.id })),
+    ...BUILDINGS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'building' as const, id: x.id })),
   ];
   const p = pool[(r() * pool.length) | 0]!;
   return { ...p, rarity: rar, price: priceOf(run.n, p.kind, rar) };
@@ -328,6 +330,7 @@ export function canBuy(run: Run, i: number): string | null {
   if (run.gold < o.price) return 'Zu wenig Gold';
   if (o.kind === 'general' && run.generals.length >= GENERAL_SLOTS && !run.generals.some((g) => g.id === o.id && g.tier === 1))
     return 'Alle Plätze für Generäle sind belegt';
+  if (o.kind === 'building' && run.buildings.length >= BUILDING_SLOTS) return 'Alle Plätze für Bauten sind belegt';
   if (o.kind === 'relic') {
     const have = run.relics.find((r) => r.id === o.id);
     if (have && have.tier >= RELIC_MAX_TIER) return 'Höchste Stufe';
@@ -346,6 +349,7 @@ export function buy(run: Run, i: number) {
     run.generals.push({ id: o.id, tier: 1 });
     mergeGenerals(run);
   } else if (o.kind === 'relic') addRelic(run, o.id, o.price);
+  else if (o.kind === 'building') run.buildings.push(o.id);
   else run.orders.push(o.id);
   return true;
 }
@@ -356,6 +360,14 @@ export function sellGeneral(run: Run, i: number) {
   if (!g) return;
   run.gold += Math.floor((priceOf(run.n, 'general', generalOf(g.id).rarity) * 2 ** (g.tier - 1)) / 2);
   run.generals.splice(i, 1);
+}
+
+/** Bau verkaufen (halber Preis), um einen Platz freizumachen. */
+export function sellBuilding(run: Run, i: number) {
+  const id = run.buildings[i];
+  if (!id) return;
+  run.gold += Math.floor(priceOf(run.n, 'building', buildingOf(id).rarity) / 2);
+  run.buildings.splice(i, 1);
 }
 
 /** Bei voller Reliktleiste: Relikt sell verkaufen und Angebot i kaufen. */

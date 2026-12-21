@@ -4,7 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
+import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -384,6 +384,12 @@ export function gTap(t: number) {
   const p = G.cur, P = S.P!;
   if (G.players[p]!.ai || G.move) return;
   if (G.battle) bus.info(-1, null);
+  if (G.battle && placeTap(t)) {
+    redraw();
+    bus.dock();
+    bus.save();
+    return;
+  }
   if (G.phase === 'reinforce') {
     if (t >= 0 && G.owner[t] === p) {
       const n = G.step === 'all' ? G.left : Math.min(G.left, G.step);

@@ -6,7 +6,7 @@ import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
   AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, FACTION_NAMES, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
-  HELDENLIED_CAP, actEnds, isBoss, isElite, orderOf, volkOf,
+  FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle } from './run.ts';
@@ -123,6 +123,7 @@ export function startBattle() {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
     terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
+    place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
   const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
   if (tax) {
@@ -140,6 +141,71 @@ export function startBattle() {
   log(boss ? `${BOSSES[bossId].name} marschiert auf deine Hauptstadt!` : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
   bus.fit();
   beginTurn();
+}
+
+/* ---------- Bauten ---------- */
+
+/** Index des nächsten Baus, der noch gesetzt werden muss, sonst -1 */
+export function nextPlace() {
+  const b = B();
+  return b?.place ? b.place.indexOf(-1) : -1;
+}
+
+/** Bau i auf Gebiet t setzen (eigenes Gebiet, höchstens ein Bau je Gebiet). */
+export function placeBuilding(i: number, t: number): string | null {
+  const b = B()!, G = S.G!;
+  if (G.owner[t] !== ME) return 'Bauten nur auf eigene Gebiete';
+  if (b.place!.includes(t)) return 'Hier steht schon ein Bau';
+  b.place![i] = t;
+  log(`${buildingOf(run().buildings[i]!).name} in ${S.P!.T[t]!.name} errichtet`);
+  bus.fx({ type: 'txt', t, tx: buildingOf(run().buildings[i]!).name, col: '#9fd8ff', dur: 1200 });
+  return null;
+}
+
+/** Tipp während der Bauphase; true, wenn der Tipp dafür verbraucht wurde. */
+export function placeTap(t: number) {
+  const i = nextPlace(), G = S.G!;
+  if (i < 0 || G.cur !== ME || G.phase !== 'reinforce') return false;
+  if (t < 0) return true;
+  const why = placeBuilding(i, t);
+  if (why) bus.toast(why);
+  return true;
+}
+
+/** Alle offenen Bauten automatisch setzen: Festung zuerst in die Hauptstadt, dann an die am stärksten bedrohten Grenzen. */
+export function autoPlace() {
+  const b = B(), G = S.G!, P = S.P!;
+  if (!b?.place) return;
+  const foes = (t: number) => P.adj[t]!.filter((v) => G.owner[v] !== ME && G.owner[v]! >= 0).reduce((s, v) => s + G.armies[v]!, 0);
+  const own = alive().filter((t) => G.owner[t] === ME).sort((x, y) => (y === b.capital ? 1 : 0) - (x === b.capital ? 1 : 0) || foes(y) - foes(x));
+  const order = b.place.map((_, i) => i).sort((x, y) => (run().buildings[y] === 'festung' ? 1 : 0) - (run().buildings[x] === 'festung' ? 1 : 0));
+  for (const i of order) {
+    if (b.place[i]! >= 0) continue;
+    const t = own.find((v) => !b.place!.includes(v));
+    if (t === undefined) break;
+    placeBuilding(i, t);
+  }
+  // Mehr Bauten als Gebiete: der Rest bleibt in diesem Gefecht ungenutzt
+  b.place = b.place.map((t) => (t < 0 ? -2 : t));
+  redraw();
+  bus.dock();
+  bus.save();
+}
+
+/** Steht auf t ein wirksamer Bau dieser Art? (gesetzt, nicht gefallen, Gebiet gehört dir) */
+export function buildingAt(t: number, id: string) {
+  const b = B(), G = S.G!;
+  return !!b?.place && G.owner[t] === ME && b.place.some((p, i) => p === t && !b.razed![i] && run().buildings[i] === id);
+}
+
+/** Gebiet t ist gefallen: Bauten darauf sind für den Rest des Gefechts verloren. */
+function raze(t: number) {
+  const b = B()!;
+  b.place?.forEach((p, i) => {
+    if (p !== t || b.razed![i]) return;
+    b.razed![i] = true;
+    log(`${buildingOf(run().buildings[i]!).name} in ${S.P!.T[t]!.name} ist gefallen`);
+  });
 }
 
 /* ---------- Werte im Gefecht ---------- */
@@ -162,6 +228,11 @@ export function markInfo(t: number): string | null {
   const out: string[] = [], u = b.unrest.find((x) => x.t === t);
   if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.`);
   if (u) out.push(`Unruhe: ${UNREST_NEED} Armeen hier bis Rundenbeginn, sonst −1 Armee pro Runde. Legt sich in ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
+  b.place?.forEach((p, i) => {
+    if (p !== t) return;
+    const d = buildingOf(run().buildings[i]!);
+    out.push(b.razed![i] ? `${d.name} ist gefallen und wirkt in diesem Gefecht nicht mehr.` : `${d.name}: ${d.text}.`);
+  });
   return out.length ? out.join(' ') : null;
 }
 
@@ -298,6 +369,10 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
       if (sl) trigger('schleuder', a, `Schleuder +${sl === 1 ? 1 : sl - 1}`);
       tie = dk > 0;
       top += Math.max(0, dk - 1);
+      if (buildingAt(a, 'heldenmal')) {
+        aB += HELDENMAL_ATK;
+        trigger('heldenmal', a, `Heldenmal +${HELDENMAL_ATK}`);
+      }
     } else if (dk) aB -= 1;
     if (e.tiers.belagerer && G.armies[d]! >= 5) aB += e.tiers.belagerer;
     // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
@@ -317,6 +392,10 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
     if (v.bergDef && b.terrain[d] === 'berg') dB += v.bergDef;
     // Die Hauptstadt ist befestigt
     if (d === b.capital) dB += 1;
+    if (buildingAt(d, 'festung')) {
+      dB += FESTUNG_DEF;
+      trigger('festung', d, `Festung +${FESTUNG_DEF}`);
+    }
     // Belagerungstürme: deine Verteidigungsboni zählen 1 weniger
     if (b.foe.includes('tuerme') && dB > 0) dB--;
   }
@@ -357,6 +436,7 @@ export function onConquer(d: number, me: number, a = -1) {
     if (mut) b.mut = mut;
   }
   if (me === ME) b.uzAt = undefined;
+  else raze(d);
   if (me === ME) {
     const e = eff(run()), g = Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
     b.earned += g;
@@ -491,6 +571,7 @@ export function tickUnrest() {
     if (G.armies[u.t]! <= 0) {
       G.owner[u.t] = b.neutral;
       G.armies[u.t] = REBEL_ARMIES;
+      raze(u.t);
       G.players[b.neutral]!.alive = true;
       log(`Aufstand in ${nm}`);
       bus.fx({ type: 'txt', t: u.t, tx: 'Aufstand!', col: '#f2c14e', dur: 1800 });
@@ -530,6 +611,10 @@ function landWave(t: number, size: number): boolean {
   let a = size, d = G.armies[t]!;
   const e = own === ME ? eff(run()) : null;
   let dB = e ? e.verteidigung + (volkOf(run().volk).bergDef && b.terrain[t] === 'berg' ? 1 : 0) : 0;
+  if (e && buildingAt(t, 'festung')) {
+    dB += FESTUNG_DEF;
+    trigger('festung', t, `Festung +${FESTUNG_DEF}`);
+  }
   if (e && b.foe.includes('tuerme') && dB > 0) dB--;
   while (a > 0 && d > 0) {
     const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), dd = bump(Array.from({ length: Math.min(2, d) }, d6).sort((x, y) => y - x), dB), r = resolve(ad, dd);
@@ -544,6 +629,7 @@ function landWave(t: number, size: number): boolean {
   G.owner[t] = b.horde;
   G.armies[t] = Math.max(1, a);
   log(`${HORDE_NAME} überrennen ${P.T[t]!.name}`);
+  if (own === ME) raze(t);
   if (own >= 0 && own !== ME && !terrOf(own).length && own !== b.horde) G.players[own]!.alive = false;
   if (t === b.capital) {
     finishBattle('niederlage');
@@ -617,6 +703,14 @@ export function finishBattle(outcome: Outcome) {
       b.earned += lied;
       if (b.pay) (b.pay.extra ||= []).push(['Heldenlied', lied]);
       log(`Heldenlied: +${lied} Gold`);
+    }
+    const mines = (b.place || []).filter((t, i) => run().buildings[i] === 'mine' && t >= 0 && !b.razed![i] && G.owner[t] === ME).length;
+    if (mines) {
+      const mg = mines * MINE_GOLD;
+      b.earned += mg;
+      b.trig = { ...b.trig, mine: (b.trig?.mine || 0) + mines };
+      if (b.pay) (b.pay.extra ||= []).push([mines > 1 ? `Minen: ${mines} × ${MINE_GOLD}` : 'Mine', mg]);
+      log(`${mines > 1 ? 'Minen' : 'Mine'}: +${mg} Gold`);
     }
   }
   const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');

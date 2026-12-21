@@ -4,10 +4,10 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, RELIC_SLOTS, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
-  actEnds, actOf, actRange, generalOf, isBoss, isElite, orderOf, relicOf, relicText, volkOf,
+  BOSSES, BRAND_GOLD, BUILDING_SLOTS, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, RELIC_SLOTS, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
+  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, orderOf, relicOf, relicText, volkOf,
 } from '../run/data.ts';
-import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
@@ -145,7 +145,7 @@ export function relicBar(run: Run, back?: () => void): TemplateResult {
     ${Array.from({ length: free }, () => html`<span class="tag rel empty">frei</span>`)}
   </div>`;
 }
-const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte' } as const;
+const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte', building: 'Bau' } as const;
 
 function offerInfo(o: { kind: Offer['kind']; id: string }) {
   if (o.kind === 'general') {
@@ -155,6 +155,10 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
   if (o.kind === 'relic') {
     const r = relicOf(o.id), have = S.run?.relics.find((x) => x.id === o.id), t = have ? Math.min(RELIC_MAX_TIER, have.tier + 1) : 1, x = relicText(o.id, t);
     return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: x.haken };
+  }
+  if (o.kind === 'building') {
+    const b = buildingOf(o.id);
+    return { name: b.name, sub: 'jedes Gefecht neu gesetzt', text: b.text };
   }
   const c = orderOf(o.id);
   return { name: c.name, sub: 'einmalig', text: c.text };
@@ -275,6 +279,22 @@ export function openArmy() {
             </div>`,
           )
         : html`<p class="mute">Noch keine Relikte.</p>`}
+      <h4>Bauten ${run.buildings.length}/${BUILDING_SLOTS}</h4>
+      ${run.buildings.length
+        ? run.buildings.map(
+            (id, i) => html`<div class="gen">
+              <button class="linkb" @click=${act(() => openDetail({ kind: 'building', id }, openArmy))}><b>${buildingOf(id).name}</b></button>
+              <span class="mute">${buildingOf(id).text}</span>
+              ${run.stage === 'shop'
+                ? html`<button class="chip" @click=${act(() => {
+                    sellBuilding(run, i);
+                    upd();
+                    openArmy();
+                  })}>Verkaufen</button>`
+                : ''}
+            </div>`,
+          )
+        : html`<p class="mute">Keine. Es gibt sie im Shop.</p>`}
       <h4>Befehlskarten</h4>
       ${run.orders.length ? html`<p>${run.orders.map((id) => html`<button class="tag" @click=${act(() => openDetail({ kind: 'order', id }, openArmy))}>${orderOf(id).name}</button> `)}</p>` : html`<p class="mute">Keine.</p>`}`,
     ['Schließen'],

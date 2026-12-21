@@ -2,6 +2,7 @@ import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { ME, nextWaveSize } from '../run/battle.ts';
+import { buildingOf } from '../run/data.ts';
 import { SK, type Skin } from '../skins.ts';
 import { INS, S, alive, flags, isGame, view } from '../state.ts';
 import type { Ev } from '../types.ts';
@@ -390,6 +391,32 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     C.stroke();
     C.globalAlpha = 1;
   }
+  // Bauten: Kürzel oben rechts am Abzeichen, gefallene blass und durchgestrichen
+  B.place?.forEach((t, i) => {
+    const id = S.run?.buildings[i];
+    if (t < 0 || !id) return;
+    const [x0, y0] = Sx(t), x = x0 + 21 * MK, y = y0 - 15 * MK, r = 8.5 * MK, gone = B.razed![i] || G.owner[t] !== ME;
+    C.globalAlpha = gone ? 0.45 : 1;
+    C.beginPath();
+    C.arc(x, y, r, 0, 7);
+    C.fillStyle = '#10202c';
+    C.fill();
+    C.lineWidth = 1.6;
+    C.strokeStyle = gone ? '#888' : '#9fd8ff';
+    C.stroke();
+    C.fillStyle = gone ? '#aaa' : '#e8f6ff';
+    C.font = `700 ${11 * MK}px ${SK().font}`;
+    C.textAlign = 'center';
+    C.textBaseline = 'middle';
+    C.fillText(buildingOf(id).mark, x, y + 0.5 * MK);
+    if (gone) {
+      C.beginPath();
+      C.moveTo(x - r, y + r);
+      C.lineTo(x + r, y - r);
+      C.stroke();
+    }
+    C.globalAlpha = 1;
+  });
   if (G.owner[B.capital] === 0) {
     const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;
     C.beginPath();

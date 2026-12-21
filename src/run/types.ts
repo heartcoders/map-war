@@ -12,7 +12,7 @@ export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
 export type BossId = 'kriegsherr';
 /** Gegner-Boni ab Akt 2 */
 export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
-export type OfferKind = 'general' | 'relic' | 'order';
+export type OfferKind = 'general' | 'relic' | 'order' | 'building';
 export type Outcome = 'sieg' | 'teil' | 'niederlage';
 
 export interface Volk {
@@ -81,6 +81,16 @@ export interface OwnedRelic {
   paid: number;
   /** Gewachsener Wert (Heldenlied: Gold je Gefecht) */
   grow?: number;
+}
+
+/** Bau: wird zu Beginn jedes Gefechts auf ein eigenes Gebiet gesetzt */
+export interface BuildingDef {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  text: string;
+  /** Kürzel auf der Karte */
+  mark: string;
 }
 
 export interface OrderDef {
@@ -172,6 +182,8 @@ export interface Run {
   relics: OwnedRelic[];
   /** Belohnungs-Relikt, das wegen voller Reliktleiste auf eine Entscheidung wartet */
   pending: { id: string; paid: number } | null;
+  /** Bauten (Ids, Doppelte erlaubt) */
+  buildings: string[];
   orders: string[];
   missions: MissionOffer[];
   mission: MissionOffer | null;
@@ -243,6 +255,9 @@ export interface Battle {
   uz?: boolean;
   /** Todesmut: so viele weitere Angriffe in diesem Zug zählen als Unterzahl */
   mut?: number;
+  /** Gebiet je Bau (Index wie run.buildings, -1 = noch nicht gesetzt) und ob er gefallen ist */
+  place?: number[];
+  razed?: boolean[];
   /** Wie oft Relikte und Bauten ausgelöst haben (Anzeige und Simulation) */
   trig?: Record<string, number>;
   /** Ergebnis, sobald das Gefecht vorbei ist */
