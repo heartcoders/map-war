@@ -240,8 +240,14 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Missionen:** Halten (8 Gold), Landnahme (18), Region (10 und ein seltenes Relikt), jeweils + n/2. Teilerfolg bringt keinen Missionsbonus und eine Beförderung mit nur 2 Optionen (Landvolk 3). In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
 - **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
 - **Beförderung:** 1 aus 4 Werten nach einem Sieg, 1 aus 2 nach einem Teilerfolg (Landvolk je 1 mehr).
-- **Shop:** 4 Angebote aus einem Pool von 21 (5 Generäle, 13 Relikte, 3 Befehlskarten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +18 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General verkaufen in „Heer ansehen“.
+- **Shop:** 4 Angebote aus einem Pool von 28 (5 Generäle, 17 Relikte, 3 Befehlskarten, 3 Bauten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +18 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General, Relikt und Bau verkaufen in „Heer ansehen“.
+- **Reliktleiste:** 5 Plätze (`RELIC_SLOTS`), Stufen I–III (`RELIC_MAX_TIER`). Ein zweites Exemplar hebt die Stufe statt einen Platz zu belegen; einfache Relikte wirken mal Stufe, samt Nachteil. Verkaufen bringt die Hälfte dessen, was das Relikt gekostet hat (Belohnungen zählen mit ihrem Shoppreis). Bei voller Leiste fragt der Shop, welches Relikt du dafür verkaufst; ein Belohnungs-Relikt wartet auf dem Ergebnis, bis du eins verkaufst oder es auslässt. Im Gefecht zeigt der Knopf „Relikte“ in der Kopfleiste die Leiste. Alte Spielstände legen doppelte Relikte zu Stufen zusammen.
 - **Relikt Grundbuch (selten):** doppeltes Gebietsgold, dafür keine Grundbeute bei Eroberungen.
+- **Unterzahl:** greifst du mit weniger Armeen an, als der Verteidiger hat, gilt der ganze Angriff bis zur Eroberung als Unterzahl (einmal zu Beginn festgestellt, das Etikett zeigt „Unterzahl“). Relikte dafür: Schleuder (gewöhnlich, +1 auf den höchsten Würfel, ab Stufe II +1/+2 auf alle), Heldenlied (selten, jede Eroberung in Unterzahl bringt dauerhaft +1 Gold je Gefecht bis 5/8/12, −1 Nachschub), Todesmut (episch, nach einer Eroberung in Unterzahl zählt der nächste Angriff im Zug auch als Unterzahl, −2 Heeresgröße), Davids Krone (legendär, in Unterzahl gewinnst du Gleichstände, sonst −1 Angriff). Jeder Auslöser zeigt einen schwebenden Text.
+- **Bauten:** bis zu 3 (`BUILDING_SLOTS`), Doppelte erlaubt: Heldenmal (gewöhnlich, +1 Angriff bei Angriffen in Unterzahl von dort), Mine (gewöhnlich, +3 Gold am Gefechtsende, wenn das Gebiet noch dir gehört), Festung (selten, +2 Verteidigung dort, auch gegen Wellen). Zu Beginn jedes Gefechts setzt du sie auf eigene Gebiete (Tipp oder „Automatisch“: Festung in die Hauptstadt, sonst an die bedrohtesten Grenzen). Fällt das Gebiet, ist der Bau für den Rest des Gefechts verloren und steht im nächsten wieder. Kürzel H/M/F am Abzeichen, Antippen erklärt die Wirkung.
+- **Anzeige im Gefecht:** Erklärungen zu Markierungen erscheinen als Info-Karte am unteren Rand (höchstens 3 Zeilen, schließt bei Tipp, nächster Aktion oder nach 5 Sekunden), die Karte rückt das Gebiet dabei ins Bild. Beschriftungen von Wellen und Unruhe stehen unter dem Abzeichen und bleiben im sichtbaren Bereich; Gebietsnamen verdecken keine Abzeichen.
+- **Ergebnis:** die Auszahlung zählt Posten für Posten hoch (Gebiete, Beute, Sold, Steuern, Heldenlied, Minen, Missionsbonus, Summe), Tipp zeigt alles sofort. Dazu der Missionsstand. Gemeinsame Detailansicht für Generäle, Relikte, Befehlskarten und Bauten in Shop, Ergebnis und Heer.
+- **Gefechtslog:** vollständig mit Rundennummer, im Menü und auf dem Ergebnis kopieren oder als .txt speichern.
 - **Generäle:** alle 5 aus der Tabelle mit Stufen I–IV und Set-Boni (Ritter +Angriff, Schützen +Verteidigung, Taktiker +Nachschub, Plünderer +Gold, Magier +Sturm).
 - **Völker:** Landvolk und Steinvolk spielbar, die übrigen 6 werden als gesperrt angezeigt.
 - **Boss:** Der Kriegsherr in Gefecht 10 und 20 (Stapel von 20 + 2·n Armeen, also 40 bzw. 60, ein Schritt pro Zug auf dem kürzesten Weg zur Hauptstadt). Pflichtmission: den Stapel bis zum Zuglimit vernichten.
@@ -265,15 +271,28 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 
 Das Gold liegt in Gefecht 1 und 3 bei 17 und 19, steigt dann aber mit den Preisen (+18 % je Gefecht) und mit dem Ausbau des Bots (Steuern, Brandschatzer). Gemessen am Preis reicht ein Gefecht für etwa ein seltenes oder zwei gewöhnliche Angebote. `bun scripts/sim.ts` ohne `--run` misst weiterhin einzelne Gefechte. Alle Zahlen stehen als Konstanten in `src/run/data.ts`.
 
+**Reliktleiste, Unterzahl und Bauten** (Bot unverändert, kauft weiter das billigste Angebot und setzt Bauten automatisch; nur gemessen, nicht nachjustiert):
+
+| Meilenstein | Bot halter vorher | nachher | Bot ki vorher | nachher |
+| --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | 97 % | 97 % | 55 % | 55 % |
+| Gefecht 5 erreicht | 75 % | 75 % | 1 % | 0 % |
+| Elite 5 überstanden | 39 % | 35 % | 0 % | 0 % |
+| Boss 10 überstanden | 15 % | 13 % | 0 % | 0 % |
+| Run gewonnen | 3 % | 2 % | 0 % | 0 % |
+| Gold je überstandenem Gefecht, Akt 1 | 25,2 | 22,3 | 24,8 | 24,5 |
+
+Der Bot greift praktisch nie in Unterzahl an, deshalb lösen Schleuder, Heldenlied, Todesmut und Heldenmal bei ihm nie aus (Festung 191-mal, Mine 275-mal in 200 Runs). Für ihn sind die Unterzahl-Angebote tote Plätze im Shop, daher die etwas schlechteren Werte. Was die Richtung für Menschen taugt, muss ein Spieltest zeigen. `--run` listet am Ende, in wie vielen Runs jedes Relikt und jeder Bau gekauft wurde und wie oft er ausgelöst hat.
+
 ### Noch nicht umgesetzt
 
 - Völker Steppenreiter, Aschenhorde, Hainhüter, Silberbund, Totenschwur, Küstenfahrer (Söldner fehlen noch ganz)
 - Missionen Königsmord, Belagerung, Karawane, Ausbruch und Nebenziele (Paket 2)
-- Neue Relikte, Reliktleiste, Verkaufen und Aufleveln (Paket 3)
+- Weitere Relikte und Bauten (Paket 3); im Prototyp gibt es die Unterzahl-Richtung als Vorlage
 - Bosse Brutmutter, Nebelkönig, Drache, Usurpator, Zwillingskönige
 - Meta-Fortschritt: Freischaltungen, Kodex, Gefahrenstufen, Endlos-Modus
 - Die mitgelieferte Karte „Mittelerde“ bleibt vorerst in der freien Partie und muss vor einer Veröffentlichung ersetzt werden.
 
 ### Zum Testen
 
-Im Entwicklungsserver ist der Zustand in der Konsole als `__kk` erreichbar, z. B. springt `__kk.S.run.n = 10; __kk.S.run.missions = []; __kk.bus.dock()` auf der Missionswahl direkt zum Boss.
+Im Entwicklungsserver ist der Zustand in der Konsole als `__kk` erreichbar, z. B. springt `__kk.S.run.n = 10; __kk.S.run.missions = []; __kk.bus.dock()` auf der Missionswahl direkt zum Boss. `__kk.battle` enthält die Gefechtsregeln (etwa `__kk.battle.autoPlace()`), `__kk.S.run.relics.push({ id: 'schleuder', tier: 1, paid: 8 })` gibt ein Relikt.
