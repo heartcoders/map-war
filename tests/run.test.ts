@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { reach, terrOf } from '../src/game/rules.ts';
-import { ME, bump, finishBattle, markInfo, missionDone, onEndTurn, resolve, startBattle, wavePoints, waveSize } from '../src/run/battle.ts';
-import { GENERAL_SLOTS, RARITY_FROM, SHOP_SIZE } from '../src/run/data.ts';
+import {
+  ME, announceUnrest, bump, finishBattle, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+} from '../src/run/battle.ts';
+import { GENERAL_SLOTS, RARITY_FROM, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, buy, chooseMission, chooseVolk, eff, leaveShop, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -199,5 +201,67 @@ describe('Kronenfeldzug: Randwellen', () => {
     expect(markInfo(t)).toContain(`${waveSize(4, G.turn + 1, false)} Armeen`);
     G.owner[t] = ME;
     expect(markInfo(t)).toContain('gegen dich');
+  });
+});
+
+describe('Kronenfeldzug: Unruhe', () => {
+  /** Gefecht mit einem eigenen Gebiet t (nicht die Hauptstadt) und ohne vorhandene Unruhe */
+  const setup = () => {
+    const { G, B } = battleFor(21);
+    B.unrest = [];
+    const t = terrOf(ME).find((x) => x !== B.capital)!;
+    return { G, B, t };
+  };
+
+  test('trifft nie die Hauptstadt, Hinterland zuerst, höchstens so viele wie erlaubt', () => {
+    expect([1, 3, 4, 10].map(unrestMax)).toEqual([1, 1, 2, 3]);
+    for (let i = 0; i < 40; i++) {
+      const { G, B } = setup();
+      for (const t of terrOf(ME)) G.armies[t] = 1;
+      announceUnrest(rng(i));
+      expect(B.unrest.length).toBe(1);
+      expect(B.unrest[0]!.t).not.toBe(B.capital);
+      expect(B.unrest[0]!.left).toBe(UNREST_ROUNDS);
+      const inner = terrOf(ME).filter((t) => t !== B.capital && S.P!.adj[t]!.every((v) => G.owner[v] === ME));
+      if (inner.length) expect(inner).toContain(B.unrest[0]!.t);
+      announceUnrest(rng(i + 100));
+      expect(B.unrest.length).toBe(1);
+    }
+  });
+
+  test('kostet pro Runde genau 1 Armee und fällt bei 0 an die Freien Lande', () => {
+    const { G, B, t } = setup();
+    G.armies[t] = 2;
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    tickUnrest();
+    expect(G.armies[t]).toBe(1);
+    expect(G.owner[t]).toBe(ME);
+    expect(B.unrest[0]!.left).toBe(UNREST_ROUNDS - 1);
+    tickUnrest();
+    expect(G.owner[t]).toBe(B.neutral);
+    expect(G.armies[t]).toBe(REBEL_ARMIES);
+    expect(B.unrest.length).toBe(0);
+  });
+
+  test('endet sofort, wenn die Schwelle erreicht ist', () => {
+    const { G, B, t } = setup();
+    G.armies[t] = UNREST_NEED;
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    tickUnrest();
+    expect(G.armies[t]).toBe(UNREST_NEED);
+    expect(B.unrest.length).toBe(0);
+  });
+
+  test('legt sich nach der Dauer von selbst', () => {
+    const { G, B, t } = setup();
+    // knapp unter der Schwelle halten, damit sie weder niedergeschlagen wird noch abfällt
+    B.unrest = [{ t, left: UNREST_ROUNDS }];
+    for (let i = 0; i < UNREST_ROUNDS; i++) {
+      G.armies[t] = UNREST_NEED - 1;
+      tickUnrest();
+    }
+    expect(B.unrest.length).toBe(0);
+    expect(G.owner[t]).toBe(ME);
+    expect(markInfo(t) ?? '').not.toContain('Unruhe');
   });
 });

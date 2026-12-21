@@ -135,6 +135,12 @@ export interface Run {
   history: BattleRecord[];
 }
 
+export interface Unrest {
+  t: number;
+  /** Runden, bis die Unruhe von selbst endet */
+  left: number;
+}
+
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
 export interface Battle {
   n: number;
@@ -155,6 +161,8 @@ export interface Battle {
   elite: boolean;
   /** Angekündigte Gebiete der nächsten Randwelle */
   waves: number[];
+  /** Unruhe in eigenen Gebieten: Gebiet und verbleibende Runden */
+  unrest: Unrest[];
   /** Gold, das im Gefecht verdient wurde */
   earned: number;
   /** Schwierigkeitsfaktor für den Nachschub der KI */

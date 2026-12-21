@@ -52,6 +52,19 @@ export const WAVE_ELITE = 1.3;
 /** Ab diesen Gefechten kommt je ein weiterer Landepunkt pro Runde dazu (1, dann 2, dann 3) */
 export const WAVE_POINTS_FROM = [4, 10] as const;
 
+/* ---------- Unruhe im Hinterland ---------- */
+
+/** Ab diesen Gefechten darf je eine weitere Unruhe gleichzeitig aktiv sein (1, dann 2, dann 3) */
+export const UNREST_MAX_FROM = [4, 10] as const;
+/** Unruhe bricht nur in Gebieten mit höchstens so vielen Armeen aus */
+export const UNREST_ARMIES = 2;
+/** So viele Armeen schlagen die Unruhe zu Beginn einer Runde nieder */
+export const UNREST_NEED = 3;
+/** Nach so vielen Runden endet die Unruhe von selbst */
+export const UNREST_ROUNDS = 3;
+/** Armeen der Aufständischen, wenn ein Gebiet abfällt */
+export const REBEL_ARMIES = 2;
+
 /* ---------- Gold im Gefecht ---------- */
 
 /** Gold je gehaltenem Gebiet, einmal am Gefechtsende */

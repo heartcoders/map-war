@@ -9,6 +9,7 @@
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, moveDepth, startBattle } from '../src/run/battle.ts';
+import { UNREST_NEED } from '../src/run/data.ts';
 import { chooseMission, chooseVolk, newRun, rollMissions } from '../src/run/run.ts';
 import type { Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
@@ -70,6 +71,14 @@ async function botTurn() {
     G.armies[cap]! += k;
     left -= k;
   }
+  // Unruhe niederschlagen, wenn es billig ist
+  for (const u of B.unrest) {
+    const k = UNREST_NEED - G.armies[u.t]!;
+    if (G.owner[u.t] === ME && k > 0 && k <= left) {
+      G.armies[u.t]! += k;
+      left -= k;
+    }
+  }
   if (left > 0) {
     let base = cap, bs = -1e9;
     for (const t of own())
@@ -100,7 +109,7 @@ async function botTurn() {
   }
   // Verschieben: größter Stapel im Hinterland an die bedrohteste Grenze
   G.phase = 'fortify';
-  const inner = own().filter((t) => t !== cap && G.armies[t]! > 1 && P.adj[t]!.every((v) => G.owner[v] === ME)).sort((x, y) => G.armies[y]! - G.armies[x]!);
+  const inner = own().filter((t) => t !== cap && G.armies[t]! > 1 && !B.unrest.some((u) => u.t === t) && P.adj[t]!.every((v) => G.owner[v] === ME)).sort((x, y) => G.armies[y]! - G.armies[x]!);
   for (const t of inner) {
     const R = [...reach(t, ME, moveDepth(ME))].filter((v) => P.adj[v]!.some((w) => G.owner[w] !== ME));
     if (!R.length) continue;

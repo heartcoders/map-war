@@ -65,6 +65,7 @@ function restore(v: Snapshot) {
       G.hist = G.hist || [];
       G.recap = G.recap || [];
       G.turnStart = G.turnStart || 0;
+      if (G.battle) G.battle.unrest = G.battle.unrest || [];
     }
     S.run = v.run || null;
     S.mode = v.mode || 'edit';
