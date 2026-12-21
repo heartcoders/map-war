@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
-import { reach } from '../src/game/rules.ts';
-import { ME, bump, missionDone, resolve, startBattle } from '../src/run/battle.ts';
+import { reach, terrOf } from '../src/game/rules.ts';
+import { ME, bump, finishBattle, missionDone, onEndTurn, resolve, startBattle } from '../src/run/battle.ts';
 import { GENERAL_SLOTS, RARITY_FROM, SHOP_SIZE } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
@@ -145,4 +145,37 @@ describe('Kronenfeldzug: Gefecht', () => {
     if (B.outcome === 'sieg') expect(missionDone()).toBe(true);
     if (B.outcome !== 'niederlage') expect(G.owner[B.capital]).toBe(ME);
   }, 30000);
+});
+
+/** Gefecht ohne Oberfläche aufbauen. */
+function battleFor(seed: number, n = 1, volk: 'land' | 'stein' = 'land') {
+  opt.dice = 'tray';
+  const run = (S.run = newRun(seed));
+  chooseVolk(run, volk, rng(1));
+  run.n = n;
+  run.missions = [{ id: 'halten' }];
+  chooseMission(run, 0);
+  startBattle();
+  return { run, G: S.G!, B: S.G!.battle! };
+}
+
+describe('Kronenfeldzug: Gold', () => {
+  test('Gebietsgold kommt nur am Gefechtsende', () => {
+    const { run, B } = battleFor(7);
+    B.earned = 0;
+    onEndTurn(ME);
+    onEndTurn(ME);
+    expect(B.earned).toBe(0);
+    const held = terrOf(ME).length;
+    finishBattle('sieg');
+    expect(B.earned).toBe(held);
+    expect(run.result!.earned).toBe(held);
+  });
+
+  test('bei einer Niederlage gibt es kein Gebietsgold', () => {
+    const { B } = battleFor(8);
+    B.earned = 0;
+    finishBattle('niederlage');
+    expect(B.earned).toBe(0);
+  });
 });

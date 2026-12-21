@@ -4,9 +4,9 @@ import { worldCanvas } from '../core/project.ts';
 import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
-import { FACTION_NAMES, HORDE_NAME, NEUTRAL_NAME, TURN_LIMIT, isBoss, isElite, orderOf, volkOf } from './data.ts';
+import { BRAND_GOLD, FACTION_NAMES, HORDE_NAME, LOOT_GOLD, NEUTRAL_NAME, TURN_LIMIT, isBoss, isElite, orderOf, volkOf } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
-import { eff, settle } from './run.ts';
+import { eff, landGold, settle } from './run.ts';
 import type { Battle, Outcome, Run } from './types.ts';
 
 /* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
@@ -254,7 +254,7 @@ export function onConquer(d: number, me: number) {
   const b = B(), G = S.G!;
   if (!b) return false;
   if (me === ME) {
-    const e = eff(run()), g = Math.round((2 + 3 * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
+    const e = eff(run()), g = Math.round((LOOT_GOLD + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
     b.earned += g;
     bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
   }
@@ -294,13 +294,12 @@ export function onBeginTurn(p: number) {
   if (typeof b.ambush === 'string') b.ambush = false;
 }
 
-/** Ende eines Zuges: Gold für gehaltene Gebiete. */
+/** Ende eines Zuges: Vorschau auf das Gebietsgold, das erst am Gefechtsende kommt. */
 export function onEndTurn(p: number) {
   const b = B();
   if (!b || p !== ME) return;
-  const g = Math.round(terrOf(ME).length * eff(run()).goldMul);
-  b.earned += g;
-  log(`+${g} Gold aus ${terrOf(ME).length} Gebieten`);
+  const n = terrOf(ME).length;
+  log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
 }
 
 /** Neue Runde: Wellen landen, Zuglimit prüfen. true, wenn das Gefecht vorbei ist. */
@@ -409,6 +408,11 @@ export function finishBattle(outcome: Outcome) {
   G.busy = false;
   G.move = null;
   G.sel = G.tgt = -1;
+  if (outcome !== 'niederlage') {
+    const n = terrOf(ME).length, g = landGold(eff(run()), n);
+    b.earned += g;
+    if (g) log(`+${g} Gold aus ${n} Gebieten`);
+  }
   settle(run(), outcome, b.earned, outcome === 'sieg');
   bus.hideDice(0);
   redraw();

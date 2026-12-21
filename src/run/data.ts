@@ -38,6 +38,17 @@ export const RARITY_NAMES = ['Gewöhnlich', 'Selten', 'Episch', 'Legendär'] as 
 /** Ab welchem Gefecht eine Stufe im Shop auftauchen kann */
 export const RARITY_FROM = [1, 3, 8, 12] as const;
 export const RARITY_PRICE = [8, 14, 22, 34] as const;
+/** Preisanstieg pro Gefecht (0.12 = +12 % je Gefecht) */
+export const PRICE_GROWTH = 0.12;
+
+/* ---------- Gold im Gefecht ---------- */
+
+/** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
+export const LAND_GOLD = 1;
+/** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */
+export const LOOT_GOLD = 1;
+/** Brandschatzer: Beute je Stufe */
+export const BRAND_GOLD = 3;
 
 const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angriff: 0, verteidigung: 0, beweglichkeit: 2, glueck: 0, steuern: 1, ...o });
 

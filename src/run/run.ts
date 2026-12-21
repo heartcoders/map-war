@@ -1,6 +1,6 @@
 import { shuffle } from '../util.ts';
 import {
-  GENERALS, GENERAL_SLOTS, MISSIONS, ORDERS, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
+  GENERALS, GENERAL_SLOTS, LAND_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RUN_LENGTH, SET_BONUS, SHOP_SIZE,
   generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
 import type { BattleResult, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
@@ -48,6 +48,8 @@ export const missionGold = (run: Run, m: MissionOffer) => MISSIONS[m.id].gold + 
 
 export interface Eff extends Stats {
   goldMul: number;
+  /** Gold je gehaltenem Gebiet am Gefechtsende */
+  landGold: number;
   lootMul: number;
   rerolls: number;
   storms: number;
@@ -70,7 +72,7 @@ function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }) {
 
 /** Wirksame Werte: Grundwerte, Beförderungen, Relikte, Generäle und Set-Boni. */
 export function eff(run: Run): Eff {
-  const e: Eff = { ...run.stats, goldMul: 1, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
+  const e: Eff = { ...run.stats, goldMul: 1, landGold: LAND_GOLD, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
   for (const id of run.relics) addMods(e, relicOf(id).mods, mul);
   const cnt: Partial<Record<GenClass, number>> = {};
   for (const g of run.generals) {
@@ -98,6 +100,9 @@ export function eff(run: Run): Eff {
 }
 
 /* ---------- Gefechtsende ---------- */
+
+/** Gold für gehaltene Gebiete am Gefechtsende. */
+export const landGold = (e: Eff, held: number) => Math.round(held * e.landGold * e.goldMul);
 
 /** Ergebnis eines Gefechts verbuchen. */
 export function settle(run: Run, outcome: Outcome, earned: number, missionDone: boolean, r: Rnd = Math.random): BattleResult {
@@ -163,7 +168,7 @@ export function rollRarity(run: Run, r: Rnd = Math.random): Rarity {
   return 0;
 }
 
-export const priceOf = (n: number, kind: OfferKind, rarity: Rarity) => Math.round(RARITY_PRICE[rarity] * (1 + 0.08 * (n - 1)) * (kind === 'order' ? 0.6 : 1));
+export const priceOf = (n: number, kind: OfferKind, rarity: Rarity) => Math.round(RARITY_PRICE[rarity] * (1 + PRICE_GROWTH * (n - 1)) * (kind === 'order' ? 0.6 : 1));
 
 function rollOffer(run: Run, r: Rnd): Offer {
   const rar = rollRarity(run, r);
