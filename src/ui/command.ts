@@ -9,7 +9,7 @@ import { openCards } from './dialogs.ts';
 import { screen } from './dock.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { missionProgress, moveDepth } from '../run/battle.ts';
+import { missionProgress, moveDepth, nextWaveSize } from '../run/battle.ts';
 import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
 const SPEEDS = ['Langsam', 'Normal', 'Schnell'];
@@ -126,7 +126,7 @@ export class KkCall extends DockedElement {
     R.callT = d >= 0 ? d : a;
     this.hidden = false;
     flags.dirty = true;
-    const B = G!.battle, tag = (t: number) => (B ? `${t === B.capital ? 'Hauptstadt · ' : ''}${TERRAIN_NAMES[B.terrain[t]!]}${B.coast[t] ? ', Küste' : ''}` : '');
+    const B = G!.battle, tag = (t: number) => (B ? `${t === B.capital ? 'Hauptstadt · ' : ''}${TERRAIN_NAMES[B.terrain[t]!]}${B.coast[t] ? ', Küste' : ''}${B.waves.includes(t) ? ` · Welle ${nextWaveSize()} nächste Runde` : ''}` : '');
     if (d < 0) return html`<b>${nm(a)}</b><span>${G!.armies[a]} Armeen${B ? ' · ' + tag(a) : ''}</span>`;
     if (G!.phase === 'attack')
       return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}${B ? ` · ${tag(d)}` : `, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %`}</span>`;

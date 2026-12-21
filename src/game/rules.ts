@@ -4,7 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn } from '../run/battle.ts';
+import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, skipTurn } from '../run/battle.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -418,6 +418,7 @@ export function gTap(t: number) {
       G.tgt = -1;
     } else bus.toast('Hier gibt es nichts zu verschieben');
   }
+  if (G.battle) explainMark(t);
   redraw();
   bus.dock();
   bus.save();

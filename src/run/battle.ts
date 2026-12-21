@@ -141,6 +141,30 @@ export function startBattle() {
 
 export const waveSize = (n: number, round: number, elite: boolean) => Math.round((2 + Math.floor(n * 0.5) + (round - 1)) * (elite ? 1.3 : 1));
 
+/** Stärke der angekündigten Welle; sie landet zu Beginn der nächsten Runde. */
+export function nextWaveSize() {
+  const b = B()!;
+  return waveSize(b.n, S.G!.turn + 1, b.elite);
+}
+
+/** Kurze Regel-Erklärung zu einer Markierung auf Gebiet t, sonst null. */
+export function markInfo(t: number): string | null {
+  const b = B(), G = S.G!;
+  if (!b || G.over) return null;
+  if (b.waves.includes(t))
+    return `Welle: Zu Beginn der nächsten Runde landen hier ${nextWaveSize()} Armeen der ${HORDE_NAME} und kämpfen gegen den, dem das Gebiet dann gehört${G.owner[t] === ME ? ', also gegen dich' : ''}.`;
+  return null;
+}
+
+let told = '';
+/** Erklärung beim ersten Antippen einer Markierung (einmal pro Gebiet und Runde). */
+export function explainMark(t: number) {
+  const i = t >= 0 ? markInfo(t) : null, k = `${S.G?.turn}:${t}`;
+  if (!i || k === told) return;
+  told = k;
+  bus.toast(i);
+}
+
 /** Nachschub im Gefecht; null = Regeln der freien Partie. */
 export function battleIncome(p: number): number | null {
   const b = B(), G = S.G!;
