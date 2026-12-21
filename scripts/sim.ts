@@ -5,6 +5,11 @@
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
  *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|ki] [--ohne-befoerderung] [--missionen]
+ *   bun scripts/sim.ts --run [--seeds 200] [--volk land]
+ *
+ * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
+ *   Beförderung zufällig, im Shop immer das billigste bezahlbare Angebot, Relikte und Generäle zuerst
+ *   (Befehlskarten kauft der Bot nicht, weil er sie nicht spielt), kein Neuwürfeln.
  *
  * „Überstanden“: der Run geht weiter (Sieg oder Teilerfolg; in Elite- und Bossgefechten nur Sieg).
  * „Gold im Sieg“: Gold aus dem Gefecht samt Missionsbonus, nur über die Siege gemittelt.
@@ -12,8 +17,9 @@
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, moveDepth, startBattle } from '../src/run/battle.ts';
-import { UNREST_NEED } from '../src/run/data.ts';
-import { chooseMission, chooseVolk, defaultMission, promoOptions, newRun, rollMissions } from '../src/run/run.ts';
+import { UNREST_NEED, actRange } from '../src/run/data.ts';
+import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
+import type { Run } from '../src/run/types.ts';
 import type { Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -129,6 +135,27 @@ async function botTurn() {
   endTurn();
 }
 
+/** Gefecht starten und mit dem Bot zu Ende spielen; false bei Abbruch (Zeitlimit). */
+async function fight() {
+  startBattle();
+  const G = S.G!;
+  G.fast = true;
+  if (BOT === 'ki') {
+    G.players[ME]!.ai = true;
+    if (G.cur === ME && !G.busy) void aiTurn();
+  }
+  const t0 = Date.now();
+  while (!G.over) {
+    if (Date.now() - t0 > 20000) return false;
+    if (BOT !== 'ki' && G.cur === ME && G.phase === 'reinforce' && !G.busy) await botTurn();
+    else {
+      G.fast = true;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+  return true;
+}
+
 interface One {
   mission: string;
   outcome: Outcome;
@@ -151,27 +178,84 @@ async function play(n: number, seed: number): Promise<One | null> {
   run.missions = rollMissions(run, rng(seed + 1));
   run.mission = run.missions.length ? null : defaultMission(run);
   chooseMission(run, seed % 2);
-  startBattle();
+  if (!(await fight())) return null;
   const G = S.G!;
-  G.fast = true;
-  if (BOT === 'ki') {
-    G.players[ME]!.ai = true;
-    if (G.cur === ME && !G.busy) void aiTurn();
-  }
-  const t0 = Date.now();
-  while (!G.over) {
-    if (Date.now() - t0 > 20000) return null;
-    if (BOT !== 'ki' && G.cur === ME && G.phase === 'reinforce' && !G.busy) await botTurn();
-    else {
-      G.fast = true;
-      await new Promise((r) => setTimeout(r, 0));
-    }
-  }
   return { mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0 };
 }
 
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)} %`.padStart(6);
 const num = (v: number) => v.toFixed(1).padStart(6);
+
+/* ---------- Ganze Runs (--run) ---------- */
+
+interface RunOut {
+  /** Gefechte, die erreicht wurden (bei Abbruch: bis dahin) */
+  reached: number;
+  won: boolean;
+  /** Gold je überstandenem Gefecht (Gefecht, Missionsbonus, Sold) */
+  gold: { n: number; g: number }[];
+  /** Käufe vor Gefecht 5 */
+  bought5: number;
+  stuck: boolean;
+}
+
+/** Einfache Shop-Strategie: billigstes bezahlbares Angebot, Relikte und Generäle zuerst, keine Befehlskarten. */
+function shopBot(run: Run) {
+  let k = 0;
+  for (;;) {
+    const ok = run.shop.map((o, i) => ({ o, i })).filter(({ o, i }) => o.kind !== 'order' && !canBuy(run, i));
+    if (!ok.length) return k;
+    ok.sort((a, b) => a.o.price - b.o.price);
+    buy(run, ok[0]!.i);
+    k++;
+  }
+}
+
+async function playRun(seed: number): Promise<RunOut> {
+  Math.random = rng(seed * 7919 + 1);
+  const r = rng(seed * 104729 + 3), run = (S.run = newRun(seed));
+  chooseVolk(run, VOLK, r);
+  const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false };
+  for (;;) {
+    out.reached = run.n;
+    chooseMission(run, r() < 0.5 ? 0 : 1);
+    const g0 = run.gold;
+    if (!(await fight())) return { ...out, stuck: true };
+    if (run.result!.outcome === 'niederlage') return out;
+    out.gold.push({ n: run.n, g: run.gold - g0 });
+    afterResult(run, r);
+    if (run.stage === 'won') return { ...out, won: true };
+    if (run.stage === 'promo') promote(run, (r() * run.promo.length) | 0, r);
+    const k = shopBot(run);
+    if (run.n < 5) out.bought5 += k;
+    leaveShop(run, r);
+  }
+}
+
+if (process.argv.includes('--run')) {
+  console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot halter, Beförderung zufällig, Shop: billigstes Angebot\n`);
+  const runs: RunOut[] = [];
+  for (let s = 1; s <= SEEDS; s++) runs.push(await playRun(s));
+  const ok = runs.filter((x) => !x.stuck), N = ok.length, act1 = actRange(0, S.run!.length)[1];
+  const reach = (n: number) => ok.filter((x) => x.reached >= n).length;
+  const survive = (n: number) => ok.filter((x) => x.reached > n || (x.reached === n && (x.won || x.gold.some((g) => g.n === n)))).length;
+  const gAll = ok.flatMap((x) => x.gold), gAct1 = gAll.filter((g) => g.n <= act1), avg = (xs: { g: number }[]) => xs.reduce((a, x) => a + x.g, 0) / Math.max(1, xs.length);
+  const at5 = ok.filter((x) => x.reached >= 5);
+  const rows: [string, string][] = [
+    ['Gefecht 1 überstanden', pct(survive(1), N)],
+    ...[3, 5, 6, 10, 11, 20].map((n) => [`Gefecht ${n} erreicht`, pct(reach(n), N)] as [string, string]),
+    ['Elite 5 überstanden', pct(survive(5), N)],
+    ['Boss 10 überstanden', pct(survive(10), N)],
+    ['Run gewonnen', pct(ok.filter((x) => x.won).length, N)],
+    ['Gold je überstandenem Gefecht, Akt 1', num(avg(gAct1))],
+    ['Gold je überstandenem Gefecht, alle', num(avg(gAll))],
+    ['Käufe bis Gefecht 5 (wer es erreicht)', num(at5.reduce((a, x) => a + x.bought5, 0) / Math.max(1, at5.length))],
+    ['Abbrüche', String(runs.length - N).padStart(6)],
+  ];
+  for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
+  Math.random = realRandom;
+  process.exit(0);
+}
 
 console.log(`Kronenfeldzug-Simulation: ${SEEDS} Seeds je Gefecht, Volk ${VOLK}, Bot ${BOT}, ohne Shop, ${PROMO ? 'mit n−1 zufälligen Beförderungen' : 'ohne Beförderung'}\n`);
 console.log('Gefecht |   Sieg |   Teil | Niederl. | Überstanden | Gold Gefecht | Missionsbonus | Gold gesamt | Gold im Sieg | Abbrüche');
