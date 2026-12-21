@@ -8,7 +8,9 @@ import {
   actEnds, actOf, actRange, generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
 } from '../run/data.ts';
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
-import type { MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
+import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
+import './payout.ts';
+import type { KkPayout, PayLine } from './payout.ts';
 import { S } from '../state.ts';
 import { DockedElement } from './base.ts';
 import { screen } from './dock.ts';
@@ -313,11 +315,28 @@ function missionScreen(run: Run) {
 
 const OUT = { sieg: 'Sieg!', teil: 'Teilerfolg', niederlage: 'Niederlage' } as const;
 
+/** Zeilen der Auszahlung: Gebiete, Beute, Sold, Steuern, Missionsbonus, Summe. Alte Spielstände ohne Aufschlüsselung zeigen eine Zeile. */
+function payLines(r: BattleResult): PayLine[] {
+  const p = r.parts, sold = r.sold ?? 0, out: PayLine[] = [];
+  if (p) {
+    out.push({ label: `Gebiete: ${p.landN} × ${p.rate}`, v: p.land });
+    out.push({ label: `Beute: ${p.lootN} ${p.lootN === 1 ? 'Eroberung' : 'Eroberungen'}`, v: p.loot });
+  } else out.push({ label: 'Gold aus dem Gefecht', v: r.earned });
+  out.push({ label: 'Sold fürs Überstehen', v: sold });
+  if (p) out.push({ label: 'Steuern', v: p.tax });
+  out.push({ label: 'Missionsbonus', v: r.bonus });
+  out.push({ label: 'Summe', v: r.earned + sold + r.bonus, cls: 'sum' });
+  return out;
+}
+
 function resultScreen(run: Run) {
   const r = run.result!, G = S.G;
-  return html`<div class="rsheet bottom ${r.outcome}">
+  // Tipp irgendwo auf das Blatt zeigt die Auszahlung sofort vollständig
+  const skip = (e: Event) => (e.currentTarget as HTMLElement).querySelector<KkPayout>('kk-payout')?.skip();
+  return html`<div class="rsheet bottom ${r.outcome}" @click=${skip}>
     ${r.outcome !== 'niederlage' && run.n < run.length ? progress(run) : ''}
     <h1>${OUT[r.outcome]}</h1>
+    ${r.progress ? html`<p class="prog-line">${r.progress}</p>` : ''}
     <p class="mute">
       ${r.outcome === 'niederlage'
         ? r.reason === 'pflicht'
@@ -328,11 +347,9 @@ function resultScreen(run: Run) {
           : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
     </p>
     <div class="gold">
-      <div><span>Gold aus dem Gefecht</span><b>+${r.earned}</b></div>
-      ${r.sold ? html`<div><span>Sold</span><b>+${r.sold}</b></div>` : ''}
-      ${r.bonus ? html`<div><span>Missionsbonus</span><b>+${r.bonus}</b></div>` : ''}
+      <kk-payout .lines=${payLines(r)} key=${`${run.seed}:${run.n}:${r.outcome}`}></kk-payout>
       ${r.relic ? html`<div><span>Belohnung</span><b>${relicOf(r.relic).name}</b></div>` : ''}
-      <div class="sum"><span>Gold gesamt</span><b>${run.gold}</b></div>
+      <div class="sum"><span>Kasse</span><b>${run.gold}</b></div>
     </div>
     <button class="tbtn pri" @click=${next}>Weiter</button>
   </div>`;

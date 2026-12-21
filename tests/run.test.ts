@@ -190,6 +190,21 @@ describe('Kronenfeldzug: Gold', () => {
     expect(run.result!.earned).toBe(held * LAND_GOLD);
   });
 
+  test('Auszahlung wird nach Quelle aufgeschlüsselt: Gebiete, Beute, Steuern, Missionsstand', () => {
+    const { run, G, B } = battleFor(7);
+    const t = alive().find((x) => G.owner[x] !== ME)!;
+    G.owner[t] = ME;
+    onConquer(t, ME);
+    const held = terrOf(ME).length;
+    finishBattle('sieg');
+    const p = run.result!.parts!;
+    expect(p.landN).toBe(held);
+    expect(p.land).toBe(held * LAND_GOLD);
+    expect(p.lootN).toBe(1);
+    expect(p.land + p.loot + p.tax).toBe(B.earned);
+    expect(run.result!.progress).toBeTruthy();
+  });
+
   test('Grundbuch verdoppelt das Gebietsgold und streicht die Grundbeute', () => {
     const { run, G, B } = battleFor(9);
     const plain = landGold(eff(run), 6);

@@ -121,12 +121,13 @@ export function startBattle() {
   const m = R.mission ?? defaultMission(R);
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, diff,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
   });
   const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
   if (tax) {
     battle.earned += tax;
+    battle.pay!.tax = tax;
     log(`Steuern: +${tax} Gold`);
   }
   announceWaves();
@@ -302,6 +303,10 @@ export function onConquer(d: number, me: number) {
   if (me === ME) {
     const e = eff(run()), g = Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
     b.earned += g;
+    if (b.pay) {
+      b.pay.loot += g;
+      b.pay.lootN++;
+    }
     if (g) bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
   }
   if (d === b.capital && me !== ME) {
@@ -522,9 +527,12 @@ export function finishBattle(outcome: Outcome) {
   if (outcome !== 'niederlage') {
     const n = terrOf(ME).length, g = landGold(eff(run()), n);
     b.earned += g;
+    if (b.pay) Object.assign(b.pay, { land: g, landN: n });
     if (g) log(`+${g} Gold aus ${n} Gebieten`);
   }
-  const res = settle(run(), outcome, b.earned, outcome === 'sieg');
+  const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');
+  res.progress = progress;
+  if (b.pay) res.parts = { ...b.pay };
   if (outcome === 'niederlage') res.reason = G.owner[b.capital] === ME ? 'pflicht' : 'hauptstadt';
   bus.hideDice(0);
   redraw();

@@ -386,6 +386,11 @@ body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{disp
 .gold{width:100%;display:flex;flex-direction:column;gap:4px;margin:4px 0}
 .gold div,.stats div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
 .gold .sum{border-bottom:0;font-size:17px}
+kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.gold .pay{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0;animation:feedIn .25s ease-out}
+.gold .pay.wait{visibility:hidden;animation:none}
+.gold .pay.sum{font-weight:700}
+.prog-line{margin:0;font-weight:700;letter-spacing:.04em}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-bottom:6px}
 #modal h4{margin:14px 0 6px;font-family:var(--head)}
 .gen{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line)}
