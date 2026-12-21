@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { S } from '../state.ts';
+import { applyInsets, follow } from '../render/camera.ts';
 import { LightElement } from './base.ts';
 
 /** Ereignisliste links (#feed): höchstens drei Meldungen, die von selbst verblassen. */
@@ -26,6 +27,48 @@ export class KkFeed extends LightElement {
   }
 }
 customElements.define('kk-feed', KkFeed);
+
+/** So lange bleibt die Info-Karte offen (ms) */
+const INFO_MS = 5000;
+
+/** Info-Karte (#info): am unteren Rand über der Befehlsleiste, verdeckt nie das erklärte Gebiet. */
+export class KkInfo extends LightElement {
+  private text = '';
+  private t: ReturnType<typeof setTimeout> | undefined;
+  /** Gebiet, das die Karte erklärt (-1 = keins) */
+  about = -1;
+  constructor() {
+    super();
+    // Tipp außerhalb schließt die Karte
+    document.addEventListener('pointerdown', (e) => {
+      if (this.about >= 0 && !this.contains(e.target as Node)) this.hide();
+    }, true);
+  }
+  show(t: number, m: string | null) {
+    if (!m) return this.hide();
+    this.text = m;
+    this.about = t;
+    this.hidden = false;
+    this.requestUpdate();
+    clearTimeout(this.t);
+    this.t = setTimeout(() => this.hide(), INFO_MS);
+    void this.updateComplete.then(() => {
+      applyInsets();
+      if (t >= 0) follow(t, 24);
+    });
+  }
+  hide() {
+    if (this.hidden) return;
+    clearTimeout(this.t);
+    this.about = -1;
+    this.hidden = true;
+    applyInsets();
+  }
+  protected override render() {
+    return html`<p>${this.text}</p>`;
+  }
+}
+customElements.define('kk-info', KkInfo);
 
 /** Kurze Rückmeldung (#toast). */
 export class KkToast extends LightElement {

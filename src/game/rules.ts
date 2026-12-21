@@ -381,6 +381,7 @@ export function gTap(t: number) {
   if (!G || G.over || G.busy || G.anim) return;
   const p = G.cur, P = S.P!;
   if (G.players[p]!.ai || G.move) return;
+  if (G.battle) bus.info(-1, null);
   if (G.phase === 'reinforce') {
     if (t >= 0 && G.owner[t] === p) {
       const n = G.step === 'all' ? G.left : Math.min(G.left, G.step);

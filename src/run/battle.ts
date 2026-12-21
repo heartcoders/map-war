@@ -159,20 +159,15 @@ export function markInfo(t: number): string | null {
   const b = B(), G = S.G!;
   if (!b || G.over) return null;
   const out: string[] = [], u = b.unrest.find((x) => x.t === t);
-  if (b.waves.includes(t))
-    out.push(`Welle: Zu Beginn der nächsten Runde landen hier ${nextWaveSize()} Armeen der ${HORDE_NAME} und kämpfen gegen den, dem das Gebiet dann gehört${G.owner[t] === ME ? ', also gegen dich' : ''}.`);
-  if (u)
-    out.push(`Unruhe: Stehen zu Beginn der nächsten Runde mindestens ${UNREST_NEED} Armeen hier, ist sie niedergeschlagen. Sonst verliert das Gebiet jede Runde 1 Armee und fällt bei 0 an Aufständische. Sie legt sich nach ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
+  if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.`);
+  if (u) out.push(`Unruhe: ${UNREST_NEED} Armeen hier bis Rundenbeginn, sonst −1 Armee pro Runde. Legt sich in ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
   return out.length ? out.join(' ') : null;
 }
 
-let told = '';
-/** Erklärung beim ersten Antippen einer Markierung (einmal pro Gebiet und Runde). */
+/** Erklärung zu einer Markierung als Info-Karte am unteren Rand. */
 export function explainMark(t: number) {
-  const i = t >= 0 ? markInfo(t) : null, k = `${S.G?.turn}:${t}`;
-  if (!i || k === told) return;
-  told = k;
-  bus.toast(i);
+  const i = t >= 0 ? markInfo(t) : null;
+  if (i) bus.info(t, i);
 }
 
 /** Stärke der KI in Gefecht n: wächst je Gefecht, in Akt 2 schneller, Elite obendrauf */
@@ -349,6 +344,7 @@ export function onBeginTurn(p: number) {
 export function onEndTurn(p: number) {
   const b = B();
   if (!b || p !== ME) return;
+  bus.info(-1, null);
   const n = terrOf(ME).length;
   log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
 }

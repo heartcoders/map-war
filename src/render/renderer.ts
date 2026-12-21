@@ -622,6 +622,20 @@ export function draw(now: number) {
     c.style.left = clamp(x, hw, Math.max(hw, w - hw)) + 'px';
     c.style.top = Math.max(INS.it + 40, y - 26 * MK) + 'px';
   }
+  if (S.G?.battle) unblock(w);
+}
+
+/** Im Gefecht: Meldungen ausblenden, solange sie das gewählte oder erklärte Gebiet verdecken. */
+function unblock(w: number) {
+  const G = S.G!, P = S.P!, info = document.getElementById('info') as (HTMLElement & { about: number }) | null;
+  const f = info && !info.hidden && info.about >= 0 ? info.about : G.tgt >= 0 ? G.tgt : G.sel;
+  const T = f >= 0 ? P.T[f] : null, x = T ? view.x + T.lx * view.s : -1e4, y = T ? view.y + T.ly * view.s : -1e4, r = 30 * R.MK;
+  for (const id of ['feed', 'toast']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const b = el.getBoundingClientRect(), hit = !!T && x + r > b.left && x - r < b.right && y + r > b.top && y - r < b.bottom && b.width > 0 && b.left < w;
+    el.style.visibility = hit ? 'hidden' : '';
+  }
 }
 
 let looping = false;

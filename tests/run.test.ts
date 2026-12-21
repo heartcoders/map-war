@@ -235,7 +235,7 @@ describe('Kronenfeldzug: Randwellen', () => {
     const { G, B } = battleFor(11, 4);
     expect(B.waves.length).toBe(2);
     const t = B.waves[0]!;
-    expect(markInfo(t)).toContain(`${waveSize(4, G.turn + 1, false)} Armeen`);
+    expect(markInfo(t)).toContain(`Welle ${waveSize(4, G.turn + 1, false)}`);
     G.owner[t] = ME;
     expect(markInfo(t)).toContain('gegen dich');
   });
