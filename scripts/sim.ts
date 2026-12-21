@@ -10,7 +10,7 @@ import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, moveDepth, startBattle } from '../src/run/battle.ts';
 import { UNREST_NEED } from '../src/run/data.ts';
-import { chooseMission, chooseVolk, newRun, rollMissions } from '../src/run/run.ts';
+import { chooseMission, chooseVolk, defaultMission, newRun, rollMissions } from '../src/run/run.ts';
 import type { Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -137,7 +137,7 @@ async function play(n: number, seed: number): Promise<One | null> {
   chooseVolk(run, VOLK, rng(seed));
   run.n = n;
   run.missions = rollMissions(run, rng(seed + 1));
-  run.mission = run.missions.length ? null : { id: 'halten' };
+  run.mission = run.missions.length ? null : defaultMission(run);
   chooseMission(run, seed % 2);
   startBattle();
   const G = S.G!;

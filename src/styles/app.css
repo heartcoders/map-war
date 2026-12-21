@@ -393,6 +393,10 @@ body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{disp
 .prog .cell svg{width:15px;height:15px}
 .prog .cell.elite{border-color:#b77bff;color:#cda4ff}
 .prog .cell.boss{border-color:#ff8a7a;color:#ff8a7a;width:36px}
+.prog .cell i{display:none}
+.prog .cell.elite,.prog .cell.boss{height:38px;grid-template-rows:1fr auto;padding:3px 0 2px}
+.prog .cell.elite i,.prog .cell.boss i{display:block;font-style:normal;font-size:8.5px;letter-spacing:.02em;line-height:1}
+.pflicht{margin:0;padding:6px 12px;border:1px solid #ff8a7a;border-radius:var(--r);color:#ffb0a4;font-weight:600;font-size:14px}
 .prog .cell.cur{outline:2px solid var(--ink);outline-offset:1px;color:var(--ink)}
 .prog .cell.sieg{background:#2f6b3a;color:#fff}.prog .cell.teil{background:#6b5a22;color:#fff}.prog .cell.niederlage{background:#7a2a24;color:#fff}
 .prog .bossline{display:inline-flex;gap:6px;align-items:center;min-height:32px;font-size:13px;text-transform:none;letter-spacing:0;border-color:#ff8a7a66}

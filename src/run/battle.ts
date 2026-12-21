@@ -9,7 +9,7 @@ import {
   isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
-import { bossOf, eff, landGold, settle } from './run.ts';
+import { bossOf, defaultMission, eff, landGold, settle } from './run.ts';
 import type { Battle, Outcome, Run } from './types.ts';
 
 /* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
@@ -118,7 +118,7 @@ export function startBattle() {
     while (extra-- > 0) G.armies[pick[(r() * pick.length) | 0]!]!++;
   }
 
-  const m = R.mission ?? { id: 'halten' as const };
+  const m = R.mission ?? defaultMission(R);
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
     terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], earned: 0, diff,
@@ -468,6 +468,7 @@ export function missionDone(): boolean {
   if (!b || G.owner[b.capital] !== ME) return false;
   const m = b.mission;
   if (m.id === 'landnahme') return terrOf(ME).length >= (m.target || 0);
+  if (m.id === 'boss') return b.boss < 0 || !terrOf(b.boss).length;
   if (m.id === 'region') return S.P!.R.some((_, i) => {
     const mm = regMembers(i);
     return mm.length > 0 && mm.every((t) => G.owner[t] === ME);
@@ -481,6 +482,10 @@ export function missionProgress(): string {
   if (!b) return '';
   const m = b.mission;
   if (m.id === 'landnahme') return `Landnahme ${terrOf(ME).length}/${m.target}`;
+  if (m.id === 'boss') {
+    const left = b.boss >= 0 ? armiesOf(b.boss) : 0, nm = b.bossId ? BOSSES[b.bossId].name : 'Boss';
+    return left ? `${nm}: noch ${left} Armeen` : `${nm} vernichtet`;
+  }
   if (m.id === 'region') {
     let best = 0, tot = 0;
     S.P!.R.forEach((_, i) => {
@@ -495,7 +500,13 @@ export function missionProgress(): string {
   return G.owner[b.capital] === ME ? 'Hauptstadt hält' : 'Hauptstadt verloren';
 }
 
-const evaluate = (): Outcome => (S.G!.owner[B()!.capital] !== ME ? 'niederlage' : missionDone() ? 'sieg' : 'teil');
+/** Ergebnis am Zuglimit; in Elite- und Bossgefechten ist die Mission Pflicht. */
+function evaluate(): Outcome {
+  const b = B()!;
+  if (S.G!.owner[b.capital] !== ME) return 'niederlage';
+  if (missionDone()) return 'sieg';
+  return b.elite || b.boss >= 0 ? 'niederlage' : 'teil';
+}
 
 export function finishBattle(outcome: Outcome) {
   const b = B(), G = S.G!;
@@ -511,7 +522,8 @@ export function finishBattle(outcome: Outcome) {
     b.earned += g;
     if (g) log(`+${g} Gold aus ${n} Gebieten`);
   }
-  settle(run(), outcome, b.earned, outcome === 'sieg');
+  const res = settle(run(), outcome, b.earned, outcome === 'sieg');
+  if (outcome === 'niederlage') res.reason = G.owner[b.capital] === ME ? 'pflicht' : 'hauptstadt';
   bus.hideDice(0);
   redraw();
   bus.save();

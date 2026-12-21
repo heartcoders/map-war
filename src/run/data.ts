@@ -177,10 +177,14 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
   halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
   landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 14 },
   region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 6 },
+  boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
 };
 
-export const BOSSES: Record<BossId, { name: string; rule: string; konter: string }> = {
-  kriegsherr: { name: 'Der Kriegsherr', rule: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', konter: 'ausweichen, Nachschubwege abschneiden' },
+export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; mission: string }> = {
+  kriegsherr: {
+    name: 'Der Kriegsherr', rule: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', konter: 'ausweichen, Nachschubwege abschneiden',
+    mission: 'Vernichte den Stapel des Kriegsherrn bis zum Zuglimit',
+  },
 };
 
 export const HORDE_NAME = 'Grenzhorden';
@@ -202,4 +206,8 @@ export const actRange = (act: number, len: number): [number, number] => [act ? a
 
 /** Text zum Elitegefecht */
 export const ELITE_INFO = { name: 'Elitegegner', rule: `KI ${Math.round((AI_ELITE - 1) * 100)} % stärker, größere Wellen`, lohn: 'episches Relikt' };
+/** Warnung vor Elite- und Bossgefechten */
+export const PFLICHT_TEXT = 'Pflichtmission: Wer sie verfehlt, verliert den Run.';
+/** Muss die Mission in diesem Gefecht gelingen? */
+export const isPflicht = (n: number, len: number) => isBoss(n, len) || isElite(n, len);
 

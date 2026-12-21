@@ -46,7 +46,7 @@ export const bossOf = (run: Run, act = actOf(run.n, run.length)): BossId => run.
 export function prepareBattle(run: Run, r: Rnd = Math.random) {
   rollBosses(run, r);
   run.missions = rollMissions(run, r);
-  run.mission = run.missions.length ? null : { id: 'halten' };
+  run.mission = run.missions.length ? null : defaultMission(run);
   run.foe = rollFoe(run.n, r);
 }
 
@@ -67,8 +67,11 @@ export function rollMissions(run: Run, r: Rnd = Math.random): MissionOffer[] {
   return ids.map((id) => (id === 'landnahme' ? { id, target: landTarget(run.n) } : { id }));
 }
 
+/** Mission ohne Wahl: vor dem Boss dessen Pflichtmission, sonst Halten. */
+export const defaultMission = (run: Run): MissionOffer => ({ id: isBoss(run.n, run.length) ? 'boss' : 'halten' });
+
 export function chooseMission(run: Run, i: number) {
-  run.mission = run.missions[i] ?? { id: 'halten' };
+  run.mission = run.missions[i] ?? run.mission ?? defaultMission(run);
   run.stage = 'battle';
 }
 
@@ -141,7 +144,7 @@ export const landGold = (e: Eff, held: number) => Math.round(held * e.landGold *
 
 /** Ergebnis eines Gefechts verbuchen. */
 export function settle(run: Run, outcome: Outcome, earned: number, missionDone: boolean, r: Rnd = Math.random): BattleResult {
-  const m = run.mission ?? { id: 'halten' as const }, e = eff(run);
+  const m = run.mission ?? defaultMission(run), e = eff(run);
   let bonus = 0, relic: string | undefined;
   if (outcome === 'sieg') {
     bonus = Math.round(missionGold(run, m) * e.goldMul);
@@ -163,15 +166,23 @@ function randomRelic(rarity: Rarity, r: Rnd) {
   return pool[(r() * pool.length) | 0]!.id;
 }
 
-/** Nach der Ergebnisanzeige: Beförderung, Run-Ende oder Sieg. */
+/** Nach der Ergebnisanzeige: Beförderung, Run-Ende oder Sieg. Ein Teilerfolg geht ohne Beförderung direkt in den Shop. */
 export function afterResult(run: Run, r: Rnd = Math.random) {
   const o = run.result?.outcome;
   if (o === 'niederlage') run.stage = 'over';
   else if (run.n >= run.length) run.stage = 'won';
+  else if (o === 'teil') openShop(run, r);
   else {
     run.stage = 'promo';
     run.promo = promoOptions(run, r);
   }
+}
+
+function openShop(run: Run, r: Rnd) {
+  run.promo = [];
+  run.stage = 'shop';
+  run.rerolls = 0;
+  run.shop = rollShop(run, r);
 }
 
 /* ---------- Beförderung ---------- */
@@ -186,10 +197,7 @@ export function promoOptions(run: Run, r: Rnd = Math.random): PromoOption[] {
 export function promote(run: Run, i: number, r: Rnd = Math.random) {
   const o = run.promo[i];
   if (o) run.stats[o.stat] += o.v;
-  run.promo = [];
-  run.stage = 'shop';
-  run.rerolls = 0;
-  run.shop = rollShop(run, r);
+  openShop(run, r);
 }
 
 /* ---------- Shop ---------- */

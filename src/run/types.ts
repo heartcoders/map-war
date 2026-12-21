@@ -8,7 +8,7 @@ export type Rarity = 0 | 1 | 2 | 3;
 export type Terrain = 'flach' | 'wald' | 'berg';
 export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' | 'toten' | 'kueste';
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
-export type MissionId = 'halten' | 'landnahme' | 'region';
+export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
 export type BossId = 'kriegsherr';
 /** Gegner-Boni ab Akt 2 */
 export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
@@ -115,6 +115,8 @@ export interface BattleResult {
   missionDone: boolean;
   /** Belohnungs-Relikt (Mission Region) */
   relic?: string;
+  /** Grund einer Niederlage: Hauptstadt gefallen oder Pflichtmission verfehlt */
+  reason?: 'hauptstadt' | 'pflicht';
 }
 
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';

@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, VOELKER,
   actEnds, actOf, actRange, generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
 } from '../run/data.ts';
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
@@ -152,7 +152,8 @@ function bossDetails(run: Run, act: number) {
     html`<h3>${b.name}</h3>
       <p class="mute">Boss von Akt ${act + 1}, Gefecht ${at}</p>
       <p><b>Sonderregel:</b> ${b.rule}</p>
-      <p><b>Konter:</b> ${b.konter}</p>`,
+      <p><b>Konter:</b> ${b.konter}</p>
+      <p><b>Pflichtmission:</b> ${b.mission}. Wer sie verfehlt, verliert den Run.</p>`,
     ['Schließen'],
   );
 }
@@ -161,7 +162,8 @@ function eliteDetails(n: number) {
   void openModal(
     html`<h3>Gefecht ${n}: ${ELITE_INFO.name}</h3>
       <p>${ELITE_INFO.rule}.</p>
-      <p><b>Belohnung:</b> ${ELITE_INFO.lohn}</p>`,
+      <p><b>Belohnung:</b> ${ELITE_INFO.lohn}</p>
+      <p><b>Pflichtmission:</b> Die Mission, die du wählst, muss gelingen. Wer sie verfehlt, verliert den Run.</p>`,
     ['Schließen'],
   );
 }
@@ -178,7 +180,7 @@ function progress(run: Run): TemplateResult {
     const lbl = `Gefecht ${i}${kind === 'boss' ? `: ${boss.name}` : kind === 'elite' ? `: ${ELITE_INFO.name}` : ''}`;
     cells.push(
       kind
-        ? html`<button class=${cls} title=${lbl} aria-label=${lbl} @click=${() => (kind === 'boss' ? bossDetails(run, act) : eliteDetails(i))}>${icon(kind === 'boss' ? 'crown' : 'star')}</button>`
+        ? html`<button class=${cls} title=${lbl} aria-label=${lbl} @click=${() => (kind === 'boss' ? bossDetails(run, act) : eliteDetails(i))}>${icon(kind === 'boss' ? 'crown' : 'star')}<i>Pflicht</i></button>`
         : html`<span class=${cls} title=${lbl}>${i}</span>`,
     );
   }
@@ -291,9 +293,11 @@ function missionScreen(run: Run) {
             <span class="minus">${BOSSES[bossOf(run)].rule}</span>
             <small>Konter: ${BOSSES[bossOf(run)].konter}</small>
           </div>
-          <p class="mute">Vor dem Boss gibt es keine Missionswahl: halte deine Hauptstadt bis zum Ende.</p>
+          <p class="pflicht">Pflichtmission: ${BOSSES[bossOf(run)].mission}. Wer sie verfehlt, verliert den Run.</p>
+          <p class="mute">Vor dem Boss gibt es keine Missionswahl. Auch die Hauptstadt muss stehen bleiben.</p>
           <button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`
-      : html`<p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
+      : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
+          <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
           <div class="cards two">
             ${run.missions.map(
               (m, i) => html`<button class="rcard" @click=${() => pickMission(i)}>
@@ -315,9 +319,11 @@ function resultScreen(run: Run) {
     <h1>${OUT[r.outcome]}</h1>
     <p class="mute">
       ${r.outcome === 'niederlage'
-        ? 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
+        ? r.reason === 'pflicht'
+          ? 'Pflichtmission verfehlt. Der Feldzug ist vorbei.'
+          : 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
         : r.outcome === 'teil'
-          ? 'Die Hauptstadt steht, aber die Mission ist nicht erfüllt.'
+          ? 'Die Hauptstadt steht, aber die Mission ist nicht erfüllt. Mission verfehlt: keine Beförderung.'
           : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
     </p>
     <div class="gold">

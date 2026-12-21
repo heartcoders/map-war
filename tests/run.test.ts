@@ -2,12 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
-import { GENERAL_SLOTS, RARITY_FROM, actOf, actRange, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import type { MissionOffer } from '../src/run/types.ts';
+import { GENERAL_SLOTS, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, bossOf, buy, chooseMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -98,8 +99,11 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
     const r = settle(run, 'teil', 10, false, rng(1));
     expect(r.bonus).toBe(0);
     expect(run.gold).toBe(10);
-    afterResult(run);
-    expect(run.stage).toBe('promo');
+    afterResult(run, rng(2));
+    // Teilerfolg: keine Beförderung, direkt in den Shop
+    expect(run.stage).toBe('shop');
+    expect(run.promo).toEqual([]);
+    expect(run.shop.length).toBe(SHOP_SIZE);
     settle(run, 'niederlage', 3, false, rng(1));
     afterResult(run);
     expect(run.stage).toBe('over');
@@ -150,12 +154,13 @@ describe('Kronenfeldzug: Gefecht', () => {
 });
 
 /** Gefecht ohne Oberfläche aufbauen. */
-function battleFor(seed: number, n = 1, volk: 'land' | 'stein' = 'land') {
+function battleFor(seed: number, n = 1, volk: 'land' | 'stein' = 'land', mission: MissionOffer = { id: 'halten' }) {
   opt.dice = 'tray';
   const run = (S.run = newRun(seed));
   chooseVolk(run, volk, rng(1));
   run.n = n;
-  run.missions = [{ id: 'halten' }];
+  run.missions = isBoss(n, run.length) ? [] : [mission];
+  run.mission = isBoss(n, run.length) ? defaultMission(run) : null;
   chooseMission(run, 0);
   startBattle();
   return { run, G: S.G!, B: S.G!.battle! };
@@ -340,5 +345,51 @@ describe('Kronenfeldzug: Akte und Bossvorschau', () => {
     const run = migrateRun(old as ReturnType<typeof newRun>);
     expect(run.bosses.length).toBe(2);
     expect(run.foe).toEqual([]);
+  });
+});
+
+describe('Kronenfeldzug: Pflichtmissionen', () => {
+  /** Gefecht bis zum Zuglimit vorspulen und auswerten */
+  const toLimit = () => {
+    const G = S.G!;
+    G.turn = G.battle!.limit + 1;
+    expect(onRound()).toBe(true);
+    return S.run!;
+  };
+  const tooMuch: MissionOffer = { id: 'landnahme', target: 99 };
+
+  test('Teilerfolg im normalen Gefecht führt direkt in den Shop', () => {
+    battleFor(41, 2, 'land', tooMuch);
+    S.G!.battle!.mission.target = 99;
+    const run = toLimit();
+    expect(run.result!.outcome).toBe('teil');
+    expect(run.result!.bonus).toBe(0);
+    afterResult(run, rng(1));
+    expect(run.stage).toBe('shop');
+  });
+
+  test('verfehlte Mission im Elitegefecht beendet den Run', () => {
+    battleFor(42, 5, 'land', tooMuch);
+    expect(S.G!.battle!.elite).toBe(true);
+    S.G!.battle!.mission.target = 99;
+    const run = toLimit();
+    expect(run.result!.outcome).toBe('niederlage');
+    expect(run.result!.reason).toBe('pflicht');
+    afterResult(run, rng(1));
+    expect(run.stage).toBe('over');
+  });
+
+  test('Bossgefecht: Stapel des Bosses muss fallen', () => {
+    const { B } = battleFor(43, 10);
+    expect(B.mission.id).toBe('boss');
+    expect(missionDone()).toBe(false);
+    const run = toLimit();
+    expect(run.result!.outcome).toBe('niederlage');
+    afterResult(run, rng(1));
+    expect(run.stage).toBe('over');
+    // ohne Boss-Gebiete ist die Mission erfüllt
+    const b2 = battleFor(44, 10);
+    for (const t of terrOf(b2.B.boss)) b2.G.owner[t] = b2.B.neutral;
+    expect(missionDone()).toBe(true);
   });
 });
