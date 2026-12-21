@@ -2,13 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, actOf, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
-  afterResult, bossOf, buy, chooseMission, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
+  afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -121,6 +121,82 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
   });
 });
 
+describe('Kronenfeldzug: Reliktleiste', () => {
+  const fresh = () => {
+    const run = newRun(5);
+    chooseVolk(run, 'land', rng(1));
+    run.gold = 1000;
+    return run;
+  };
+  const offer = (id: string, price = 10) => ({ kind: 'relic' as const, id, rarity: 0 as const, price });
+
+  test('gleiches Relikt hebt die Stufe statt einen Platz zu belegen, Wirkung mal Stufe', () => {
+    const run = fresh(), n0 = eff(run).nachschub;
+    run.shop = [offer('trommel'), offer('trommel', 12), offer('trommel'), offer('trommel')];
+    expect(buy(run, 0)).toBe(true);
+    expect(buy(run, 1)).toBe(true);
+    expect(run.relics).toEqual([{ id: 'trommel', tier: 2, paid: 22 }]);
+    expect(eff(run).nachschub).toBe(n0 + 2);
+    expect(buy(run, 2)).toBe(true);
+    expect(run.relics[0]!.tier).toBe(RELIC_MAX_TIER);
+    expect(canBuy(run, 3)).toBe('Höchste Stufe');
+    expect(relicText('trommel', 3).text).toBe('+3 Nachschub');
+    // Nachteile wachsen mit
+    run.relics = [{ id: 'blutbanner', tier: 2, paid: 0 }];
+    expect(eff(run).verteidigung).toBe(-2);
+  });
+
+  test('Verkaufen bringt die Hälfte des bezahlten Preises', () => {
+    const run = fresh();
+    run.relics = [{ id: 'trommel', tier: 2, paid: 23 }];
+    const g = run.gold;
+    expect(sellRelic(run, 0)).toBe(11);
+    expect(run.gold).toBe(g + 11);
+    expect(run.relics.length).toBe(0);
+  });
+
+  test('volle Leiste: Kauf nur gegen Verkauf, Belohnung wartet auf eine Entscheidung', () => {
+    const run = fresh();
+    run.relics = ['trommel', 'rekruten', 'steuerbuch', 'muenze', 'waage'].map((id) => ({ id, tier: 1, paid: 10 }));
+    expect(run.relics.length).toBe(RELIC_SLOTS);
+    run.shop = [offer('blutbanner'), offer('trommel')];
+    expect(canBuy(run, 0)).toBe('Reliktleiste voll');
+    expect(buy(run, 0)).toBe(false);
+    // Stufe heben geht auch bei voller Leiste
+    expect(canBuy(run, 1)).toBeNull();
+    const g = run.gold;
+    expect(swapBuy(run, 0, 1)).toBe(true);
+    expect(run.gold).toBe(g + 5 - 10);
+    expect(run.relics.map((r) => r.id)).toEqual(['trommel', 'steuerbuch', 'muenze', 'waage', 'blutbanner']);
+    // Belohnung der Region-Mission bei voller Leiste
+    run.relics = ['trommel', 'rekruten', 'steuerbuch', 'muenze', 'muenze2'].map((id, i) => ({ id: i === 4 ? 'altekarte' : id, tier: 1, paid: 10 }));
+    run.mission = { id: 'region' };
+    const res = settle(run, 'sieg', 0, true, rng(3));
+    expect(res.relic).toBeTruthy();
+    expect(run.pending?.id).toBe(res.relic!);
+    expect(run.relics.length).toBe(RELIC_SLOTS);
+    resolvePending(run, 0);
+    expect(run.pending).toBeNull();
+    expect(run.relics.some((r) => r.id === res.relic)).toBe(true);
+    expect(run.relics.some((r) => r.id === 'trommel')).toBe(false);
+    // Auslassen
+    run.pending = { id: 'blutbanner', paid: 14 };
+    resolvePending(run, -1);
+    expect(run.pending).toBeNull();
+    expect(run.relics.length).toBe(RELIC_SLOTS);
+  });
+
+  test('alte Spielstände: Liste von Ids wird zur Leiste, Doppelte werden zu Stufen', () => {
+    const run = fresh() as unknown as Record<string, unknown>;
+    run.relics = ['trommel', 'trommel', 'waage', 'trommel', 'trommel'];
+    delete run.pending;
+    const m = migrateRun(run as unknown as ReturnType<typeof newRun>);
+    expect(m.pending).toBeNull();
+    expect(m.relics.map((r) => [r.id, r.tier])).toEqual([['trommel', RELIC_MAX_TIER], ['waage', 1]]);
+    expect(m.relics[0]!.paid).toBe(3 * priceOf(m.n, 'relic', 0));
+  });
+});
+
 describe('Kronenfeldzug: Würfel', () => {
   test('+1 auf den höchsten Würfel, höchstens 6', () => {
     expect(bump([5, 3, 1], 1)).toEqual([6, 3, 1]);
@@ -177,6 +253,204 @@ function battleFor(seed: number, n = 1, volk: 'land' | 'stein' = 'land', mission
   return { run, G: S.G!, B: S.G!.battle! };
 }
 
+describe('Kronenfeldzug: Unterzahl', () => {
+  /** Eigenes Gebiet a mit feindlichem Nachbarn d */
+  const pair = (): [number, number] => {
+    const G = S.G!;
+    for (const a of alive().filter((t) => G.owner[t] === ME)) for (const d of S.P!.adj[a]!) if (G.owner[d] !== ME) return [a, d];
+    throw new Error('kein Paar');
+  };
+  const setup = (relics: [string, number][] = []) => {
+    const o = battleFor(11), [a, d] = pair();
+    o.run.relics = relics.map(([id, tier]) => ({ id, tier, paid: 10 }));
+    o.B.rerolls = 0;
+    o.G.armies[a] = 3;
+    o.G.armies[d] = 5;
+    return { ...o, a, d };
+  };
+
+  test('wird einmal zu Beginn des Angriffs festgestellt und gilt bis zur Eroberung', () => {
+    const { G, a, d } = setup();
+    expect(underdog(a, d)).toBe(true);
+    // Der Verteidiger verliert Armeen, der Angriff bleibt in Unterzahl
+    G.armies[d] = 1;
+    expect(underdog(a, d)).toBe(true);
+    onBeginTurn(ME);
+    expect(underdog(a, d)).toBe(false);
+    // Gleich viele Armeen sind keine Unterzahl
+    onBeginTurn(ME);
+    G.armies[d] = 3;
+    expect(underdog(a, d)).toBe(false);
+    // Angriffe der KI zählen nie
+    expect(underdog(d, a)).toBe(false);
+  });
+
+  test('Schleuder: Stufe I +1 auf den höchsten Würfel, II +1 und III +2 auf alle', () => {
+    const { run, G, B, a, d } = setup([['schleuder', 1]]);
+    expect(addTop([4, 6, 2].sort((x, y) => y - x), 1)).toEqual([6, 4, 2]);
+    expect(addAll([6, 2], 2)).toEqual([6, 4]);
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([5, 2]);
+    run.relics[0]!.tier = 2;
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([5, 3]);
+    run.relics[0]!.tier = 3;
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([6, 4]);
+    expect(B.trig!.schleuder).toBe(3);
+    // Ohne Unterzahl keine Wirkung
+    onBeginTurn(ME);
+    G.armies[a] = 9;
+    expect(modRoll(a, d, resolve([4, 2], [5, 3])).ad).toEqual([4, 2]);
+  });
+
+  test('Davids Krone: Gleichstand gewinnt in Unterzahl der Angreifer, sonst −1 Angriff', () => {
+    const { G, B, a, d } = setup([['davidskrone', 1]]);
+    const r = modRoll(a, d, resolve([5, 3], [5, 3]));
+    expect([r.la, r.ld, r.tie]).toEqual([0, 2, true]);
+    expect(B.trig!.davidskrone).toBe(1);
+    onBeginTurn(ME);
+    G.armies[a] = 9;
+    const n = modRoll(a, d, resolve([5, 3], [4, 3]));
+    expect(n.ad).toEqual([4, 3]);
+    expect([n.la, n.ld]).toEqual([2, 0]);
+  });
+
+  test('Heldenlied wächst mit jeder Eroberung in Unterzahl bis zur Grenze und zahlt am Gefechtsende', () => {
+    const { run, G, a, d } = setup([['heldenlied', 1]]);
+    const own = G.owner[d]!;
+    for (let i = 0; i < HELDENLIED_CAP[0] + 2; i++) {
+      G.owner[d] = own;
+      G.armies[a] = 3;
+      G.armies[d] = 5;
+      expect(underdog(a, d)).toBe(true);
+      G.owner[d] = ME;
+      onConquer(d, ME, a);
+    }
+    expect(run.relics[0]!.grow).toBe(HELDENLIED_CAP[0]);
+    // Eroberung ohne Unterzahl zählt nicht
+    run.relics[0]!.tier = 2;
+    G.owner[d] = own;
+    G.armies[a] = 9;
+    underdog(a, d);
+    G.owner[d] = ME;
+    onConquer(d, ME, a);
+    expect(run.relics[0]!.grow).toBe(HELDENLIED_CAP[0]);
+    expect(eff(run).nachschub).toBe(run.stats.nachschub - 1);
+    finishBattle('teil');
+    expect(run.result!.parts!.extra).toEqual([['Heldenlied', HELDENLIED_CAP[0]]]);
+  });
+
+  test('Todesmut: nach einer Eroberung in Unterzahl zählt der nächste Angriff im Zug auch als Unterzahl', () => {
+    const { run, G, B, a, d } = setup([['todesmut', 1]]);
+    expect(eff(run).heer).toBe(Math.max(3, run.stats.heer + TODESMUT_HEER));
+    const others = alive().filter((t) => t !== a && t !== d);
+    expect(underdog(a, d)).toBe(true);
+    G.owner[d] = ME;
+    onConquer(d, ME, a);
+    expect(B.mut).toBe(1);
+    G.armies[d] = 9;
+    expect(underdog(d, others[0]!)).toBe(true);
+    expect(B.trig!.todesmut).toBe(1);
+    expect(underdog(d, others[1]!)).toBe(false);
+    // Neuer Zug: Todesmut verfällt
+    B.mut = 1;
+    onBeginTurn(ME);
+    expect(underdog(d, others[2]!)).toBe(false);
+  });
+});
+
+describe('Kronenfeldzug: Bauten', () => {
+  const setup = (bs: string[]) => {
+    opt.dice = 'tray';
+    const run = (S.run = newRun(13));
+    chooseVolk(run, 'land', rng(1));
+    run.buildings = bs.slice();
+    run.missions = [{ id: 'halten' }];
+    chooseMission(run, 0);
+    startBattle();
+    const G = S.G!, B = G.battle!;
+    B.rerolls = 0;
+    return { run, G, B };
+  };
+  const foeNext = (t: number) => S.P!.adj[t]!.find((v) => S.G!.owner[v] !== ME)!;
+
+  test('Shop: höchstens 3 Bauten, Doppelte erlaubt, alte Spielstände ohne Bauten', () => {
+    const run = newRun(5);
+    chooseVolk(run, 'land', rng(1));
+    run.gold = 1000;
+    run.shop = [0, 1, 2, 3].map(() => ({ kind: 'building' as const, id: 'mine', rarity: 0 as const, price: 8 }));
+    for (let i = 0; i < BUILDING_SLOTS; i++) expect(buy(run, i)).toBe(true);
+    expect(run.buildings).toEqual(['mine', 'mine', 'mine']);
+    expect(canBuy(run, 3)).toBe('Alle Plätze für Bauten sind belegt');
+    const old = run as unknown as Record<string, unknown>;
+    delete old.buildings;
+    expect(migrateRun(run).buildings).toEqual([]);
+  });
+
+  test('Bauphase zu Beginn: nur eigene Gebiete, einer je Gebiet, Automatisch setzt die Festung in die Hauptstadt', () => {
+    const { G, B } = setup(['mine', 'festung']);
+    expect(nextPlace()).toBe(0);
+    const foe = alive().find((t) => G.owner[t] !== ME)!;
+    gTap(foe);
+    expect(B.place![0]).toBe(-1);
+    const own = alive().find((t) => G.owner[t] === ME && t !== B.capital)!;
+    gTap(own);
+    expect(B.place![0]).toBe(own);
+    // Während der Bauphase werden keine Armeen gesetzt
+    expect(G.phase).toBe('reinforce');
+    autoPlace();
+    expect(B.place![1]).toBe(B.capital);
+    expect(nextPlace()).toBe(-1);
+  });
+
+  test('Festung: +2 Verteidigung, fällt mit dem Gebiet für den Rest des Gefechts', () => {
+    const { G, B } = setup(['festung']);
+    autoPlace();
+    const t = B.capital, a = foeNext(t);
+    expect(buildingAt(t, 'festung')).toBe(true);
+    // Hauptstadt +1 und Festung +2, verteilt auf die höchsten Würfel
+    expect(modRoll(a, t, resolve([6, 5], [3, 2])).dd).toEqual([5, 3]);
+    expect(B.trig!.festung).toBe(1);
+    const own = alive().find((v) => G.owner[v] === ME && v !== t)!;
+    B.place = [own];
+    G.owner[own] = 1;
+    onConquer(own, 1, -1);
+    expect(B.razed![0]).toBe(true);
+    G.owner[own] = ME;
+    expect(buildingAt(own, 'festung')).toBe(false);
+  });
+
+  test('Heldenmal: +1 Angriff nur bei Angriffen in Unterzahl von hier', () => {
+    const { G, B } = setup(['heldenmal']);
+    autoPlace();
+    const a = B.place![0]!, d = foeNext(a);
+    G.armies[a] = 3;
+    G.armies[d] = 6;
+    expect(modRoll(a, d, resolve([4, 2], [6, 6])).ad).toEqual([5, 2]);
+    expect(B.trig!.heldenmal).toBe(1);
+    onBeginTurn(ME);
+    G.armies[a] = 9;
+    expect(modRoll(a, d, resolve([4, 2], [6, 6])).ad).toEqual([4, 2]);
+  });
+
+  test('Mine: +3 Gold am Gefechtsende, wenn das Gebiet noch dir gehört', () => {
+    for (const lose of [false, true]) {
+      const { run, G, B } = setup(['mine', 'mine']);
+      autoPlace();
+      // Die erste Mine steht in der Hauptstadt, die zweite fällt
+      const m2 = B.place![1]!;
+      expect(B.place![0]).toBe(B.capital);
+      if (lose) {
+        G.owner[m2] = 1;
+        onConquer(m2, 1, -1);
+      }
+      const e0 = B.earned;
+      finishBattle('teil');
+      const k = lose ? 1 : 2;
+      expect(run.result!.parts!.extra).toEqual([[k > 1 ? `Minen: ${k} × ${MINE_GOLD}` : 'Mine', k * MINE_GOLD]]);
+      expect(B.earned - e0).toBe(B.pay!.land + k * MINE_GOLD);
+    }
+  });
+});
+
 describe('Kronenfeldzug: Gold', () => {
   test('Gebietsgold kommt nur am Gefechtsende', () => {
     const { run, B } = battleFor(7);
@@ -209,7 +483,7 @@ describe('Kronenfeldzug: Gold', () => {
     const { run, G, B } = battleFor(9);
     const plain = landGold(eff(run), 6);
     expect(plain).toBe(6 * LAND_GOLD);
-    run.relics.push('grundbuch');
+    run.relics.push({ id: 'grundbuch', tier: 1, paid: 14 });
     expect(landGold(eff(run), 6)).toBe(2 * plain);
     // Eroberung bringt keine Beute mehr, Brandschatzer weiterhin
     const d = alive().find((t) => G.owner[t] !== ME)!;

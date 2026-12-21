@@ -432,3 +432,11 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 [data-skin=medieval] #phase em{position:absolute;top:100%;right:-1px;margin-top:4px;white-space:nowrap;font-size:12px;padding:3px 8px;background:var(--pn);border:1px solid #5b5038;text-shadow:none;color:#ecd9a8}
 .rcard b{overflow-wrap:anywhere;hyphens:auto}
 @media(max-width:520px){.rcard b{font-size:15px}}
+/* Reliktleiste */
+.relbar{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin:4px 0 8px}
+.relbar .tag{margin:0}
+.tag.rel small{opacity:.75}
+.tag.rel.empty{opacity:.35;border-style:dashed}
+.tag.rel.r1{border-color:#5fa8ff}.tag.rel.r2{border-color:#b77bff}.tag.rel.r3{border-color:#ff9f43}
+.pending{border:1px solid #ffc94d66;border-radius:10px;padding:6px 10px;margin:6px 0}
+.pending p{margin:0 0 6px}

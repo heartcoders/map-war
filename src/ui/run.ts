@@ -4,10 +4,10 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
-  actEnds, actOf, actRange, generalOf, isBoss, isElite, orderOf, relicOf, volkOf,
+  BOSSES, BRAND_GOLD, BUILDING_SLOTS, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, RELIC_SLOTS, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
+  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, orderOf, relicOf, relicText, volkOf,
 } from '../run/data.ts';
-import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, sellGeneral, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
@@ -91,15 +91,30 @@ function pickPromo(i: number) {
   upd();
 }
 
-function doBuy(i: number) {
+async function doBuy(i: number) {
   const why = canBuy(R(), i);
+  if (why === 'Reliktleiste voll') {
+    const run = R(), o = run.shop[i]!;
+    const k = await openModal(
+      html`<h3>Reliktleiste voll</h3>
+        <p class="mute">Für ${relicOf(o.id).name} musst du ein Relikt verkaufen. Du bekommst die Hälfte dessen, was es gekostet hat.</p>`,
+      [...run.relics.map((r) => `${relicOf(r.id).name} ${ROMAN[r.tier - 1]} verkaufen (+${Math.floor(r.paid / 2)})`), 'Abbrechen'],
+    );
+    if (k >= 0 && k < run.relics.length) {
+      const name = relicOf(run.relics[k]!.id).name;
+      if (swapBuy(run, i, k)) bus.toast(`${name} verkauft`);
+    }
+    upd();
+    return;
+  }
   if (why) {
     bus.toast(why);
     return;
   }
-  const o = R().shop[i]!, before = R().generals.length;
+  const o = R().shop[i]!, before = R().generals.length, had = R().relics.some((r) => r.id === o.id);
   buy(R(), i);
   if (o.kind === 'general' && R().generals.length <= before) bus.toast(`${generalOf(o.id).name} zusammengelegt`);
+  if (o.kind === 'relic' && had) bus.toast(`${relicOf(o.id).name} steigt auf Stufe ${ROMAN[R().relics.find((r) => r.id === o.id)!.tier - 1]}`);
   upd();
 }
 
@@ -116,7 +131,21 @@ function nextBattle() {
 /* ---------- Bausteine ---------- */
 
 const RARITY_CLS = ['r0', 'r1', 'r2', 'r3'];
-const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte' } as const;
+const ROMAN = ['I', 'II', 'III', 'IV'];
+
+/** Reliktleiste: belegte und freie Plätze, Tipp öffnet die Detailansicht. */
+export function relicBar(run: Run, back?: () => void): TemplateResult {
+  const free = Math.max(0, RELIC_SLOTS - run.relics.length);
+  return html`<div class="relbar" aria-label="Reliktleiste ${run.relics.length} von ${RELIC_SLOTS}">
+    ${run.relics.map(
+      (r) => html`<button class="tag rel ${RARITY_CLS[relicOf(r.id).rarity]}" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, back))}>
+        ${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small>${r.grow ? html` <small>+${r.grow}</small>` : ''}
+      </button>`,
+    )}
+    ${Array.from({ length: free }, () => html`<span class="tag rel empty">frei</span>`)}
+  </div>`;
+}
+const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte', building: 'Bau' } as const;
 
 function offerInfo(o: { kind: Offer['kind']; id: string }) {
   if (o.kind === 'general') {
@@ -124,8 +153,12 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
     return { name: g.name, sub: CLASS_NAMES[g.cls], text: g.text(1) };
   }
   if (o.kind === 'relic') {
-    const r = relicOf(o.id);
-    return { name: r.name, sub: '', text: r.text, haken: r.haken };
+    const r = relicOf(o.id), have = S.run?.relics.find((x) => x.id === o.id), t = have ? Math.min(RELIC_MAX_TIER, have.tier + 1) : 1, x = relicText(o.id, t);
+    return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: x.haken };
+  }
+  if (o.kind === 'building') {
+    const b = buildingOf(o.id);
+    return { name: b.name, sub: 'jedes Gefecht neu gesetzt', text: b.text };
   }
   const c = orderOf(o.id);
   return { name: c.name, sub: 'einmalig', text: c.text };
@@ -230,12 +263,49 @@ export function openArmy() {
       ${Object.keys(e.sets).length
         ? html`<p class="mute">Set-Boni: ${Object.entries(e.sets).map(([c, lv]) => `${CLASS_NAMES[c as keyof typeof CLASS_NAMES]} ${lv} (${SET_BONUS[c as keyof typeof SET_BONUS].text})`).join(', ')}</p>`
         : ''}
-      <h4>Relikte</h4>
-      ${run.relics.length ? html`<p>${run.relics.map((id) => html`<button class="tag" @click=${act(() => openDetail({ kind: 'relic', id }, openArmy))}>${relicOf(id).name}</button> `)}</p>` : html`<p class="mute">Noch keine Relikte.</p>`}
+      <h4>Relikte ${run.relics.length}/${RELIC_SLOTS}</h4>
+      ${run.relics.length
+        ? run.relics.map(
+            (r, i) => html`<div class="gen">
+              <button class="linkb" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, openArmy))}><b>${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small></b></button>
+              <span class="mute">${relicText(r.id, r.tier).text}${relicText(r.id, r.tier).haken ? `, ${relicText(r.id, r.tier).haken}` : ''}</span>
+              ${run.stage === 'shop'
+                ? html`<button class="chip" @click=${act(() => {
+                    sellRelic(run, i);
+                    upd();
+                    openArmy();
+                  })}>Verkaufen (+${Math.floor(r.paid / 2)})</button>`
+                : ''}
+            </div>`,
+          )
+        : html`<p class="mute">Noch keine Relikte.</p>`}
+      <h4>Bauten ${run.buildings.length}/${BUILDING_SLOTS}</h4>
+      ${run.buildings.length
+        ? run.buildings.map(
+            (id, i) => html`<div class="gen">
+              <button class="linkb" @click=${act(() => openDetail({ kind: 'building', id }, openArmy))}><b>${buildingOf(id).name}</b></button>
+              <span class="mute">${buildingOf(id).text}</span>
+              ${run.stage === 'shop'
+                ? html`<button class="chip" @click=${act(() => {
+                    sellBuilding(run, i);
+                    upd();
+                    openArmy();
+                  })}>Verkaufen</button>`
+                : ''}
+            </div>`,
+          )
+        : html`<p class="mute">Keine. Es gibt sie im Shop.</p>`}
       <h4>Befehlskarten</h4>
       ${run.orders.length ? html`<p>${run.orders.map((id) => html`<button class="tag" @click=${act(() => openDetail({ kind: 'order', id }, openArmy))}>${orderOf(id).name}</button> `)}</p>` : html`<p class="mute">Keine.</p>`}`,
     ['Schließen'],
   );
+}
+
+/** Reliktleiste im Gefecht (Knopf in der Kopfleiste). */
+export function openRelics() {
+  const run = S.run;
+  if (!run) return;
+  void openModal(html`<h3>Relikte ${run.relics.length}/${RELIC_SLOTS}</h3>${relicBar(run, openRelics)}<p class="mute small">Tippe ein Relikt für Wirkung und Nachteil an.</p>`, ['Schließen']);
 }
 
 /** Befehlskarten und Sturmrufer im Gefecht. */
@@ -326,6 +396,7 @@ function payLines(r: BattleResult): PayLine[] {
   } else out.push({ label: 'Gold aus dem Gefecht', v: r.earned });
   out.push({ label: 'Sold fürs Überstehen', v: sold });
   if (p) out.push({ label: 'Steuern', v: p.tax });
+  for (const [label, v] of p?.extra ?? []) out.push({ label, v });
   out.push({ label: 'Missionsbonus', v: r.bonus });
   out.push({ label: 'Summe', v: r.earned + sold + r.bonus, cls: 'sum' });
   return out;
@@ -353,8 +424,19 @@ function resultScreen(run: Run) {
       ${r.relic ? html`<div><span>Belohnung</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'relic', id: r.relic! }))}><b>${relicOf(r.relic).name}</b></button></div>` : ''}
       <div class="sum"><span>Kasse</span><b>${run.gold}</b></div>
     </div>
+    ${run.pending
+      ? html`<div class="pending">
+          <p><b>Reliktleiste voll.</b> Verkaufe ein Relikt für ${relicOf(run.pending.id).name} oder lass die Belohnung aus.</p>
+          <div class="relbar">
+            ${run.relics.map(
+              (x, i) => html`<button class="tag rel" @click=${() => (resolvePending(run, i), upd())}>${relicOf(x.id).name} ${ROMAN[x.tier - 1]} verkaufen (+${Math.floor(x.paid / 2)})</button>`,
+            )}
+            <button class="tag rel" @click=${() => (resolvePending(run, -1), upd())}>Auslassen</button>
+          </div>
+        </div>`
+      : ''}
     <div class="row logrow">${logButtons()}</div>
-    <button class="tbtn pri" @click=${next}>Weiter</button>
+    <button class="tbtn pri" ?disabled=${!!run.pending} @click=${next}>Weiter</button>
   </div>`;
 }
 
@@ -383,6 +465,7 @@ function shopScreen(run: Run) {
     ${status(run)}
     ${progress(run)}
     <h1>Shop</h1>
+    ${relicBar(run)}
     <div class="cards shop">
       ${run.shop.map((o, i) => {
         const inf = offerInfo(o), why = o.sold ? null : canBuy(run, i);
@@ -395,7 +478,7 @@ function shopScreen(run: Run) {
           ${o.sold
             ? html`<em>gekauft</em>`
             : html`<div class="buyrow">
-                <button class="pri" ?disabled=${!!why && why !== 'Zu wenig Gold'} @click=${() => doBuy(i)}>${icon('coin')}${o.price}</button>
+                <button class="pri" ?disabled=${!!why && why !== 'Zu wenig Gold' && why !== 'Reliktleiste voll'} @click=${() => doBuy(i)}>${icon('coin')}${o.price}</button>
                 <button class="lockb ${o.locked ? 'on' : ''}" aria-label=${o.locked ? 'Entsperren' : 'Sperren'} @click=${() => {
                   toggleLock(run, i);
                   upd();

@@ -78,7 +78,7 @@ function showTableDice(r: Roll, dur: number) {
       });
       if (t < 1) requestAnimationFrame(step);
       else {
-        for (let i = 0; i < Math.min(nA, r.dd.length); i++) (r.ad[i]! > r.dd[i]! ? cu[nA + i]! : cu[i]!).classList.add('lost');
+        for (let i = 0; i < Math.min(nA, r.dd.length); i++) (r.ad[i]! > r.dd[i]! || (r.tie && r.ad[i] === r.dd[i]) ? cu[nA + i]! : cu[i]!).classList.add('lost');
         tres.textContent = `Angreifer −${r.la} · Verteidiger −${r.ld}`;
         res();
       }
@@ -112,7 +112,7 @@ function showDice(r: Roll, an: string, dn: string, dur: number) {
     c.style.transform = `rotateX(${rx + 720 + (i % 2) * 360}deg) rotateY(${ry + 360 + (i % 3) * 360}deg)`;
   });
   return sleep(reduced ? 60 : dur).then(() => {
-    for (let i = 0; i < Math.min(r.ad.length, r.dd.length); i++) (r.ad[i]! > r.dd[i]! ? cd[i]! : ca[i]!).classList.add('lost');
+    for (let i = 0; i < Math.min(r.ad.length, r.dd.length); i++) (r.ad[i]! > r.dd[i]! || (r.tie && r.ad[i] === r.dd[i]) ? cd[i]! : ca[i]!).classList.add('lost');
     $('trRes').textContent = `Angreifer −${r.la} · Verteidiger −${r.ld}`;
   });
 }

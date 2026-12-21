@@ -9,7 +9,8 @@ import { openCards } from './dialogs.ts';
 import { screen } from './dock.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { missionProgress, moveDepth, nextWaveSize } from '../run/battle.ts';
+import { autoPlace, missionProgress, moveDepth, nextPlace, nextWaveSize } from '../run/battle.ts';
+import { buildingOf } from '../run/data.ts';
 import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
 const SPEEDS = ['Langsam', 'Normal', 'Schnell'];
@@ -38,6 +39,10 @@ export class KkCommand extends DockedElement {
       O = orb(() => {}, icon('round'), pl.name, 'wait', true);
       L = sat(A.skipAI, icon('skip'), 'Überspringen');
       Rt = sat(A.cycleSpeed, icon('next'), SPEEDS[opt.speed]!);
+    } else if (G.battle && G.phase === 'reinforce' && nextPlace() >= 0) {
+      const id = S.run!.buildings[nextPlace()]!;
+      O = orb(autoPlace, icon('check'), 'Automatisch');
+      hint = html`<span class="full">Setze ${buildingOf(id).name}: tippe ein eigenes Gebiet</span>`;
     } else if (G.phase === 'reinforce') {
       const set = findSet(pl.cards), lost = (G.recap || []).filter((e) => e.type === 'att' && e.won && e.q === G.cur).length;
       O = orb(A.reinforceAll, G.left, G.sel >= 0 && G.owner[G.sel] === G.cur ? 'Alle hierhin' : 'Armeen setzen');
@@ -129,7 +134,7 @@ export class KkCall extends DockedElement {
     const B = G!.battle, tag = (t: number) => (B ? `${t === B.capital ? 'Hauptstadt · ' : ''}${TERRAIN_NAMES[B.terrain[t]!]}${B.coast[t] ? ', Küste' : ''}${B.waves.includes(t) ? ` · Welle ${nextWaveSize()} nächste Runde` : ''}${B.unrest.some((u) => u.t === t) ? ' · Unruhe' : ''}` : '');
     if (d < 0) return html`<b>${nm(a)}</b><span>${G!.armies[a]} Armeen${B ? ' · ' + tag(a) : ''}</span>`;
     if (G!.phase === 'attack')
-      return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}${B ? ` · ${tag(d)}` : `, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %`}</span>`;
+      return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}${B && G!.armies[a]! < G!.armies[d]! ? ' · Unterzahl' : ''}${B ? ` · ${tag(d)}` : `, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %`}</span>`;
     return html`<b>${nm(a)} nach ${nm(d)}</b><span>${G!.armies[a]! - 1} verfügbar</span>`;
   }
 }

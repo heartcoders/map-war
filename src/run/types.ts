@@ -12,7 +12,7 @@ export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
 export type BossId = 'kriegsherr';
 /** Gegner-Boni ab Akt 2 */
 export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
-export type OfferKind = 'general' | 'relic' | 'order';
+export type OfferKind = 'general' | 'relic' | 'order' | 'building';
 export type Outcome = 'sieg' | 'teil' | 'niederlage';
 
 export interface Volk {
@@ -66,7 +66,31 @@ export interface RelicDef {
   text: string;
   /** Nachteil, getrennt angezeigt */
   haken?: string;
+  /** Eigene Texte je Stufe; sonst werden die Zahlen in text und haken mit der Stufe malgenommen */
+  tt?: (tier: number) => { text: string; haken?: string };
+  /** Nachteil in mods wächst nicht mit der Stufe */
+  fix?: boolean;
   mods: Mods;
+}
+
+export interface OwnedRelic {
+  id: string;
+  /** Stufe 1 bis RELIC_MAX_TIER, jede Stufe wirkt wie ein weiteres Exemplar */
+  tier: number;
+  /** Bisher bezahlt (Belohnungen zählen mit ihrem Shoppreis); Verkauf bringt die Hälfte */
+  paid: number;
+  /** Gewachsener Wert (Heldenlied: Gold je Gefecht) */
+  grow?: number;
+}
+
+/** Bau: wird zu Beginn jedes Gefechts auf ein eigenes Gebiet gesetzt */
+export interface BuildingDef {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  text: string;
+  /** Kürzel auf der Karte */
+  mark: string;
 }
 
 export interface OrderDef {
@@ -138,6 +162,8 @@ export interface Pay {
   lootN: number;
   /** Steuern zu Beginn */
   tax: number;
+  /** Weitere Posten am Gefechtsende, z. B. Heldenlied oder Mine */
+  extra?: [string, number][];
 }
 
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
@@ -153,7 +179,11 @@ export interface Run {
   stats: Stats;
   gold: number;
   generals: OwnedGeneral[];
-  relics: string[];
+  relics: OwnedRelic[];
+  /** Belohnungs-Relikt, das wegen voller Reliktleiste auf eine Entscheidung wartet */
+  pending: { id: string; paid: number } | null;
+  /** Bauten (Ids, Doppelte erlaubt) */
+  buildings: string[];
   orders: string[];
   missions: MissionOffer[];
   mission: MissionOffer | null;
@@ -220,6 +250,16 @@ export interface Battle {
   storms: number;
   /** Befehlskarten, die schon gespielt wurden */
   used: string[];
+  /** Laufender Angriff „a-d“ und ob er in Unterzahl begann (einmal je Angriff festgestellt) */
+  uzAt?: string;
+  uz?: boolean;
+  /** Todesmut: so viele weitere Angriffe in diesem Zug zählen als Unterzahl */
+  mut?: number;
+  /** Gebiet je Bau (Index wie run.buildings, -1 = noch nicht gesetzt) und ob er gefallen ist */
+  place?: number[];
+  razed?: boolean[];
+  /** Wie oft Relikte und Bauten ausgelöst haben (Anzeige und Simulation) */
+  trig?: Record<string, number>;
   /** Ergebnis, sobald das Gefecht vorbei ist */
   outcome?: Outcome;
 }

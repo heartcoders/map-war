@@ -11,13 +11,15 @@
  *   Mission zufällig, in Elitegefechten Halten, wenn angeboten;
  *   Beförderung zufällig, im Shop immer das billigste bezahlbare Angebot, Relikte und Generäle zuerst
  *   (Befehlskarten kauft der Bot nicht, weil er sie nicht spielt), kein Neuwürfeln.
+ *   Bauten setzt der Bot automatisch; bei voller Reliktleiste kauft er keine neuen Relikte.
+ *   Am Ende: wie oft Relikte und Bauten ausgelöst haben und in wie vielen Runs sie dabei waren.
  *
  * „Überstanden“: der Run geht weiter (Sieg oder Teilerfolg; in Elite- und Bossgefechten nur Sieg).
  * „Gold im Sieg“: Gold aus dem Gefecht samt Missionsbonus, nur über die Siege gemittelt.
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, moveDepth, startBattle } from '../src/run/battle.ts';
+import { ME, attackable, autoPlace, moveDepth, startBattle } from '../src/run/battle.ts';
 import { UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
 import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
@@ -139,6 +141,7 @@ async function botTurn() {
 /** Gefecht starten und mit dem Bot zu Ende spielen; false bei Abbruch (Zeitlimit). */
 async function fight() {
   startBattle();
+  autoPlace();
   const G = S.G!;
   G.fast = true;
   if (BOT === 'ki') {
@@ -212,6 +215,15 @@ function shopBot(run: Run) {
   }
 }
 
+/** Auslöser je Relikt und Bau über alle Gefechte, und in wie vielen Runs sie gekauft wurden */
+const TRIG: Record<string, number> = {}, OWNED: Record<string, number> = {};
+function tally() {
+  for (const [k, v] of Object.entries(S.G?.battle?.trig || {})) TRIG[k] = (TRIG[k] || 0) + v;
+}
+function owned(run: Run) {
+  for (const id of new Set([...run.relics.map((r) => r.id), ...run.buildings])) OWNED[id] = (OWNED[id] || 0) + 1;
+}
+
 async function playRun(seed: number): Promise<RunOut> {
   Math.random = rng(seed * 7919 + 1);
   const r = rng(seed * 104729 + 3), run = (S.run = newRun(seed));
@@ -224,11 +236,12 @@ async function playRun(seed: number): Promise<RunOut> {
     chooseMission(run, isPflicht(run.n, run.length) && h >= 0 ? h : r() < 0.5 ? 0 : 1);
     const g0 = run.gold;
     if (!(await fight())) return { ...out, stuck: true };
-    if (run.result!.outcome === 'niederlage') return out;
+    tally();
+    if (run.result!.outcome === 'niederlage') return (owned(run), out);
     const res = run.result!;
     out.gold.push({ n: run.n, g: run.gold - g0, earned: res.earned, bonus: res.bonus, sold: res.sold ?? 0 });
     afterResult(run, r);
-    if (run.stage === 'won') return { ...out, won: true };
+    if (run.stage === 'won') return (owned(run), { ...out, won: true });
     if (run.stage === 'promo') promote(run, (r() * run.promo.length) | 0, r);
     const k = shopBot(run);
     if (run.n < 5) out.bought5 += k;
@@ -237,7 +250,7 @@ async function playRun(seed: number): Promise<RunOut> {
 }
 
 if (process.argv.includes('--run')) {
-  console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot halter, Beförderung zufällig, Shop: billigstes Angebot\n`);
+  console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot ${BOT}, Beförderung zufällig, Shop: billigstes Angebot\n`);
   const runs: RunOut[] = [];
   for (let s = 1; s <= SEEDS; s++) runs.push(await playRun(s));
   const ok = runs.filter((x) => !x.stuck), N = ok.length, act1 = actRange(0, S.run!.length)[1];
@@ -262,6 +275,8 @@ if (process.argv.includes('--run')) {
     ['Abbrüche', String(runs.length - N).padStart(6)],
   ];
   for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
+  console.log('\nRelikte und Bauten: in wie vielen Runs gekauft, Auslöser gesamt');
+  for (const id of [...new Set([...Object.keys(OWNED), ...Object.keys(TRIG)])].sort()) console.log(`${id.padEnd(14)} ${String(OWNED[id] || 0).padStart(5)} Runs ${String(TRIG[id] || 0).padStart(7)} Auslöser`);
   Math.random = realRandom;
   process.exit(0);
 }

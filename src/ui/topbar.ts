@@ -8,7 +8,8 @@ import { openCards, openMenu } from './dialogs.ts';
 import { screen } from './dock.ts';
 import { icon, type IconName } from './icons.ts';
 import { bus } from '../bus.ts';
-import { openOrders } from './run.ts';
+import { openOrders, openRelics } from './run.ts';
+import { RELIC_SLOTS } from '../run/data.ts';
 
 /** Kopfleiste (#top): Kartenname in der Werkstatt, Reihenfolge und Vorräte im Spiel. */
 export class KkTopbar extends DockedElement {
@@ -42,6 +43,7 @@ export class KkTopbar extends DockedElement {
           ['army', arm, 'Armeen'],
           ['coin', S.run!.gold + B.earned, 'Gold'],
           ['scroll', S.run!.orders.length, 'Befehle'],
+          ['star', `${S.run!.relics.length}/${RELIC_SLOTS}`, 'Relikte'],
           ['round', `${Math.min(G.turn, B.limit)}/${B.limit}`, 'Zug'],
         ]
       : [
@@ -70,7 +72,7 @@ export class KkTopbar extends DockedElement {
         ${res.map(([ic, v, l]) => {
           const n = typeof v === 'number' ? v : parseInt(v), bump = this.resPrev[l] !== undefined && this.resPrev[l] !== n;
           this.resPrev[l] = n;
-          return html`<button class="rs ${bump ? 'bump' : ''}" aria-label="${l}: ${v}" @click=${() => (l === 'Karten' ? openCards() : l === 'Befehle' ? openOrders() : bus.toast(`${l}: ${v}`))}>${icon(ic)}${v}</button>`;
+          return html`<button class="rs ${bump ? 'bump' : ''}" aria-label="${l}: ${v}" @click=${() => (l === 'Karten' ? openCards() : l === 'Befehle' ? openOrders() : l === 'Relikte' ? openRelics() : bus.toast(`${l}: ${v}`))}>${icon(ic)}${v}</button>`;
         })}
       </div>`;
   }
