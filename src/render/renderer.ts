@@ -2,12 +2,11 @@ import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { ME, nextWaveSize } from '../run/battle.ts';
-import { UNREST_NEED } from '../run/data.ts';
 import { SK, type Skin } from '../skins.ts';
 import { INS, S, alive, flags, isGame, view } from '../state.ts';
 import type { Ev } from '../types.ts';
 import { clamp, hex, mixc, reduced, type RGB } from '../util.ts';
-import { stepCam } from './camera.ts';
+import { stepCam, vis } from './camera.ts';
 import { R } from './ctx.ts';
 import { gest } from './gesture.ts';
 import { glowCv, ov, renderOv, tintCv } from './overlay.ts';
@@ -280,15 +279,19 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
-/** Beschriftung unter einer Markierung, mit Kontur für die Lesbarkeit. */
-function label(tx: string, x: number, y: number, MK: number, col: string) {
-  const C = R.C;
-  C.font = `700 ${Math.round(13 * MK + 3)}px ${SK().font}`;
+/** Beschriftung einer Markierung, mit Kontur und innerhalb des sichtbaren Bereichs; pad = Platz links (Fackel). Gibt die linke Kante zurück. */
+function label(tx: string, x: number, y: number, MK: number, col: string, pad = 0) {
+  const C = R.C, v = vis(), fs = Math.round(13 * MK + 3);
+  C.font = `700 ${fs}px ${SK().font}`;
+  const hw = C.measureText(tx).width / 2, m = 4;
+  x = clamp(x, v.x + hw + pad + m, Math.max(v.x + hw + pad + m, v.x + v.w - hw - m));
+  y = clamp(y, v.y + fs, Math.max(v.y + fs, v.y + v.h - fs));
   C.lineWidth = 3;
   C.strokeStyle = SK().ink;
   C.strokeText(tx, x, y);
   C.fillStyle = col;
   C.fillText(tx, x, y);
+  return [x - hw, y] as const;
 }
 
 /** Kleine Fackel als Zeichen für Unruhe. */
@@ -313,7 +316,25 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
   const C = R.C, G = S.G!, B = G.battle!;
   if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.dirty = true;
   C.save();
-  const wave = B.waves.length && !G.over ? `Welle ${nextWaveSize()} · nächste Runde` : '';
+  // Kleine Bildschirme: kurze Beschriftungen
+  const small = R.cv.clientWidth < 480, ws = B.waves.length && !G.over ? nextWaveSize() : 0;
+  const wave = small ? `Welle ${ws}` : `Welle ${ws} · nächste Runde`;
+  // Beschriftungen stehen unter dem Armee-Abzeichen, mehrere Zeilen je Gebiet untereinander
+  const row: Record<number, number> = {}, below = (t: number, y: number) => y + (31 + 16 * (row[t] = (row[t] ?? -1) + 1)) * MK;
+  if (!G.over)
+    for (const u of B.unrest) {
+      const [x, y] = Sx(u.t), k = reduced ? 0 : Math.sin(tm * 4 + u.t) * 0.5 + 0.5;
+      C.strokeStyle = '#f2c14e';
+      C.globalAlpha = 0.6 + 0.4 * k;
+      C.lineWidth = 2.6;
+      C.beginPath();
+      C.arc(x, y, 23 * MK, 0, 7);
+      C.stroke();
+      C.globalAlpha = 1;
+      const tx = small ? `Unruhe ${u.left}` : `Unruhe · ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}`;
+      const [lx, ly] = label(tx, x + 6 * MK, below(u.t, y), MK, '#f2c14e', 14 * MK);
+      torch(lx - 8 * MK, ly - 4 * MK, MK, k);
+    }
   for (const t of B.waves) {
     const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5, mine = G.owner[t] === ME;
     if (mine) {
@@ -334,24 +355,10 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     C.stroke();
     C.setLineDash([]);
     C.globalAlpha = 1;
-    label(wave, x, y + 36 * MK, MK, '#ff8a7a');
-    if (mine) label('greift dich an', x, y + 36 * MK + 13 * MK + 4, MK, '#ff5a4a');
+    // Trifft die Welle dich, ist die Zeile kräftiger rot; auf großen Schirmen mit Zusatzzeile
+    if (wave) label(wave, x, below(t, y), MK, mine ? '#ff5a4a' : '#ff8a7a');
+    if (mine && !small) label('greift dich an', x, below(t, y), MK, '#ff5a4a');
   }
-  // Unruhe: gelber Ring, Fackel und Beschriftung über dem Gebiet (Wellen stehen darunter)
-  if (!G.over)
-    for (const u of B.unrest) {
-      const [x, y] = Sx(u.t), k = reduced ? 0 : Math.sin(tm * 4 + u.t) * 0.5 + 0.5;
-      C.strokeStyle = '#f2c14e';
-      C.globalAlpha = 0.6 + 0.4 * k;
-      C.lineWidth = 2.6;
-      C.beginPath();
-      C.arc(x, y, 23 * MK, 0, 7);
-      C.stroke();
-      C.globalAlpha = 1;
-      const tx = `Unruhe · ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'} · braucht ${UNREST_NEED}`, ly = y - 33 * MK;
-      label(tx, x + 6 * MK, ly, MK, '#f2c14e');
-      torch(x + 6 * MK - C.measureText(tx).width / 2 - 8 * MK, ly - 4 * MK, MK, k);
-    }
   if (B.shield >= 0 && G.turn <= B.shieldUntil) {
     const [x, y] = Sx(B.shield);
     C.strokeStyle = '#9fd8ff';
