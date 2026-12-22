@@ -590,8 +590,8 @@ function payOccupation() {
   log(`Besatzungssold: +${g} Gold für ${held.length} gehaltene ${held.length === 1 ? 'Eroberung' : 'Eroberungen'}`);
 }
 
-/** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. */
-export const keepsAlive = (p: number) => !!B() && p === B()!.horde;
+/** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. Die Freien Lande sind kein Gegner, der ausscheiden könnte. */
+export const keepsAlive = (p: number) => !!B() && (p === B()!.horde || p === B()!.neutral);
 
 /** Zug überspringen (Waffenruhe, keine Gebiete, Freie Lande)? Die Horde zieht nie selbst, sie greift nur mit angekündigten Wellen an. */
 export function skipTurn(p: number) {
@@ -782,7 +782,7 @@ function landWave(t: number, size: number): boolean {
   repWave(t, own, size, before, `überrannt, ${G.armies[t]} ${HORDE_NAME} besetzen es`, fights, mods);
   log(`${HORDE_NAME} überrennen ${P.T[t]!.name}`, false);
   if (own === ME) raze(t);
-  if (own >= 0 && own !== ME && !terrOf(own).length && own !== b.horde) G.players[own]!.alive = false;
+  if (own >= 0 && own !== ME && !terrOf(own).length && !keepsAlive(own)) G.players[own]!.alive = false;
   if (t === b.capital) {
     finishBattle('niederlage');
     return true;

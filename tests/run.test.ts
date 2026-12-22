@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
-import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
+import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
   ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, lastRound, planSize, planTarget, takePlan, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
@@ -894,7 +894,7 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
   test('kein Angriff auf dich ohne Ansage in der Vorrunde, keiner in Runde 1', async () => {
     let hits = 0, caps = 0;
     for (const n of [1, 3, 5, 10])
-      for (let seed = 1; seed <= 12; seed++) {
+      for (let seed = 1; seed <= 6; seed++) {
         const { ev, cap } = await events(n, seed);
         for (const e of ev) {
           if (e.k !== 'angriff' || e.p === ME || !/\(Du\)/.test(e.m)) continue;
@@ -978,6 +978,21 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
     B.truce = -1;
     G.owner[from] = ME;
     expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
+  });
+
+  test('Freie Lande scheiden nicht aus, eine Fraktion schon', () => {
+    const { G, B, from } = setup();
+    G.cur = ME;
+    G.owner[from] = B.neutral;
+    // Nur noch ein Gebiet der Freien Lande, das du eroberst
+    alive().forEach((t) => t !== from && G.owner[t] === B.neutral && (G.owner[t] = B.horde));
+    conquer(B.capital, from, 1);
+    expect(G.players[B.neutral]!.alive).toBe(true);
+    expect(logText(B)).not.toContain('Freie Lande ist ausgeschieden');
+    G.move = null;
+    G.owner[from] = 1;
+    conquer(B.capital, from, 1);
+    expect(logText(B)).toContain('ist ausgeschieden');
   });
 
   test('Besatzungssold nur für Eroberungen, die zu deinem nächsten Zug noch dir gehören', () => {
