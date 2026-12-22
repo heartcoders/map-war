@@ -788,6 +788,7 @@ export function bossStep(): [number, number] | null {
   const own = terrOf(b.boss);
   if (!own.length) return null;
   const s = own.reduce((x, y) => (G.armies[y]! > G.armies[x]! ? y : x));
+  repEnd(res);
   if (G.armies[s]! < 2) return null;
   const d = distFrom(P, b.capital);
   const next = P.adj[s]!.filter((v) => d[v]! < d[s]!).sort((x, y) => d[x]! - d[y]!)[0];
