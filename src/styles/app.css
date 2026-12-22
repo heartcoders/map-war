@@ -438,6 +438,7 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 #phase em{display:block;font-style:normal;font-size:13px;margin-top:6px;color:var(--ink);text-shadow:0 1px 4px #000,0 0 10px #000}
 [data-skin=medieval] .rsheet h1{text-transform:uppercase;letter-spacing:.08em;color:#ecd9a8}
 [data-skin=medieval] .rcard,[data-skin=medieval] .rsheet.bottom{background:var(--pn);border-color:#5b5038}
+[data-skin=medieval] .rsheet.bottom .rfoot,[data-skin=medieval] #mBtns.stick{background:var(--pn)}
 [data-skin=medieval] .offer.r0{border-color:#b8975a}
 [data-skin=medieval] .title .tbtn.pri{align-items:center}
 @media(max-width:520px){.cards.two{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.rcard{min-height:0}.offer{min-height:170px}}
