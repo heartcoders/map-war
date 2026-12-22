@@ -560,6 +560,7 @@ export function onArmies(t: number) {
 
 /** Zu Beginn einer Runde: Unruhe niederschlagen oder 1 Armee verlieren; bei 0 fällt das Gebiet ab. */
 export function tickUnrest() {
+  repRound();
   const b = B()!, G = S.G!, P = S.P!, keep: typeof b.unrest = [];
   for (const u of b.unrest) {
     const nm = P.T[u.t]!.name;
