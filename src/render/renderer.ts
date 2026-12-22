@@ -374,7 +374,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
       const to = planTarget(pl);
       if (to < 0) continue;
       const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to), hit = G.owner[to] === ME, dx = bx - ax, dy = by - ay, bend = Math.min(0.11, 35 / Math.max(1, Math.hypot(dx, dy)));
-      label(`${hit ? 'Angriff' : 'Marsch'} ${planSize(pl)}`, (ax + bx) / 2 + dy * bend, (ay + by) / 2 - dx * bend, MK, hit ? '#ffb3a6' : '#f0e6cd');
+      label(`${hit ? 'Angriff' : 'Marsch'} ${planSize(pl)}`, (ax + bx) / 2 - dy * bend, (ay + by) / 2 + dx * bend, MK, hit ? '#ffb3a6' : '#f0e6cd');
     }
   for (const t of B.waves) {
     const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5, mine = G.owner[t] === ME;
