@@ -12,7 +12,7 @@ import {
 } from '../src/run/run.ts';
 import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
-import { rng } from '../src/util.ts';
+import { NAME_BLOCK, SY1, rng, rollName } from '../src/util.ts';
 
 describe('Kronenfeldzug: Karten', () => {
   test('frische Karte mit 12–20 Gebieten in 2–3 Regionen', () => {
@@ -780,6 +780,19 @@ describe('Kronenfeldzug: Pflichtmissionen', () => {
     const b2 = battleFor(44, 10);
     for (const t of terrOf(b2.B.boss)) b2.G.owner[t] = b2.B.neutral;
     expect(missionDone()).toBe(true);
+  });
+});
+
+describe('Namen', () => {
+  test('10.000 Namen ohne gesperrte, keine Silbe „Ered“', () => {
+    for (const w of ['mordor', 'gondor', 'eriador', 'lorien', 'moria', 'andor', 'valmar']) expect(NAME_BLOCK.has(w)).toBe(true);
+    expect(SY1).not.toContain('Ered');
+    const r = rng(7), hits: string[] = [];
+    for (let i = 0; i < 10000; i++) {
+      const nm = rollName(i % 5 === 0, r);
+      if (NAME_BLOCK.has(nm.toLowerCase()) || /^ered/i.test(nm)) hits.push(nm);
+    }
+    expect(hits).toEqual([]);
   });
 });
 

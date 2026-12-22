@@ -43,10 +43,23 @@ export function canvas(w: number, h: number): HTMLCanvasElement {
 
 export const RCOL = ['#d1495b', '#edae49', '#66a182', '#2a9d8f', '#8d6a9f', '#e07a5f', '#4f77b8', '#a3b18a', '#c9a227', '#b56576', '#6d9dc5', '#9c6644'];
 export const AINAMES = ['Fürst Morvan', 'Königin Elara', 'Graf Dorlin', 'Herzogin Ysra', 'Lord Talos'];
-export const SY1 = ['Ar', 'Bel', 'Cal', 'Dor', 'El', 'Fen', 'Gal', 'Har', 'Il', 'Kar', 'Lor', 'Mor', 'Nar', 'Os', 'Ral', 'Sil', 'Tal', 'Ul', 'Val', 'Wen', 'Ered', 'Thar', 'Ost', 'Mir', 'Bre', 'Gon', 'Ro', 'Hel', 'An', 'Eri', 'Fal', 'Nor'];
+export const SY1 = ['Ar', 'Bel', 'Cal', 'Dor', 'El', 'Fen', 'Gal', 'Har', 'Il', 'Kar', 'Lor', 'Mor', 'Nar', 'Os', 'Ral', 'Sil', 'Tal', 'Ul', 'Val', 'Wen', 'Thar', 'Ost', 'Mir', 'Bre', 'Gon', 'Ro', 'Hel', 'An', 'Fal', 'Nor'];
 export const SY2 = ['ador', 'mar', 'heim', 'wald', 'gard', 'dun', 'ith', 'ond', 'ia', 'fels', 'tal', 'rim', 'eth', 'burg', 'an', 'dor', 'wyn', 'hall', 'au', 'stein'];
 export const RSUF = ['land', 'reich', 'mark', 'lande', 'ien'];
 export const pickOf = <T>(a: T[], r: () => number): T => a[(r() * a.length) | 0]!;
+
+/** Namen aus fremden Welten (Tolkien und andere) und belastete Namen, die sich aus den Silben ergeben könnten */
+export const NAME_BLOCK = new Set([
+  'mordor', 'gondor', 'eriador', 'lorien', 'moria', 'andor', 'valmar', 'arador', 'galador', 'galdor', 'uldor', 'falmar', 'silmar', 'hareth', 'arien', 'arwyn', 'morwyn',
+  'falador', 'taldor', 'valdor', 'breland', 'valheim', 'morheim', 'elwyn', 'ostmark', 'ostland',
+]);
+/** Zufälliger Name für ein Gebiet oder eine Region; gesperrte Namen werden neu gewürfelt. */
+export function rollName(region: boolean, r: () => number): string {
+  for (;;) {
+    const nm = pickOf(SY1, r) + pickOf(region ? RSUF : SY2, r);
+    if (!NAME_BLOCK.has(nm.toLowerCase())) return nm;
+  }
+}
 
 export function lsGet(k: string): string | null {
   try {

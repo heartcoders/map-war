@@ -1,6 +1,6 @@
 import { bus, redraw } from '../bus.ts';
 import { S, alive, newTerr, opt } from '../state.ts';
-import { SY1, SY2, canvas, pickOf, rng } from '../util.ts';
+import { canvas, rng, rollName } from '../util.ts';
 import type { Project, ProjectFile } from '../types.ts';
 import { autoRegions, computeAdj, computeInfo, genName } from './analysis.ts';
 import { detect, rle, unrle } from './detect.ts';
@@ -167,7 +167,7 @@ export function demo() {
   g.fillStyle = '#3b2a1a';
   g.textAlign = 'center';
   S.nameR = rng(w.sx.length);
-  for (let j = 0; j < w.sx.length; j += 2) g.fillText(pickOf(SY1, S.nameR) + pickOf(SY2, S.nameR), w.sx[j]!, w.sy[j]!);
+  for (let j = 0; j < w.sx.length; j += 2) g.fillText(rollName(false, S.nameR), w.sx[j]!, w.sy[j]!);
   setImage(c, DEMO_NAME);
 }
 
