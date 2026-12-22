@@ -76,6 +76,7 @@ function pickVolk(id: (typeof VOELKER)[number]['id']) {
 }
 
 function pickMission(i: number) {
+  if (i < 0) return;
   chooseMission(R(), i);
   startBattle();
   upd();
@@ -87,6 +88,7 @@ function next() {
 }
 
 function pickPromo(i: number) {
+  if (i < 0) return;
   promote(R(), i);
   upd();
 }
@@ -129,6 +131,17 @@ function nextBattle() {
 }
 
 /* ---------- Bausteine ---------- */
+
+/** Gewählte Karte auf Missionswahl und Beförderung, bis der Knopf in der Fußleiste sie bestätigt */
+let choice = { key: '', i: -1 };
+const choiceKey = (run: Run) => `${run.seed}:${run.n}:${run.stage}`;
+const chosen = (run: Run) => (choice.key === choiceKey(run) ? choice.i : -1);
+const choose = (run: Run, i: number) => {
+  choice = { key: choiceKey(run), i };
+  bus.dock();
+};
+/** Fußleiste mit der Hauptaktion eines Bildschirms */
+const foot = (body: unknown) => html`<div class="rfoot">${body}</div>`;
 
 const RARITY_CLS = ['r0', 'r1', 'r2', 'r3'];
 const ROMAN = ['I', 'II', 'III', 'IV'];
@@ -351,7 +364,7 @@ function volkScreen() {
 }
 
 function missionScreen(run: Run) {
-  const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length);
+  const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length), sel = chosen(run);
   return html`<div class="rsheet">
     ${status(run)} ${progress(run)}
     <h1>Gefecht ${run.n}${boss ? ': Boss' : elite ? ': Elite' : ''}</h1>
@@ -370,18 +383,19 @@ function missionScreen(run: Run) {
           </div>
           <p class="pflicht">Pflichtmission: ${BOSSES[bossOf(run)].mission}. Wer sie verfehlt, verliert den Run.</p>
           <p class="mute">Vor dem Boss gibt es keine Missionswahl. Auch die Hauptstadt muss stehen bleiben.</p>
-          <button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`
+          ${foot(html`<button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`)}`
       : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
           <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
           <div class="cards two">
             ${run.missions.map(
-              (m, i) => html`<button class="rcard" @click=${() => pickMission(i)}>
+              (m, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
                 <b>${MISSIONS[m.id].name}</b>
                 <span>${missionText(m)}</span>
                 <span class="plus">${MISSIONS[m.id].lohn}: ${missionGold(run, m)} Gold${m.id === 'region' ? ' + Relikt' : ''}</span>
               </button>`,
             )}
-          </div>`}
+          </div>
+          ${foot(html`<button class="tbtn pri" ?disabled=${sel < 0} @click=${() => pickMission(sel)}>${sel < 0 ? 'Mission wählen' : 'In die Schlacht'}</button>`)}`}
   </div>`;
 }
 
@@ -436,12 +450,12 @@ function resultScreen(run: Run) {
         </div>`
       : ''}
     <div class="row logrow">${logButtons()}</div>
-    <button class="tbtn pri" ?disabled=${!!run.pending} @click=${next}>Weiter</button>
+    ${foot(html`<button class="tbtn pri" ?disabled=${!!run.pending} @click=${next}>Weiter</button>`)}
   </div>`;
 }
 
 function promoScreen(run: Run) {
-  const e = eff(run);
+  const e = eff(run), sel = chosen(run);
   return html`<div class="rsheet">
     ${status(run)}
     ${progress(run)}
@@ -449,13 +463,14 @@ function promoScreen(run: Run) {
     <p class="mute">${run.result?.outcome === 'teil' ? 'Teilerfolg: weniger Auswahl als nach einem Sieg. ' : ''}Wähle eine Verbesserung.</p>
     <div class="cards">
       ${run.promo.map(
-        (o, i) => html`<button class="rcard" @click=${() => pickPromo(i)}>
+        (o, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
           <b>${STAT_NAMES[o.stat]} +${o.v}</b>
           <span>${STAT_INFO[o.stat]}</span>
           <small>jetzt ${e[o.stat]}</small>
         </button>`,
       )}
     </div>
+    ${foot(html`<button class="tbtn pri" ?disabled=${sel < 0} @click=${() => pickPromo(sel)}>${sel < 0 ? 'Verbesserung wählen' : 'Befördern'}</button>`)}
   </div>`;
 }
 
@@ -487,11 +502,11 @@ function shopScreen(run: Run) {
         </div>`;
       })}
     </div>
-    <div class="row shoprow">
+    <p class="mute small">Gesperrte Angebote bleiben für den nächsten Shop liegen. Zwei gleiche Generäle derselben Stufe werden automatisch zusammengelegt. Generäle im Pool: ${GENERALS.length}.</p>
+    ${foot(html`<div class="row shoprow">
       <button @click=${doReroll} ?disabled=${run.gold < rc}>${icon('reroll')}Neu würfeln (${rc})</button>
       <button class="pri" @click=${nextBattle}>Nächstes Gefecht ${icon('next')}</button>
-    </div>
-    <p class="mute small">Gesperrte Angebote bleiben für den nächsten Shop liegen. Zwei gleiche Generäle derselben Stufe werden automatisch zusammengelegt. Generäle im Pool: ${GENERALS.length}.</p>
+    </div>`)}
   </div>`;
 }
 
@@ -503,8 +518,8 @@ function endScreen(run: Run, won: boolean) {
     <div class="hist">
       ${run.history.map((h) => html`<span class="h ${h.outcome}" title="Gefecht ${h.n}: ${OUT[h.outcome]}">${h.n}</span>`)}
     </div>
-    <button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
-    <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>
+    ${foot(html`<button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
+      <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>`)}
   </div>`;
 }
 
