@@ -163,6 +163,8 @@ export interface BattleResult {
   parts?: Pay;
   /** Missionsstand am Gefechtsende, z. B. „Region 4/5“ */
   progress?: string;
+  /** Mission Region verfehlt: fehlende Gebiete mit Besitzer und Armeen */
+  missing?: string;
 }
 
 /** Gold aus einem Gefecht nach Quelle */

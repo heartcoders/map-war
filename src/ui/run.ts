@@ -428,6 +428,7 @@ function resultScreen(run: Run) {
     ${r.outcome !== 'niederlage' && run.n < run.length ? progress(run) : ''}
     <h1>${OUT[r.outcome]}</h1>
     ${r.progress ? html`<p class="prog-line">${r.progress}</p>` : ''}
+    ${r.missing ? html`<p class="miss">Dir fehlten: ${r.missing}</p>` : ''}
     <p class="mute">
       ${r.outcome === 'niederlage'
         ? r.reason === 'pflicht'

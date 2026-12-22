@@ -873,6 +873,7 @@ export function finishBattle(outcome: Outcome) {
   }
   const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');
   res.progress = progress;
+  if (missing().length) res.missing = missingText();
   if (b.pay) res.parts = { ...b.pay };
   repEnd(res);
   if (outcome === 'niederlage') res.reason = G.owner[b.capital] === ME ? 'pflicht' : 'hauptstadt';
