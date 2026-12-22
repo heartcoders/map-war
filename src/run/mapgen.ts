@@ -105,11 +105,11 @@ export function battleLayout(run: Run) {
   return L;
 }
 
-/** Zielregion auf der Karte S.P: größter Anteil in deinen Gebieten mine, bei Gleichstand die kleinere. */
+/** Zielregion auf der Karte S.P: die mit den wenigsten Gebieten, die dir noch fehlen, bei Gleichstand die mit deinem größeren Anteil. */
 export function pickRegion(mine: number[]): RegionGoal | undefined {
   const P = S.P!, own = (m: number[]) => m.filter((t) => mine.includes(t)).length;
   const L = P.R.map((_, i) => ({ i, m: regMembers(i) })).filter((x) => x.m.length);
-  L.sort((a, b) => own(b.m) / b.m.length - own(a.m) / a.m.length || a.m.length - b.m.length || a.i - b.i);
+  L.sort((a, b) => (a.m.length - own(a.m)) - (b.m.length - own(b.m)) || own(b.m) / b.m.length - own(a.m) / a.m.length || a.i - b.i);
   const g = L[0];
   return g && { i: g.i, name: P.R[g.i]!.name, bonus: P.R[g.i]!.bonus, gebiete: g.m.map((t) => P.T[t]!.name), own: own(g.m) };
 }

@@ -806,7 +806,7 @@ describe('Kronenfeldzug: Zielregion', () => {
     return run;
   };
 
-  test('steht beim Angebot fest und ist im Gefecht dieselbe, mit größtem Startanteil', () => {
+  test('steht beim Angebot fest und ist im Gefecht dieselbe, mit den wenigsten fehlenden Gebieten', () => {
     for (const [seed, n] of [[1, 1], [2, 3], [3, 7], [4, 13]] as const) {
       const before = battleMap(5, 'Andere Karte'), run = offered(seed, n), g = run.missions[0]!.region!;
       // Die Vorschau lässt die gezeigte Karte in Ruhe
@@ -818,9 +818,9 @@ describe('Kronenfeldzug: Zielregion', () => {
       expect(P.R[g.i]!.name).toBe(g.name);
       expect(P.R[g.i]!.bonus).toBe(g.bonus);
       expect(goalTiles().map((t) => P.T[t]!.name)).toEqual(g.gebiete);
-      const share = (i: number) => regMembers(i).filter((t) => G.owner[t] === ME).length / regMembers(i).length;
+      const fehlt = (i: number) => regMembers(i).filter((t) => G.owner[t] !== ME).length;
       expect(g.own).toBe(goalTiles().filter((t) => G.owner[t] === ME).length);
-      P.R.forEach((_, i) => regMembers(i).length && expect(share(g.i)).toBeGreaterThanOrEqual(share(i)));
+      P.R.forEach((_, i) => regMembers(i).length && expect(fehlt(g.i)).toBeLessThanOrEqual(fehlt(i)));
     }
   });
 
