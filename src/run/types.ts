@@ -196,12 +196,75 @@ export interface Run {
   foe: FoeModId[];
   /** Boss je Akt, ausgelost beim Start des Akts */
   bosses: BossId[];
+  /** Analyse-Logs der letzten Gefechte (fehlt in alten Spielständen) */
+  logs?: Report[];
 }
 
 export interface Unrest {
   t: number;
   /** Runden, bis die Unruhe von selbst endet */
   left: number;
+}
+
+/* ---------- Analyse-Log ---------- */
+
+/** Kopf: Ausgangslage eines Gefechts */
+export interface RepHead {
+  version: string;
+  datum: string;
+  seed: number;
+  /** Seed der Gefechtskarte */
+  gseed: number;
+  n: number;
+  len: number;
+  akt: number;
+  elite: boolean;
+  boss: string | null;
+  karte: string;
+  volk: string;
+  /** Wirksame Werte zu Beginn */
+  werte: Record<StatKey | 'rerolls' | 'storms', number>;
+  gold: number;
+  relikte: string[];
+  generaele: string[];
+  sets: string[];
+  bauten: string[];
+  befehle: string[];
+  mission: string;
+  gegnerboni: string[];
+  diff: number;
+  limit: number;
+  konstanten: Record<string, number>;
+  spieler: string[];
+  hauptstadt: number;
+  gebiete: { id: number; name: string; region: number; gelaende: Terrain; kueste: boolean; nachbarn: number[] }[];
+  regionen: { name: string; bonus: number; gebiete: number[] }[];
+}
+
+/** Ein Ereignis: Runde, Spieler (-1 = keiner), Art, Text und Zahlen */
+export interface RepEv {
+  r: number;
+  p: number;
+  k: string;
+  m: string;
+  d?: Record<string, unknown>;
+}
+
+export interface RepEnd {
+  runde: number;
+  ausgang: Outcome;
+  grund: string;
+  mission: string;
+  auszahlung: [string, number][];
+  summe: number;
+  gold: number;
+  relikt?: string;
+}
+
+export interface Report {
+  head: RepHead;
+  ev: RepEv[];
+  end?: RepEnd;
 }
 
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
@@ -234,6 +297,8 @@ export interface Battle {
   pay?: Pay;
   /** Vollständiges Log dieses Gefechts mit Runde (fehlt in alten Spielständen) */
   log?: { r: number; m: string }[];
+  /** Analyse-Log dieses Gefechts (fehlt in alten Spielständen) */
+  rep?: Report;
   /** Schwierigkeitsfaktor für den Nachschub der KI */
   diff: number;
   /** Verbleibende Verschiebungen in diesem Zug */

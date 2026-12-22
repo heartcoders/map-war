@@ -49,6 +49,9 @@ export const RARITY_PRICE = [8, 14, 22, 34] as const;
 /** Preisanstieg pro Gefecht (0.18 = +18 % je Gefecht) */
 export const PRICE_GROWTH = 0.18;
 
+/** So viele Analyse-Logs vergangener Gefechte bleiben im Run gespeichert */
+export const LOG_KEEP = 5;
+
 /* ---------- Gegner ---------- */
 
 /** KI-Nachschub wächst je Gefecht um diesen Anteil */

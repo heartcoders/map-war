@@ -1,6 +1,6 @@
 import { shuffle } from '../util.ts';
 import {
-  BUILDINGS, BUILDING_SLOTS, BOSSES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
+  BUILDINGS, BUILDING_SLOTS, BOSSES, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
   actOf, buildingOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
 import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedRelic, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
@@ -13,7 +13,7 @@ export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH):
   return {
     seed, volk: 'land', n: 1, length, stage: 'volk',
     stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], pending: null, buildings: [], orders: [],
-    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [],
+    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [], logs: [],
   };
 }
 
@@ -31,6 +31,7 @@ export function migrateRun(run: Run) {
   run.bosses = run.bosses || [];
   run.pending = run.pending ?? null;
   run.buildings = run.buildings || [];
+  run.logs = run.logs || [];
   // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
   const old = run.relics as (OwnedRelic | string)[];
   if (old.some((x) => typeof x === 'string')) {
@@ -148,6 +149,17 @@ export function eff(run: Run): Eff {
   e.lootBase = Math.max(0, e.lootBase);
   e.glueck = Math.max(0, e.glueck);
   return e;
+}
+
+/** Woraus ein Wert besteht: Grundwert, Relikte und Set-Boni (für das Analyse-Log) */
+export function statParts(run: Run, key: 'angriff' | 'verteidigung' | 'nachschub'): [string, number][] {
+  const e = eff(run), out: [string, number][] = [['Grundwert', run.stats[key]]];
+  for (const o of run.relics) out.push([relicOf(o.id).name, (relicOf(o.id).mods.stats?.[key] || 0) * (relicOf(o.id).fix ? 1 : o.tier)]);
+  for (const [c, lv] of Object.entries(e.sets) as [GenClass, number][]) out.push([`Set ${CLASS_NAMES[c]}`, SET_BONUS[c].mods(lv).stats?.[key] || 0]);
+  if (key === 'nachschub') out.push(['Quartiermeister', 2 * (e.tiers.quartier || 0)]);
+  // Faktoren und Untergrenzen (z. B. Blutpakt)
+  out.push(['Faktoren', e[key] - out.reduce((s, x) => s + x[1], 0)]);
+  return out.filter(([, v]) => v);
 }
 
 /* ---------- Gefechtsende ---------- */

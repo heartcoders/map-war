@@ -9,7 +9,8 @@ import {
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
-import { bossOf, defaultMission, eff, landGold, relicTier, settle } from './run.ts';
+import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
+import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Run } from './types.ts';
 
 /* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
@@ -125,6 +126,8 @@ export function startBattle() {
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
+  battle.rep = repStart(seed, R.gold);
+  repRound();
   const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
   if (tax) {
     battle.earned += tax;

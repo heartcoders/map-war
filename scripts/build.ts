@@ -5,6 +5,8 @@ import { ENTRY, injectLinks, writeEntry } from './entry.ts';
 const root = new URL('..', import.meta.url).pathname, out = root + 'dist';
 await rm(out, { recursive: true, force: true });
 const links = await writeEntry();
+// Git-Hash für das Analyse-Log
+const version = (await Bun.$`git rev-parse --short HEAD`.cwd(root).nothrow().quiet().text()).trim() || 'unbekannt';
 const res = await Bun.build({
   entrypoints: [ENTRY],
   outdir: out,
@@ -12,7 +14,7 @@ const res = await Bun.build({
   splitting: true,
   sourcemap: 'linked',
   conditions: ['production'],
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', 'process.env.KK_VERSION': JSON.stringify(version) },
   naming: { entry: '[name].[ext]', chunk: 'assets/[name]-[hash].[ext]', asset: 'assets/[name]-[hash].[ext]' },
 });
 await rm(ENTRY, { force: true });
