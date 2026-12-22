@@ -95,15 +95,17 @@ export class KkApp extends LightElement {
     });
     // Doppeltipp-Zoom auch auf älteren iOS-Versionen unterbinden
     const editable = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input,select,textarea');
-    let lastTouch = 0;
+    let lastTouch = 0, startY = 0;
+    document.addEventListener('touchstart', (e) => (startY = e.changedTouches[0]!.clientY), { passive: true });
     document.addEventListener('dblclick', (e) => {
       if (!editable(e.target)) e.preventDefault();
     });
     document.addEventListener(
       'touchend',
       (e) => {
-        const now = e.timeStamp;
-        if (now - lastTouch < 300 && !editable(e.target) && e.target !== cv) {
+        // Schnelles Wischen hintereinander ist kein Doppeltipp und darf keinen Knopf auslösen
+        const now = e.timeStamp, still = Math.abs(e.changedTouches[0]!.clientY - startY) < 10;
+        if (still && now - lastTouch < 300 && !editable(e.target) && e.target !== cv) {
           e.preventDefault();
           (e.target as HTMLElement).closest<HTMLElement>('button')?.click();
         }

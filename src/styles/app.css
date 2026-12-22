@@ -192,8 +192,10 @@ h3{font-family:var(--head);margin:0 0 8px;font-size:21px;font-weight:700}
 @media(min-width:900px){#prop{left:76px;right:auto;width:440px}}
 
 /* Titel und Kriegsrat */
-#ov2{position:absolute;inset:0;z-index:6;overflow:auto;display:grid;place-items:center;padding:20px 18px}
-body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:28px}
+#ov2{position:absolute;inset:0;z-index:6;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+/* margin:auto zentriert nur, wenn der Inhalt passt; sonst bleibt alles erreichbar */
+#ov2>*,#runov>*{margin:auto;flex:none}
+body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 [data-skin=modern] #ov2{background:radial-gradient(ellipse at 50% 30%,rgba(2,10,16,.55),rgba(2,6,10,.94) 75%)}
 .title{width:min(100%,440px);display:flex;flex-direction:column;gap:12px}
 .mega{margin:0 0 2px;font-family:var(--head);line-height:.86;font-weight:700}
@@ -228,9 +230,9 @@ body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:28px}
 .council .row{justify-content:center}.council .row .mute{flex-basis:100%}.council .chip{min-height:38px}
 
 /* Dialog */
-#modal{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:9;padding:16px}
+#modal{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:9;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 #modal[hidden]{display:none}
-#modal .box{background:var(--solid);border:1px solid var(--line2);border-radius:var(--r);padding:18px;max-width:440px;width:100%;max-height:88vh;overflow:auto;animation:trayIn .25s cubic-bezier(.2,1.2,.4,1)}
+#modal .box{background:var(--solid);border:1px solid var(--line2);border-radius:var(--r);padding:18px;max-width:440px;width:100%;max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;animation:trayIn .25s cubic-bezier(.2,1.2,.4,1)}
 [data-skin=modern] #modal .box{box-shadow:0 0 40px rgba(94,242,255,.25);clip-path:var(--cut)}
 .menu{display:flex;flex-direction:column;gap:8px}
 .menu button{min-height:50px;text-align:left;font-size:16px}
@@ -341,10 +343,11 @@ html[data-skin=medieval]{--bg:#07090d;--panel:#151a24;--solid:#151a24;--line:#2b
 [data-skin=medieval] #modal .box{background:var(--pn);box-shadow:0 20px 50px #000}
 
 /* Kronenfeldzug */
-#runov{position:absolute;inset:0;top:56px;z-index:5;overflow:auto;display:grid;place-items:center;padding:16px 14px 28px;background:radial-gradient(ellipse at 50% 30%,rgba(2,10,16,.6),rgba(2,6,10,.95) 75%)}
+#runov{position:absolute;inset:0;top:56px;z-index:5;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;padding:16px 14px calc(28px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 30%,rgba(2,10,16,.6),rgba(2,6,10,.95) 75%)}
 #runov:empty{display:none}
-body[data-rstage=result] #runov{background:linear-gradient(180deg,transparent 35%,rgba(2,6,10,.92) 75%);place-items:end center;pointer-events:none}
-body[data-rstage=result] #runov>*{pointer-events:auto}
+/* Kein pointer-events:none auf #runov: iOS Safari scrollt den Bereich dann nicht mehr */
+body[data-rstage=result] #runov{background:linear-gradient(180deg,transparent 35%,rgba(2,6,10,.92) 75%)}
+body[data-rstage=result] #runov>*{margin-bottom:0}
 [data-skin=medieval] #runov{background:radial-gradient(ellipse at 50% 30%,rgba(9,12,18,.6),rgba(6,8,12,.96) 75%)}
 [data-skin=medieval] body[data-rstage=result] #runov{background:linear-gradient(180deg,transparent 35%,rgba(6,8,12,.94) 75%)}
 body[data-scr=run] #zoom,body[data-scr=run] #feed,body[data-scr=run] #phase{display:none}
