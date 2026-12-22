@@ -55,7 +55,7 @@ export const LOG_KEEP = 5;
 /* ---------- Gegner ---------- */
 
 /** KI-Nachschub wächst je Gefecht um diesen Anteil */
-export const AI_GROWTH = 0.05;
+export const AI_GROWTH = 0.03;
 /** Zusätzliches Wachstum der KI je Gefecht in Akt 2 (ab dem ersten Gefecht nach dem Zwischenboss) */
 export const AI_GROWTH_ACT2 = 0.3;
 /** Faktor auf die KI in Elitegefechten */
@@ -69,7 +69,7 @@ export const NEUTRAL_STEP = 4;
 export const AI_START = 1;
 export const AI_START_PER_N = 0.2;
 /** Mindest-Nachschub einer KI-Fraktion pro Zug (vor der Schwierigkeit) */
-export const AI_INCOME_MIN = 5;
+export const AI_INCOME_MIN = 4;
 /** Einstieg: Mindest-Nachschub beginnt in Gefecht 1 bei AI_INCOME_MIN_START und steigt je Gefecht um 1 bis AI_INCOME_MIN */
 export const AI_INCOME_MIN_START = 1;
 /** Stapel des Bosses: BOSS_BASE + BOSS_PER_N · Gefecht (Konzept: 40 Armeen in Gefecht 10) */
