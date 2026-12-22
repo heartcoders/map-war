@@ -5,6 +5,7 @@ import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
 import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
+import { repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -52,11 +53,12 @@ export function trade(p: number) {
   return v;
 }
 
-export function log(m: string) {
+/** Kurzes Log; rep = false, wenn das Analyse-Log dazu schon einen genaueren Eintrag hat. */
+export function log(m: string, rep = true) {
   const G = g();
   G.log.unshift(m);
   G.log.length = Math.min(G.log.length, 6);
-  if (G.battle) onLog(m);
+  if (G.battle) onLog(m, rep);
   if (!/ist am Zug/.test(m)) bus.feed(m);
 }
 
@@ -198,7 +200,7 @@ export function beginTurn() {
     G.showRecap = G.recap.length > 0;
     pl.seen = G.hist.length;
   }
-  log(`${pl.name} ist am Zug (+${G.left})`);
+  log(`${pl.name} ist am Zug (+${G.left})`, false);
   if (pl.ai) {
     void aiTurn();
     return;
@@ -257,6 +259,7 @@ export function applyRoll(a: number, d: number, r: Roll) {
     bus.fx({ type: 'txt', t: d, tx: '−' + r.ld, col: '#ff8a7a', dur: 1100 });
     bus.pop(d);
   }
+  if (G.battle) repRoll(a, d, r);
   G.armies[a]! -= r.la;
   G.armies[d]! -= r.ld;
   G.dice = r;
@@ -307,8 +310,8 @@ export function conquer(a: number, d: number, an: number) {
   bus.pop(d);
   const max = G.armies[a]! - 1;
   G.move = { a, d, min: Math.min(an, max), max, v: max };
-  log(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`);
-  if (onConquer(d, me, a)) return;
+  log(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`, false);
+  if (onConquer(d, me, a, op)) return;
   if (op >= 0 && !terrOf(op).length && !keepsAlive(op)) {
     const o = G.players[op]!;
     o.alive = false;
@@ -334,6 +337,7 @@ export function applyMove(v: number) {
   if (LH) LH.mv = v;
   G.armies[m.a]! -= v;
   G.armies[m.d]! += v;
+  if (G.battle) repMove(G.cur, m.a, m.d, v, 'nachruecken');
   G.move = null;
   G.tgt = -1;
   G.sel = G.armies[m.d]! > 1 ? m.d : G.armies[m.a]! > 1 ? m.a : -1;
@@ -344,8 +348,9 @@ export function fortify() {
   G.armies[G.sel]! -= v;
   G.armies[G.tgt]! += v;
   rec({ type: 'fort', a: G.sel, d: G.tgt, n: v });
+  if (G.battle) repMove(G.cur, G.sel, G.tgt, v);
   onArmies(G.tgt);
-  log(`${G.players[G.cur]!.name} verlegt ${v} nach ${S.P!.T[G.tgt]!.name}`);
+  log(`${G.players[G.cur]!.name} verlegt ${v} nach ${S.P!.T[G.tgt]!.name}`, false);
   if (G.battle && --G.battle.moves > 0) {
     G.sel = G.tgt = -1;
     bus.toast('Gewaltmarsch: du darfst noch einmal verschieben');
@@ -397,6 +402,7 @@ export function gTap(t: number) {
       G.left -= n;
       bus.fx({ type: 'txt', t, tx: '+' + n, col: '#ffffff', dur: 800 });
       bus.pop(t);
+      if (G.battle) repPlace(p, t, n);
       onArmies(t);
       const L = lastH();
       if (L && L.type === 'rein' && L.p === p && L.t === t) L.n! += n;

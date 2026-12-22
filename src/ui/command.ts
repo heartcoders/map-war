@@ -1,15 +1,18 @@
 import { html, nothing, type TemplateResult } from 'lit';
+import { bus } from '../bus.ts';
 import { findSet, humanAttack, playerColor, replay, winP } from '../game/rules.ts';
 import { R } from '../render/ctx.ts';
+import { highlightMissing } from '../render/renderer.ts';
 import { S, alive, flags, opt } from '../state.ts';
 import { clamp } from '../util.ts';
 import * as A from './actions.ts';
 import { DockedElement } from './base.ts';
 import { openCards } from './dialogs.ts';
 import { screen } from './dock.ts';
+import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, missionProgress, moveDepth, nextPlace, nextWaveSize } from '../run/battle.ts';
+import { autoPlace, lastRound, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget, regionInfo } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
@@ -83,7 +86,8 @@ export class KkCommand extends DockedElement {
       hint = G.sel >= 0 ? 'Tippe das Zielgebiet an' : `Verlege ${G.battle && G.battle.moves > 1 ? `noch ${G.battle.moves}-mal` : 'einmal'} Armeen ${far}`;
       if (G.battle) L = sat(openOrders, icon('scroll'), 'Befehle');
     }
-    return html`${hint ? html`<div class="hint">${hint}</div>` : ''}<div class="deck">${L}${O}${Rt}</div>`;
+    const last = lastRound();
+    return html`${last ? html`<div class="hint last">${last}</div>` : ''}${hint ? html`<div class="hint">${hint}</div>` : ''}<div class="deck">${L}${O}${Rt}</div>`;
   }
 }
 customElements.define('kk-command', KkCommand);
@@ -93,6 +97,11 @@ const WORD = { reinforce: 'Verstärken', attack: 'Angreifen', fortify: 'Verschie
 /** Phasentitel oben (#phase), blendet bei jedem Wechsel neu ein. */
 export class KkPhase extends DockedElement {
   private key = '';
+  /** Fehlende Gebiete der Zielregion auflisten und auf der Karte hervorheben */
+  private showGoal = () => {
+    bus.info(-1, regionInfo());
+    highlightMissing(INFO_MS);
+  };
   protected override render() {
     if (screen() !== 'game') {
       this.style.removeProperty('--pc');
@@ -101,7 +110,7 @@ export class KkPhase extends DockedElement {
     const G = S.G!, w = winner(), who = G.players[w >= 0 ? w : G.cur]!, B = G.battle;
     this.style.setProperty('--pc', playerColor(w >= 0 ? w : G.cur));
     return html`<small>${who.name}</small><b>${WORD[G.phase]}</b>${B
-        ? html`<em>Zug ${Math.min(G.turn, B.limit)}/${B.limit} · ${missionProgress()}</em>`
+        ? html`<em>Zug ${Math.min(G.turn, B.limit)}/${B.limit} · ${B.region >= 0 ? html`<button class="goal" @click=${this.showGoal}>${missionProgress()}</button>` : missionProgress()}</em>`
         : ''}`;
   }
   protected override updated() {
@@ -118,6 +127,20 @@ export class KkPhase extends DockedElement {
 }
 customElements.define('kk-phase', KkPhase);
 
+/** Kartenschalter „Regionen“ unter den Zoom-Knöpfen, nur im Kronenfeldzug. */
+export class KkRegions extends DockedElement {
+  protected override render() {
+    if (screen() !== 'game' || !S.G?.battle) return nothing;
+    const flip = () => {
+      opt.regions = !opt.regions;
+      flags.dirty = true;
+      this.requestUpdate();
+    };
+    return html`<button class=${opt.regions ? 'on' : ''} aria-pressed=${opt.regions} @click=${flip}>Regionen</button>`;
+  }
+}
+customElements.define('kk-regions', KkRegions);
+
 /** Etikett über dem gewählten Gebiet (#call) mit Siegchance. */
 export class KkCall extends DockedElement {
   protected override render() {
@@ -131,7 +154,7 @@ export class KkCall extends DockedElement {
     R.callT = d >= 0 ? d : a;
     this.hidden = false;
     flags.dirty = true;
-    const B = G!.battle, tag = (t: number) => (B ? `${t === B.capital ? 'Hauptstadt · ' : ''}${TERRAIN_NAMES[B.terrain[t]!]}${B.coast[t] ? ', Küste' : ''}${B.waves.includes(t) ? ` · Welle ${nextWaveSize()} nächste Runde` : ''}${B.unrest.some((u) => u.t === t) ? ' · Unruhe' : ''}` : '');
+    const B = G!.battle, tag = (t: number) => (B ? `${t === B.capital ? 'Hauptstadt · ' : ''}${TERRAIN_NAMES[B.terrain[t]!]}${B.coast[t] ? ', Küste' : ''}${B.waves.includes(t) ? ` · Welle ${nextWaveSize()} nächste Runde` : ''}${B.unrest.some((u) => u.t === t) ? ' · Unruhe' : ''}${B.plans.filter((x) => planTarget(x) === t).map((x) => ` · Angriff ${planSize(x)} nach deinem Zug`).join('')}` : '');
     if (d < 0) return html`<b>${nm(a)}</b><span>${G!.armies[a]} Armeen${B ? ' · ' + tag(a) : ''}</span>`;
     if (G!.phase === 'attack')
       return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}${B && G!.armies[a]! < G!.armies[d]! ? ' · Unterzahl' : ''}${B ? ` · ${tag(d)}` : `, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %`}</span>`;

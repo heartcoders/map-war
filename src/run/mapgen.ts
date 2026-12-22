@@ -1,10 +1,11 @@
 import { autoRegions } from '../core/analysis.ts';
 import { detectInto } from '../core/project.ts';
 import { genWorld } from '../core/worldgen.ts';
-import { S, alive, opt } from '../state.ts';
+import { S, alive, opt, regMembers } from '../state.ts';
 import type { Project } from '../types.ts';
-import { rng } from '../util.ts';
-import type { Terrain } from './types.ts';
+import { rng, shuffle } from '../util.ts';
+import { FACTION_NAMES, TWO_FACTIONS_FROM, isBoss } from './data.ts';
+import type { RegionGoal, Run, Terrain } from './types.ts';
 
 /* ---------- Kronenfeldzug: frische Karte für jedes Gefecht ---------- */
 
@@ -73,4 +74,55 @@ export function distFrom(P: Project, s: number): number[] {
       }
   }
   return d;
+}
+
+/** Seed der Karte des aktuellen oder nächsten Gefechts */
+export const battleSeed = (run: Run) => (run.seed + run.n * 104729) >>> 0;
+
+/** Karte und Startaufstellung von Gefecht n: Vorschau und Gefecht rechnen beide hiermit, also mit demselben Ergebnis. */
+function makeLayout(run: Run) {
+  const n = run.n, seed = battleSeed(run), r = rng(seed), boss = isBoss(n, run.length), P = battleMap(seed, `Gefecht ${n}`);
+  const ids = alive(), coast = coastOf(P), nFac = boss ? 1 : n < TWO_FACTIONS_FROM ? 1 : 2, names = shuffle(FACTION_NAMES.slice(), r);
+  // Würfelstil je Computer-Gegner: Fraktionen, Horde, Freie Lande, Boss
+  const style = Array.from({ length: nFac + 2 + (boss ? 1 : 0) }, () => (r() * 5) | 0);
+  // Hauptstadt: möglichst im Inland und gut vernetzt
+  const inland = ids.filter((t) => !coast[t]), pool = inland.length ? inland : ids;
+  pool.sort((a, b) => P.adj[b]!.length - P.adj[a]!.length);
+  const capital = pool[Math.min(pool.length - 1, (r() * Math.min(3, pool.length)) | 0)]!;
+  const mine = [capital, ...shuffle(P.adj[capital]!.filter((t) => ids.includes(t)), r).slice(0, 2)];
+  return { P, r, seed, ids, coast, nFac, names, style, capital, mine };
+}
+
+/** Aufstellung aus der Vorschau, damit das Gefecht die Karte nicht noch einmal berechnen muss */
+let ready: { key: string; L: ReturnType<typeof makeLayout> } | null = null;
+const layoutKey = (run: Run) => `${run.seed}:${run.n}:${run.length}`;
+
+/** Karte und Aufstellung für den Beginn des Gefechts; setzt S.P. */
+export function battleLayout(run: Run) {
+  const L = ready?.key === layoutKey(run) ? ready.L : makeLayout(run);
+  ready = null;
+  S.P = L.P;
+  return L;
+}
+
+/** Zielregion auf der Karte S.P: die mit den wenigsten Gebieten, die dir noch fehlen, bei Gleichstand die mit deinem größeren Anteil. */
+export function pickRegion(mine: number[]): RegionGoal | undefined {
+  const P = S.P!, own = (m: number[]) => m.filter((t) => mine.includes(t)).length;
+  const L = P.R.map((_, i) => ({ i, m: regMembers(i) })).filter((x) => x.m.length);
+  L.sort((a, b) => (a.m.length - own(a.m)) - (b.m.length - own(b.m)) || own(b.m) / b.m.length - own(a.m) / a.m.length || a.i - b.i);
+  const g = L[0];
+  return g && { i: g.i, name: P.R[g.i]!.name, bonus: P.R[g.i]!.bonus, gebiete: g.m.map((t) => P.T[t]!.name), own: own(g.m) };
+}
+
+/** Zielregion des nächsten Gefechts vorab berechnen; die gerade gezeigte Karte bleibt, wie sie ist. */
+export function previewRegion(run: Run): RegionGoal | undefined {
+  const P = S.P, nameR = S.nameR;
+  try {
+    if (ready?.key !== layoutKey(run)) ready = { key: layoutKey(run), L: makeLayout(run) };
+    S.P = ready.L.P;
+    return pickRegion(ready.L.mine);
+  } finally {
+    S.P = P;
+    S.nameR = nameR;
+  }
 }

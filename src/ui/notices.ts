@@ -29,7 +29,7 @@ export class KkFeed extends LightElement {
 customElements.define('kk-feed', KkFeed);
 
 /** So lange bleibt die Info-Karte offen (ms) */
-const INFO_MS = 5000;
+export const INFO_MS = 5000;
 
 /** Info-Karte (#info): am unteren Rand über der Befehlsleiste, verdeckt nie das erklärte Gebiet. */
 export class KkInfo extends LightElement {
@@ -65,7 +65,7 @@ export class KkInfo extends LightElement {
     applyInsets();
   }
   protected override render() {
-    return html`<p>${this.text}</p>`;
+    return html`<p class=${this.about < 0 ? 'lang' : ''}>${this.text}</p>`;
   }
 }
 customElements.define('kk-info', KkInfo);

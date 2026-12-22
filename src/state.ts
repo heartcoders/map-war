@@ -43,6 +43,8 @@ export const opt = {
   speed: 1,
   dice: ((lsGet('kk-dice') as DiceMode) || 'table') as DiceMode,
   dstyle: lsGet('kk-dstyle') || 'lack',
+  /** Kronenfeldzug: alle Regionen mit Grenzen, Namen und Bonus zeigen */
+  regions: false,
 };
 
 export const setup = {

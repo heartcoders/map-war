@@ -1,10 +1,11 @@
 /**
  * Kronenfeldzug-Simulation: spielt Gefechte ohne Oberfläche.
- * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Zwei Spieler-Bots:
+ * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Drei Spieler-Bots:
  *   halter (Standard): wie ein vorsichtiger Mensch, hält eine Reserve in der Hauptstadt, greift sonst die schwächsten Ziele an
+ *   region: liest die Ansagen statt pauschal Reserven zu halten und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
- *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|ki] [--ohne-befoerderung] [--missionen]
+ *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung] [--missionen]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
@@ -14,26 +15,48 @@
  *   Bauten setzt der Bot automatisch; bei voller Reliktleiste kauft er keine neuen Relikte.
  *   Am Ende: wie oft Relikte und Bauten ausgelöst haben und in wie vielen Runs sie dabei waren.
  *
+ * --proc k verteilt die Seeds auf k Prozesse (gleiches Ergebnis, nur schneller); --from s beginnt bei Seed s.
+ * „Hauptst. R1/R2“: Anteil der Gefechte, in denen die Hauptstadt in dieser Runde fällt.
+ * „Wechsel“: durchschnittliche Besitzerwechsel je Gebiet im Gefecht.
  * „Überstanden“: der Run geht weiter (Sieg oder Teilerfolg; in Elite- und Bossgefechten nur Sieg).
  * „Gold im Sieg“: Gold aus dem Gefecht samt Missionsbonus, nur über die Siege gemittelt.
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, moveDepth, startBattle } from '../src/run/battle.ts';
-import { UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
+import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
+import { RUN_LENGTH, UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
+import { distFrom } from '../src/run/mapgen.ts';
 import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
-import type { Outcome, VolkId } from '../src/run/types.ts';
-import { S, alive, opt, regMembers } from '../src/state.ts';
+import type { MissionId, Outcome, VolkId } from '../src/run/types.ts';
+import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
 const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1]! : d;
 };
-const SEEDS = Number(arg('seeds', '200')), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), PROMO = !process.argv.includes('--ohne-befoerderung');
+const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), MISSION = arg('mission', '') as MissionId | '', PROMO = !process.argv.includes('--ohne-befoerderung');
 
 opt.dice = 'tray';
+
+/** Seeds auf mehrere Prozesse verteilen und deren Rohdaten einsammeln */
+async function spread<T>(work: () => Promise<T>): Promise<T[]> {
+  if (PROC <= 1) return [await work()];
+  const size = Math.ceil(SEEDS / PROC), base = process.argv.slice(2).filter((a, i, all) => !['--proc', '--seeds', '--from'].includes(a) && !['--proc', '--seeds', '--from'].includes(all[i - 1] ?? ''));
+  return Promise.all(
+    Array.from({ length: PROC }, async (_, i) => {
+      const k = Math.min(size, SEEDS - i * size);
+      const p = Bun.spawn(['bun', import.meta.path, ...base, '--raw', '--seeds', String(Math.max(0, k)), '--from', String(FROM + i * size)], { stdout: 'pipe', stderr: 'inherit' });
+      return JSON.parse(await new Response(p.stdout).text()) as T;
+    }),
+  );
+}
+/** Im Kindprozess: Rohdaten ausgeben und beenden */
+async function raw(d: unknown) {
+  await Bun.write(Bun.stdout, JSON.stringify(d));
+  process.exit(0);
+}
 const realRandom = Math.random;
 
 /* ---------- Spieler-Bot „halter“ ---------- */
@@ -44,25 +67,38 @@ function threat(t: number) {
   return S.P!.adj[t]!.filter((v) => G.owner[v] !== ME && G.owner[v] !== B.neutral && G.owner[v]! >= 0).reduce((s, v) => s + G.armies[v]!, 0);
 }
 /** Armeen, die in t bleiben sollen: die befestigte Hauptstadt braucht etwa 70 % der Bedrohung. */
-const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil(threat(t) * 0.7)) : 0);
+const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT === 'region' ? announced(t) : threat(t)) * 0.7)) : 0);
+/** Bot „region“ liest die Ansagen: Armeen, die nach diesem Zug wirklich auf t zulaufen */
+const announced = (t: number) => S.G!.battle!.plans.filter((x) => planTarget(x) === t).reduce((s, x) => s + planSize(x), 0);
 
-/** Mission Region: Anteil der Region von t, der dir schon gehört. */
+/** Mission Region: Anteil der Zielregion, der dir schon gehört; 0, wenn t nicht dazugehört. */
 function regShare(t: number) {
-  const G = S.G!, m = regMembers(S.P!.T[t]!.region);
-  return m.length ? m.filter((v) => G.owner[v] === ME).length / m.length : 0;
+  const G = S.G!, m = goalTiles();
+  return m.includes(t) ? m.filter((v) => G.owner[v] === ME).length / m.length : 0;
+}
+
+/** Bot „region“ mit Mission Region: Schritte von jedem Gebiet zum nächsten fehlenden (null: spielt normal) */
+function toGoal(): number[] | null {
+  const m = BOT === 'region' ? missing() : [];
+  if (!m.length) return null;
+  const D = m.map((t) => distFrom(S.P!, t));
+  return S.P!.T.map((_, t) => Math.min(...D.map((d) => d[t]!)));
 }
 
 function pick(): [number, number] | null {
-  const G = S.G!, B = G.battle!, P = S.P!;
+  const G = S.G!, B = G.battle!, P = S.P!, way = toGoal(), near = way && Math.min(...alive().filter((t) => G.owner[t] === ME).map((t) => way[t]!));
+  // Region vollständig: nichts mehr riskieren
+  if (BOT === 'region' && goalTiles().length && !way) return null;
   let best: [number, number] | null = null, bs = -1e9;
   for (const a of alive().filter((t) => G.owner[t] === ME)) {
     const av = G.armies[a]! - 1 - reserve(a);
     if (av < 1) continue;
     for (const d of P.adj[a]!) {
       if (G.owner[d] === ME || !attackable(d)) continue;
+      if (way && way[d]! >= near!) continue;
       const ratio = av / G.armies[d]!, last = G.turn >= B.limit;
       // In der letzten Runde zählt jedes Gebiet: dann auch knappe Angriffe
-      if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9))) continue;
+      if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9) || (way && last && av >= 1))) continue;
       const s = ratio + (G.owner[d] === B.neutral ? 0.5 : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
       if (s > bs) {
         bs = s;
@@ -94,9 +130,10 @@ async function botTurn() {
   }
   if (left > 0) {
     let base = cap, bs = -1e9;
+    const way = toGoal(), near = way && Math.min(...own().map((t) => way[t]!));
     for (const t of own())
       for (const e of P.adj[t]!) {
-        if (G.owner[e] === ME) continue;
+        if (G.owner[e] === ME || (way && way[e]! >= near!)) continue;
         const s = G.armies[t]! - G.armies[e]! + (G.owner[e] === B.neutral ? 3 : 0);
         if (s > bs) {
           bs = s;
@@ -119,7 +156,10 @@ async function botTurn() {
       const m = G.move;
       // letzte Runde: breit ausschwärmen, sonst mit dem Stapel weiterziehen
       const spread = G.turn >= B.limit && P.adj[a]!.some((v) => G.owner[v] !== ME && attackable(v));
-      applyMove(a === cap || spread ? m.min : Math.max(m.min, m.max - reserve(a) - (threat(a) > 0 ? Math.floor(m.max / 3) : 0)));
+      // Bot „region“: Stapel dorthin, wo noch ein fehlendes Gebiet angrenzt
+      const way = toGoal(), hat = (t: number) => P.adj[t]!.some((v) => way && way[v] === 0);
+      if (way && a !== cap) applyMove(hat(m.d) ? (hat(a) ? Math.ceil((m.min + m.max) / 2) : m.max) : hat(a) ? m.min : m.max);
+      else applyMove(a === cap || spread ? m.min : Math.max(m.min, m.max - reserve(a) - (threat(a) > 0 ? Math.floor(m.max / 3) : 0)));
     }
   }
   // Verschieben: größter Stapel im Hinterland an die bedrohteste Grenze
@@ -137,6 +177,14 @@ async function botTurn() {
   }
   endTurn();
 }
+
+/** Runde, in der die Hauptstadt fiel (0 = steht noch), und Besitzerwechsel je Gebiet im letzten Gefecht */
+function fair() {
+  const G = S.G!, B = G.battle!, ev = B.rep?.ev ?? [];
+  const k = ev.filter((e) => e.k === 'erobert' || (e.k === 'unruhe' && e.d!.armeen === 0) || (e.k === 'welle' && /überrannt/.test(e.m))).length;
+  return { n: B.n, cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, B.limit), swaps: k / alive().length };
+}
+type Fair = ReturnType<typeof fair>;
 
 /** Gefecht starten und mit dem Bot zu Ende spielen; false bei Abbruch (Zeitlimit). */
 async function fight() {
@@ -165,6 +213,7 @@ interface One {
   outcome: Outcome;
   earned: number;
   bonus: number;
+  fair: Fair;
 }
 
 async function play(n: number, seed: number): Promise<One | null> {
@@ -181,13 +230,15 @@ async function play(n: number, seed: number): Promise<One | null> {
     }
   run.missions = rollMissions(run, rng(seed + 1));
   run.mission = run.missions.length ? null : defaultMission(run);
-  chooseMission(run, seed % 2);
+  if (MISSION) run.missions = [{ id: MISSION }];
+  chooseMission(run, MISSION ? 0 : seed % 2);
   if (!(await fight())) return null;
   const G = S.G!;
-  return { mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0 };
+  return { mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0, fair: fair() };
 }
 
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)} %`.padStart(6);
+const pct1 = (a: number, b: number) => `${((a / Math.max(1, b)) * 100).toFixed(1)} %`.padStart(6);
 const num = (v: number) => v.toFixed(1).padStart(6);
 
 /* ---------- Ganze Runs (--run) ---------- */
@@ -201,6 +252,7 @@ interface RunOut {
   /** Käufe vor Gefecht 5 */
   bought5: number;
   stuck: boolean;
+  fair: Fair[];
 }
 
 /** Einfache Shop-Strategie: billigstes bezahlbares Angebot, Relikte und Generäle zuerst, keine Befehlskarten. */
@@ -228,7 +280,7 @@ async function playRun(seed: number): Promise<RunOut> {
   Math.random = rng(seed * 7919 + 1);
   const r = rng(seed * 104729 + 3), run = (S.run = newRun(seed));
   chooseVolk(run, VOLK, r);
-  const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false };
+  const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false, fair: [] };
   for (;;) {
     out.reached = run.n;
     // Mission: in Pflichtgefechten Halten, wenn angeboten (wie ein vorsichtiger Mensch), sonst zufällig
@@ -237,6 +289,7 @@ async function playRun(seed: number): Promise<RunOut> {
     const g0 = run.gold;
     if (!(await fight())) return { ...out, stuck: true };
     tally();
+    out.fair.push(fair());
     if (run.result!.outcome === 'niederlage') return (owned(run), out);
     const res = run.result!;
     out.gold.push({ n: run.n, g: run.gold - g0, earned: res.earned, bonus: res.bonus, sold: res.sold ?? 0 });
@@ -250,10 +303,18 @@ async function playRun(seed: number): Promise<RunOut> {
 }
 
 if (process.argv.includes('--run')) {
-  console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot ${BOT}, Beförderung zufällig, Shop: billigstes Angebot\n`);
+  if (!RAW) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot ${BOT}, Beförderung zufällig, Shop: billigstes Angebot\n`);
   const runs: RunOut[] = [];
-  for (let s = 1; s <= SEEDS; s++) runs.push(await playRun(s));
-  const ok = runs.filter((x) => !x.stuck), N = ok.length, act1 = actRange(0, S.run!.length)[1];
+  const add = (to: Record<string, number>, from: Record<string, number>) => Object.entries(from).forEach(([k, v]) => (to[k] = (to[k] || 0) + v));
+  const parts = await spread(async () => {
+    const out: RunOut[] = [];
+    for (let s = FROM; s < FROM + SEEDS; s++) out.push(await playRun(s));
+    return { runs: out, trig: { ...TRIG }, owned: { ...OWNED } };
+  });
+  if (RAW) await raw(parts[0]);
+  for (const o of [TRIG, OWNED]) for (const k of Object.keys(o)) delete o[k];
+  for (const p of parts) runs.push(...p.runs), add(TRIG, p.trig), add(OWNED, p.owned);
+  const ok = runs.filter((x) => !x.stuck), N = ok.length, act1 = actRange(0, RUN_LENGTH)[1], fairs = ok.flatMap((x) => x.fair);
   const reach = (n: number) => ok.filter((x) => x.reached >= n).length;
   const survive = (n: number) => ok.filter((x) => x.reached > n || (x.reached === n && (x.won || x.gold.some((g) => g.n === n)))).length;
   const gAll = ok.flatMap((x) => x.gold), gAct1 = gAll.filter((g) => g.n <= act1), avg = (xs: { g: number }[]) => xs.reduce((a, x) => a + x.g, 0) / Math.max(1, xs.length);
@@ -272,6 +333,9 @@ if (process.argv.includes('--run')) {
     ['Gold Akt 1 in Preisen eines gewöhnlichen Angebots', num(avg(gAct1.map((g) => ({ g: g.g / priceOf(g.n, 'relic', 0) }))))],
     ['Gold je Gefecht 1 / 3 / 5 / 8', [1, 3, 5, 8].map((n) => avg(gAll.filter((g) => g.n === n)).toFixed(0)).join(' / ').padStart(6)],
     ['Käufe bis Gefecht 5 (wer es erreicht)', num(at5.reduce((a, x) => a + x.bought5, 0) / Math.max(1, at5.length))],
+    ['Hauptstadt fällt in Runde 1 (je Gefecht)', pct1(fairs.filter((f) => f.cap === 1).length, fairs.length)],
+    ['Hauptstadt fällt in Runde 2 (je Gefecht)', pct1(fairs.filter((f) => f.cap === 2).length, fairs.length)],
+    ['Besitzerwechsel je Gebiet', avg(fairs.map((f) => ({ g: f.swaps }))).toFixed(2).padStart(6)],
     ['Abbrüche', String(runs.length - N).padStart(6)],
   ];
   for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
@@ -281,23 +345,27 @@ if (process.argv.includes('--run')) {
   process.exit(0);
 }
 
+const parts = await spread(async () => {
+  const out: Record<number, (One | null)[]> = {};
+  for (const n of NS) {
+    out[n] = [];
+    for (let s = FROM; s < FROM + SEEDS; s++) out[n].push(await play(n, s));
+  }
+  return out;
+});
+if (RAW) await raw(parts[0]);
 console.log(`Kronenfeldzug-Simulation: ${SEEDS} Seeds je Gefecht, Volk ${VOLK}, Bot ${BOT}, ohne Shop, ${PROMO ? 'mit n−1 zufälligen Beförderungen' : 'ohne Beförderung'}\n`);
-console.log('Gefecht |   Sieg |   Teil | Niederl. | Überstanden | Gold Gefecht | Missionsbonus | Gold gesamt | Gold im Sieg | Abbrüche');
-console.log('------- | ------ | ------ | -------- | ----------- | ------------ | ------------- | ----------- | ------------ | --------');
+console.log('Gefecht |   Sieg |   Teil | Niederl. | Überstanden | Gold Gefecht | Missionsbonus | Gold gesamt | Gold im Sieg | Hauptst. R1 | Hauptst. R2 | Wechsel | Abbrüche');
+console.log('------- | ------ | ------ | -------- | ----------- | ------------ | ------------- | ----------- | ------------ | ----------- | ----------- | ------- | --------');
 const all: One[] = [];
 for (const n of NS) {
-  const res: One[] = [];
-  let stuck = 0;
-  for (let s = 1; s <= SEEDS; s++) {
-    const o = await play(n, s);
-    if (o) res.push(o), all.push(o);
-    else stuck++;
-  }
+  const got = parts.flatMap((p) => p[n]!), res = got.filter((o) => !!o), stuck = got.length - res.length;
+  all.push(...res);
   const c = (o: Outcome) => res.filter((x) => x.outcome === o).length,
     avg = (f: (x: One) => number, xs = res) => xs.reduce((a, x) => a + f(x), 0) / Math.max(1, xs.length),
     wins = res.filter((x) => x.outcome === 'sieg');
   console.log(
-    `${String(n).padStart(7)} | ${pct(c('sieg'), res.length)} | ${pct(c('teil'), res.length)} | ${pct(c('niederlage'), res.length).padStart(8)} | ${pct(res.length - c('niederlage'), res.length).padStart(11)} | ${num(avg((x) => x.earned)).padStart(12)} | ${num(avg((x) => x.bonus)).padStart(13)} | ${num(avg((x) => x.earned + x.bonus)).padStart(11)} | ${num(avg((x) => x.earned + x.bonus, wins)).padStart(12)} | ${String(stuck).padStart(8)}`,
+    `${String(n).padStart(7)} | ${pct(c('sieg'), res.length)} | ${pct(c('teil'), res.length)} | ${pct(c('niederlage'), res.length).padStart(8)} | ${pct(res.length - c('niederlage'), res.length).padStart(11)} | ${num(avg((x) => x.earned)).padStart(12)} | ${num(avg((x) => x.bonus)).padStart(13)} | ${num(avg((x) => x.earned + x.bonus)).padStart(11)} | ${num(avg((x) => x.earned + x.bonus, wins)).padStart(12)} | ${pct1(res.filter((x) => x.fair.cap === 1).length, res.length).padStart(11)} | ${pct1(res.filter((x) => x.fair.cap === 2).length, res.length).padStart(11)} | ${avg((x) => x.fair.swaps).toFixed(2).padStart(7)} | ${String(stuck).padStart(8)}`,
   );
 }
 if (process.argv.includes('--missionen')) {

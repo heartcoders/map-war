@@ -1,6 +1,6 @@
 import { bus, redraw } from '../bus.ts';
 import { S, alive, flags, opt } from '../state.ts';
-import { RCOL, RSUF, SY1, SY2, clamp, key, keyA, keyB, pickOf } from '../util.ts';
+import { RCOL, clamp, key, keyA, keyB, pickOf, rollName } from '../util.ts';
 import type { Link, LinkType, Project } from '../types.ts';
 
 /* ---------- Karten-Analyse: Flächen, Beschriftung, Nachbarschaft, Regionen ---------- */
@@ -251,7 +251,7 @@ export function computeAdj(P: Project = S.P!) {
 export function genName(region: boolean) {
   const P = S.P!, used = new Set(P.T.map((t) => t.name).concat(P.R.map((r) => r.name)));
   for (let k = 0; k < 80; k++) {
-    const nm = pickOf(SY1, S.nameR) + (region ? pickOf(RSUF, S.nameR) : pickOf(SY2, S.nameR));
+    const nm = rollName(region, S.nameR);
     if (!used.has(nm)) return nm;
   }
   return (region ? 'Region ' : 'Gebiet ') + (P.T.length + 1);

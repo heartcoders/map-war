@@ -232,12 +232,17 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 ### Umgesetzt
 
 - **Karten:** jede Gefechtskarte wird neu erzeugt (12–20 Gebiete, 2–3 Regionen, Gelände Berge/Wald/Flachland, Küste). Die Hauptstadt liegt im Inland und ist befestigt (+1 Verteidigung).
-- **Gegner:** 1 KI-Fraktion in Gefecht 1–2, ab Gefecht 3 zwei; der Rest der Karte sind passive „Freie Lande“ mit 2 + n/4 Armeen. Der KI-Nachschub wächst um 10 % je Gefecht, in Akt 2 um weitere 30 % je Gefecht; Elite (5/15) bekommt +20 %. Im Einstieg steigt der Mindest-Nachschub der KI von 1 (Gefecht 1) bis 5 (ab Gefecht 5). Im Kronenfeldzug greifen die KI-Fraktionen bevorzugt dich an und sammeln ihre Armeen an einer Durchbruchstelle an deiner Grenze, Gebiete neben deiner Hauptstadt mit Vorrang.
+- **Gegner:** 1 KI-Fraktion in Gefecht 1–2, ab Gefecht 3 zwei; der Rest der Karte sind passive „Freie Lande“ mit 2 + n/4 Armeen. Der KI-Nachschub wächst um 3 % je Gefecht, in Akt 2 um weitere 30 % je Gefecht; Elite (5/15) bekommt +20 %. Im Einstieg steigt der Mindest-Nachschub der KI von 1 (Gefecht 1) bis 4 (ab Gefecht 4). Im Kronenfeldzug sammeln die KI-Fraktionen ihre Armeen an einer Durchbruchstelle an deiner Grenze, Gebiete neben deiner Hauptstadt mit Vorrang.
+- **Angesagte Angriffe:** jeder Angriff auf dich ist eine Runde vorher angekündigt. Am Ende ihres Zuges sagt eine Fraktion höchstens ein Ziel an (Pfeil „Angriff 8“ auf der Karte, Zeile „Sturmmark: Angriff 8 → Mirador“, Antippen erklärt es), im nächsten Zug führt sie ihn als Erstes aus, danach setzt sie Nachschub und greift mit den übrigen Stapeln nur Freie Lande und andere Fraktionen an. Die Zahl zeigt den aktuellen Stand: schwächst du den Stapel, sinkt sie. Gehört das Ziel nicht mehr dir oder schützt es der Sturmrufer, nimmt sie das am schwächsten besetzte andere Gebiet neben dem Stapel, nie die Hauptstadt; ist der Stapel weg oder hält die Fraktion Waffenruhe, entfällt der Angriff. Der Kriegsherr sagt jeden Schritt an, egal wem das Gebiet gehört.
+- **Schonrunde:** in Runde 1 greift niemand deine Hauptstadt (`CAPITAL_GRACE_ROUNDS`) oder deine übrigen Gebiete (`LAND_GRACE_ROUNDS`) an.
+- **Letzte Runde:** in deinem letzten Zug steht durchgehend, wer danach noch zieht („Letzte Runde: Nach dir ziehen noch Haus Vorrn und die Sturmmark.“).
 - **Gegner-Boni ab Akt 2:** ab Gefecht 11 einer, ab Gefecht 15 zwei, angekündigt auf der Missionswahl: Belagerungstürme, Volle Kriegskasse, Elitegarde, Späher.
 - **Randwellen:** die „Grenzhorden“ ziehen nicht selbst, sie landen nur zu Beginn jeder Runde an angekündigten Küstengebieten und kämpfen sofort gegen den Besitzer. Größe (2 + 0,7·n + 1,5·(Runde − 1)), 1 Landepunkt, ab Gefecht 4 zwei, ab Gefecht 10 drei. Die Markierung zeigt Stärke und Zeitpunkt („Welle 6 · nächste Runde“), eigene Gebiete werden rot hervorgehoben („greift dich an“); Antippen erklärt die Regel.
 - **Unruhe im Hinterland:** erst ab Gefecht 2 und frühestens zu Beginn von Runde 2 angekündigt (kostet also frühestens in Runde 3 eine Armee), mit Hinweis auf der Missionswahl. In eigenen Gebieten mit höchstens 2 Armeen (Hinterland zuerst, nie die Hauptstadt), gleichzeitig höchstens 1, ab Gefecht 4 zwei, ab Gefecht 10 drei. Mit 3 Armeen zu Beginn einer Runde niedergeschlagen, sonst −1 Armee pro Runde, bei 0 fällt das Gebiet an Aufständische; nach 3 Runden legt sie sich. Gelbe Markierung mit Fackel.
-- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage. Gold: 1 je gehaltenem Gebiet einmal am Gefechtsende, 1 Beute je Eroberung, 1 je Punkt Steuern zu Beginn, dazu Sold für jedes überstandene Gefecht (3 + n/2).
-- **Missionen:** Halten (8 Gold), Landnahme (18), Region (10 und ein seltenes Relikt), jeweils + n/2. Teilerfolg bringt keinen Missionsbonus und eine Beförderung mit nur 2 Optionen (Landvolk 3). In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
+- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage. Gold: 1 je gehaltenem Gebiet einmal am Gefechtsende, 1 Beute je Eroberung, 1 Besatzungssold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört (`OCCUPY_GOLD`), 1 je Punkt Steuern zu Beginn, dazu Sold für jedes überstandene Gefecht (1 + n/5).
+- **Missionen:** Halten (4 Gold), Landnahme (10), Region (5 und ein seltenes Relikt), jeweils + n/2. Teilerfolg bringt keinen Missionsbonus und eine Beförderung mit nur 2 Optionen (Landvolk 3). In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
+- **Zielregion:** die Mission Region hat ein festes Ziel, das schon beim Angebot mit Name, Größe, Bonus und Gebieten feststeht (`previewRegion`): die Region mit den wenigsten Gebieten, die dir noch fehlen, bei Gleichstand die mit deinem größeren Anteil. Nur sie zählt, das ganze Gefecht lang. Auf der Karte ist sie umrandet, fehlende Gebiete tragen einen Ring in der Farbe des Besitzers. Die Missionszeile („Fenien 2/7“) listet beim Antippen, was fehlt, und hebt es hervor; Wellen dorthin sagen „liegt in deiner Zielregion“; das Ergebnis nennt die fehlenden Gebiete. Der Kartenschalter „Regionen“ zeigt alle Grenzen, Namen und Boni, und jeder Tipp auf ein Gebiet nennt Region, Bonus und deinen Anteil.
+- **Namen:** Sperrliste (`NAME_BLOCK` in `src/util.ts`) gegen Namen aus fremden Welten, gesperrte werden neu gewürfelt. Gilt auch für neue Karten der freien Partie.
 - **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
 - **Beförderung:** 1 aus 4 Werten nach einem Sieg, 1 aus 2 nach einem Teilerfolg (Landvolk je 1 mehr).
 - **Shop:** 4 Angebote aus einem Pool von 28 (5 Generäle, 17 Relikte, 3 Befehlskarten, 3 Bauten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +18 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General, Relikt und Bau verkaufen in „Heer ansehen“.
@@ -247,7 +252,8 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Bauten:** bis zu 3 (`BUILDING_SLOTS`), Doppelte erlaubt: Heldenmal (gewöhnlich, +1 Angriff bei Angriffen in Unterzahl von dort), Mine (gewöhnlich, +3 Gold am Gefechtsende, wenn das Gebiet noch dir gehört), Festung (selten, +2 Verteidigung dort, auch gegen Wellen). Zu Beginn jedes Gefechts setzt du sie auf eigene Gebiete (Tipp oder „Automatisch“: Festung in die Hauptstadt, sonst an die bedrohtesten Grenzen). Fällt das Gebiet, ist der Bau für den Rest des Gefechts verloren und steht im nächsten wieder. Kürzel H/M/F am Abzeichen, Antippen erklärt die Wirkung.
 - **Anzeige im Gefecht:** Erklärungen zu Markierungen erscheinen als Info-Karte am unteren Rand (höchstens 3 Zeilen, schließt bei Tipp, nächster Aktion oder nach 5 Sekunden), die Karte rückt das Gebiet dabei ins Bild. Beschriftungen von Wellen und Unruhe stehen unter dem Abzeichen und bleiben im sichtbaren Bereich; Gebietsnamen verdecken keine Abzeichen.
 - **Ergebnis:** die Auszahlung zählt Posten für Posten hoch (Gebiete, Beute, Sold, Steuern, Heldenlied, Minen, Missionsbonus, Summe), Tipp zeigt alles sofort. Dazu der Missionsstand. Gemeinsame Detailansicht für Generäle, Relikte, Befehlskarten und Bauten in Shop, Ergebnis und Heer.
-- **Gefechtslog:** vollständig mit Rundennummer, im Menü und auf dem Ergebnis kopieren oder als .txt speichern.
+- **Bildschirme auf dem Handy:** alle Run-Bildschirme und Dialoge scrollen auch auf iOS Safari (kein `pointer-events:none` auf dem Scrollbereich, sonst ignoriert iOS das Wischen). Die Hauptaktion klebt in einer Fußleiste und ist immer sichtbar; Mission und Beförderung wählst du erst an und bestätigst dann. Die Fortschrittsleiste zeigt alle 10 Gefechte ab 360 px Breite in einer Zeile.
+- **Gefechtslog:** kurz im Spiel, vollständig im Export (`src/run/report.ts`). „Log kopieren“ und „Log speichern“ enthalten den Kopf (Version, Seeds, Werte, Ausrüstung, Mission, Karte mit Nachbarn), den Stand aller Gebiete zu Beginn jeder Runde, jedes Ereignis mit Zahlen (Nachschub nach Quelle, gesetzte Armeen, Würfel vor und nach Boni samt Quelle, KI-Entscheidungen mit Wertung, Wellen, Unruhe, Gold) und das Ende mit Grund, Missionsauswertung und Auszahlung. Eine Zeile je Ereignis (`R3 · …`); die Datei enthält danach dieselben Daten als JSON. Die Logs der letzten 5 Gefechte (`LOG_KEEP`) bleiben im Run gespeichert, Menü „Logs früherer Gefechte“.
 - **Generäle:** alle 5 aus der Tabelle mit Stufen I–IV und Set-Boni (Ritter +Angriff, Schützen +Verteidigung, Taktiker +Nachschub, Plünderer +Gold, Magier +Sturm).
 - **Völker:** Landvolk und Steinvolk spielbar, die übrigen 6 werden als gesperrt angezeigt.
 - **Boss:** Der Kriegsherr in Gefecht 10 und 20 (Stapel von 20 + 2·n Armeen, also 40 bzw. 60, ein Schritt pro Zug auf dem kürzesten Weg zur Hauptstadt). Pflichtmission: den Stapel bis zum Zuglimit vernichten.
@@ -283,6 +289,55 @@ Das Gold liegt in Gefecht 1 und 3 bei 17 und 19, steigt dann aber mit den Preise
 | Gold je überstandenem Gefecht, Akt 1 | 25,2 | 22,3 | 24,8 | 24,5 |
 
 Der Bot greift praktisch nie in Unterzahl an, deshalb lösen Schleuder, Heldenlied, Todesmut und Heldenmal bei ihm nie aus (Festung 191-mal, Mine 275-mal in 200 Runs). Für ihn sind die Unterzahl-Angebote tote Plätze im Shop, daher die etwas schlechteren Werte. Was die Richtung für Menschen taugt, muss ein Spieltest zeigen. `--run` listet am Ende, in wie vielen Runs jedes Relikt und jeder Bau gekauft wurde und wie oft er ausgelöst hat.
+
+**Angesagte Angriffe, Schonrunde und Besatzungssold** (200 Seeds, Bots unverändert). Der Bot `halter` achtet nicht auf die Pfeile; wer sie liest, sollte besser abschneiden. `ki` lässt seine Hauptstadt ungeschützt.
+
+| `--run` | Ziel | halter vorher | nachher | ki vorher | nachher |
+| --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 97 % | 97 % | 55 % | 57 % |
+| Gefecht 5 erreicht | 60–75 % | 75 % | 66 % | 0 % | 1 % |
+| Elite 5 überstanden | 35–50 % | 35 % | 35 % | 0 % | 0 % |
+| Boss 10 überstanden | 10–20 % | 13 % | 14 % | 0 % | 0 % |
+| Run gewonnen | < 5 % | 2 % | 4 % | 0 % | 0 % |
+| Gold je überstandenem Gefecht, Akt 1 | 12–18 | 22,3 | 22,0 | 24,5 | 29,0 |
+| Hauptstadt fällt in Runde 1 | 0 % | 6,0 % | 0,0 % | 13,7 % | 0,0 % |
+| Hauptstadt fällt in Runde 2 | < 5 % | 2,5 % | 0,6 % | 16,5 % | 11,1 % |
+| Besitzerwechsel je Gebiet | – | 1,42 | 0,89 | 0,71 | 0,71 |
+
+| Einzelgefecht (ohne Shop), vorher → nachher | halter: überstanden | Hauptst. R1 | Hauptst. R2 | Wechsel | ki: überstanden | Hauptst. R1 | Hauptst. R2 | Wechsel |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 97 → 97 % | 2,0 → 0 % | 1,0 → 0,5 % | 0,67 → 0,53 | 55 → 57 % | 9,0 → 0 % | 13,0 → 7,5 % | 0,63 → 0,61 |
+| 3 | 86 → 85 % | 6,5 → 0 % | 4,0 → 3,5 % | 1,27 → 0,58 | 6 → 14 % | 32,0 → 0 % | 36,5 → 22,5 % | 0,73 → 0,70 |
+| 5 | 14 → 9 % | 19,5 → 0 % | 15,0 → 4,0 % | 1,19 → 0,74 | 0 → 0 % | 69,5 → 0 % | 22,0 → 32,5 % | 0,48 → 0,75 |
+| 10 | 19 → 21 % | 17,0 → 0 % | 12,0 → 3,0 % | 0,91 → 0,92 | 3 → 11 % | 50,0 → 0 % | 29,5 → 18,0 % | 0,58 → 0,96 |
+
+Mit den Ansagen allein wurde die KI stärker, nicht schwächer (Gefecht 5 erreicht 49 %): sie verzettelt ihre Stapel nicht mehr in viele kleine Angriffe. Deshalb sinkt `AI_GROWTH` von 0,1 auf 0,05. Der Besatzungssold bringt rund 2 Gold je Gefecht, dafür sinkt `SOLD_BASE` von 3 auf 1. Das Gold blieb in diesem Schritt bei etwa 22; in den Korridor 12–18 kam es erst mit dem Feinschliff (unten).
+
+**Feste Zielregion** (200 Seeds, Bot `halter`, nicht nachjustiert): Region-Missionen gewinnt der Bot in Gefecht 1, 3 und 7 zusammen in 1 % statt 2 % der Fälle, er spielt kaum auf die Region. Ganze Runs vorher → nachher: Gefecht 5 erreicht 66 → 64 %, Elite 5 überstanden 35 → 32 % (Ziel ab 35 %), Boss 10 14 → 10 %, Run gewonnen 4 → 1 %, Gold in Akt 1 22,0 → 21,5. 600 Seeds bestätigen den Rückgang bei Elite 5 (30 %), behoben im Feinschliff (unten).
+
+**Feinschliff: Gold, Schwierigkeit, Region** (`--run`, Bot `halter`, 600 Seeds: 1–300 und 1001–1300)
+
+| Meilenstein | Ziel | vorher | nachher |
+| --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 96 % | 96 % |
+| Gefecht 5 erreicht | 60–75 % | 65 % | 68 % |
+| Elite 5 überstanden | 35–50 % | 30 % | 38 % |
+| Boss 10 überstanden | 10–20 % | 10 % | 15 % |
+| Run gewonnen | < 5 % | 2 % | 3 % |
+| Gold je überstandenem Gefecht, Akt 1 | 12–18 | 20,8 | 17,5 |
+| Käufe bis Gefecht 5 | – | 6,5 | 5,1 |
+| Hauptstadt fällt in Runde 1 / 2 | 0 % / < 5 % | 0 % / 1,0 % | 0 % / 0,7 % |
+
+| Einzelgefecht (200 Seeds), vorher → nachher | halter: überstanden | Hauptst. R2 | ki: überstanden | Hauptst. R2 |
+| --- | --- | --- | --- | --- |
+| 1 | 97 → 97 % | 0,5 → 0,5 % | 57 → 57 % | 7,5 → 7,5 % |
+| 3 | 85 → 88 % | 3,5 → 3,0 % | 14 → 14 % | 22,5 → 22,5 % |
+| 5 | 9 → 18 % | 4,0 → 2,0 % | 0 → 3 % | 32,5 → 28,5 % |
+| 10 | 21 → 27 % | 3,0 → 2,5 % | 11 → 11 % | 18,0 → 13,5 % |
+
+Weniger Gold kommt aus kleineren Missionsboni und `SOLD_PER_N` (0,5 → 0,2). Zum Ausgleich wächst die KI langsamer (`AI_GROWTH` 0,05 → 0,03, `AI_INCOME_MIN` 5 → 4).
+
+Der Bot `region` (`--bot region --mission region`) liest die Ansagen und spielt gezielt auf die Zielregion. Er gewinnt die Mission in Gefecht 1 / 2 / 3 / 7 in 15 / 14 / 2 / 1 % der Fälle; Landnahme schafft er vor dem Nachjustieren in 88 / 88 / 50 / 22 %. Die Wahl nach wenigsten fehlenden Gebieten hilft kaum (alte Regel: 14 / 11 / 1 / 1 %), denn meist fehlen trotzdem 3 bis 5 Gebiete. **Die Mission Region ist damit vermutlich noch zu schwer.**
 
 ### Noch nicht umgesetzt
 

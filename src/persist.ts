@@ -1,6 +1,7 @@
 import { bus, redraw } from './bus.ts';
 import { demo, endGame, loadProj, ser, setImage } from './core/project.ts';
 import { aiTurn } from './game/ai.ts';
+import { fixRegion } from './run/battle.ts';
 import { migrateRun } from './run/run.ts';
 import { S } from './state.ts';
 import type { Game, Snapshot } from './types.ts';
@@ -70,6 +71,8 @@ function restore(v: Snapshot) {
         G.battle.unrest = G.battle.unrest || [];
         G.battle.log = G.battle.log || [];
         G.battle.foe = G.battle.foe || [];
+        G.battle.plans = G.battle.plans || [];
+        fixRegion();
       }
     }
     S.run = v.run ? migrateRun(v.run) : null;

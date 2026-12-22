@@ -49,10 +49,13 @@ export const RARITY_PRICE = [8, 14, 22, 34] as const;
 /** Preisanstieg pro Gefecht (0.18 = +18 % je Gefecht) */
 export const PRICE_GROWTH = 0.18;
 
+/** So viele Analyse-Logs vergangener Gefechte bleiben im Run gespeichert */
+export const LOG_KEEP = 5;
+
 /* ---------- Gegner ---------- */
 
 /** KI-Nachschub wächst je Gefecht um diesen Anteil */
-export const AI_GROWTH = 0.1;
+export const AI_GROWTH = 0.03;
 /** Zusätzliches Wachstum der KI je Gefecht in Akt 2 (ab dem ersten Gefecht nach dem Zwischenboss) */
 export const AI_GROWTH_ACT2 = 0.3;
 /** Faktor auf die KI in Elitegefechten */
@@ -66,16 +69,18 @@ export const NEUTRAL_STEP = 4;
 export const AI_START = 1;
 export const AI_START_PER_N = 0.2;
 /** Mindest-Nachschub einer KI-Fraktion pro Zug (vor der Schwierigkeit) */
-export const AI_INCOME_MIN = 5;
+export const AI_INCOME_MIN = 4;
 /** Einstieg: Mindest-Nachschub beginnt in Gefecht 1 bei AI_INCOME_MIN_START und steigt je Gefecht um 1 bis AI_INCOME_MIN */
 export const AI_INCOME_MIN_START = 1;
 /** Stapel des Bosses: BOSS_BASE + BOSS_PER_N · Gefecht (Konzept: 40 Armeen in Gefecht 10) */
 export const BOSS_BASE = 20;
 export const BOSS_PER_N = 2;
-/** Zielwahl der KI: Vorliebe für Angriffe auf dich */
-export const AI_PLAYER_BIAS = 1;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
 export const AI_CAPITAL_BIAS = 4;
+/** Schonrunde: so viele Runden lang greift niemand deine Hauptstadt an */
+export const CAPITAL_GRACE_ROUNDS = 1;
+/** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */
+export const LAND_GRACE_ROUNDS = 1;
 
 /** Ab diesen Gefechten bekommt die KI je einen Bonus mehr (Akt 2) */
 export const FOE_MODS_FROM = [11, 15] as const;
@@ -119,8 +124,8 @@ export const REBEL_ARMIES = 2;
 /* ---------- Gold im Gefecht ---------- */
 
 /** Sold für jedes überstandene Gefecht (Sieg oder Teilerfolg): SOLD_BASE + SOLD_PER_N · Gefecht */
-export const SOLD_BASE = 3;
-export const SOLD_PER_N = 0.5;
+export const SOLD_BASE = 1;
+export const SOLD_PER_N = 0.2;
 
 /** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
 export const LAND_GOLD = 1;
@@ -128,6 +133,8 @@ export const LAND_GOLD = 1;
 export const TAX_GOLD = 1;
 /** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */
 export const LOOT_GOLD = 1;
+/** Besatzungssold: Gold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört */
+export const OCCUPY_GOLD = 1;
 /** Brandschatzer: Beute je Stufe */
 export const BRAND_GOLD = 3;
 
@@ -260,9 +267,9 @@ export interface MissionDef {
   gold: number;
 }
 export const MISSIONS: Record<MissionId, MissionDef> = {
-  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 8 },
-  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 18 },
-  region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 10 },
+  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
+  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 10 },
+  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', lohn: 'seltenes Relikt', gold: 5 },
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
 };
 
@@ -275,7 +282,7 @@ export const BOSSES: Record<BossId, { name: string; rule: string; konter: string
 
 export const HORDE_NAME = 'Grenzhorden';
 export const NEUTRAL_NAME = 'Freie Lande';
-export const FACTION_NAMES = ['Haus Vorrn', 'Die Ostmark', 'Fürstin Kael', 'Der Salzbund'];
+export const FACTION_NAMES = ['Haus Vorrn', 'Die Sturmmark', 'Fürstin Kael', 'Der Salzbund'];
 
 /** Gefechte mit Elitegegnern und Bossen (bei 20 Gefechten: 5/15 und 10/20) */
 export const isBoss = (n: number, len: number) => n === Math.round(len / 2) || n === len;

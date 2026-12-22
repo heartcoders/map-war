@@ -8,6 +8,7 @@ import {
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, orderOf, relicOf, relicText, volkOf,
 } from '../run/data.ts';
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { repArchive } from '../run/report.ts';
 import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
@@ -52,6 +53,7 @@ export async function abandonRun() {
   const k = await openModal(html`<h3>Feldzug aufgeben?</h3><p class="mute">Der Run ist dann vorbei.</p>`, ['Abbrechen', 'Aufgeben']);
   if (k !== 1 || !S.run) return;
   if (S.G) {
+    repArchive();
     S.G.tok++;
     S.G.over = true;
   }
@@ -76,6 +78,7 @@ function pickVolk(id: (typeof VOELKER)[number]['id']) {
 }
 
 function pickMission(i: number) {
+  if (i < 0) return;
   chooseMission(R(), i);
   startBattle();
   upd();
@@ -87,6 +90,7 @@ function next() {
 }
 
 function pickPromo(i: number) {
+  if (i < 0) return;
   promote(R(), i);
   upd();
 }
@@ -130,6 +134,17 @@ function nextBattle() {
 
 /* ---------- Bausteine ---------- */
 
+/** Gewählte Karte auf Missionswahl und Beförderung, bis der Knopf in der Fußleiste sie bestätigt */
+let choice = { key: '', i: -1 };
+const choiceKey = (run: Run) => `${run.seed}:${run.n}:${run.stage}`;
+const chosen = (run: Run) => (choice.key === choiceKey(run) ? choice.i : -1);
+const choose = (run: Run, i: number) => {
+  choice = { key: choiceKey(run), i };
+  bus.dock();
+};
+/** Fußleiste mit der Hauptaktion eines Bildschirms */
+const foot = (body: unknown) => html`<div class="rfoot">${body}</div>`;
+
 const RARITY_CLS = ['r0', 'r1', 'r2', 'r3'];
 const ROMAN = ['I', 'II', 'III', 'IV'];
 
@@ -166,7 +181,7 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
 
 function missionText(m: MissionOffer) {
   const d = MISSIONS[m.id];
-  return d.ziel.replace('{n}', String(m.target ?? ''));
+  return d.ziel.replace('{n}', String(m.target ?? '')).replace('{r}', m.region?.name ?? 'die Zielregion');
 }
 
 function status(run: Run): TemplateResult {
@@ -223,7 +238,7 @@ function progress(run: Run): TemplateResult {
   }
   return html`<div class="prog">
     <small>${act > 0 && next === from && before ? html`<b class="newact">Akt ${act + 1} beginnt</b>` : `Akt ${act + 1} von ${actEnds(run.length).length}`}</small>
-    <div class="cells">${cells}</div>
+    <div class="cells" style="--n:${to - from + 1}">${cells}</div>
     <button class="bossline" @click=${() => bossDetails(run, act)}>
       ${icon('crown')}<b>${boss.name}</b><span>${note}</span>
     </button>
@@ -351,7 +366,7 @@ function volkScreen() {
 }
 
 function missionScreen(run: Run) {
-  const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length);
+  const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length), sel = chosen(run);
   return html`<div class="rsheet">
     ${status(run)} ${progress(run)}
     <h1>Gefecht ${run.n}${boss ? ': Boss' : elite ? ': Elite' : ''}</h1>
@@ -370,18 +385,20 @@ function missionScreen(run: Run) {
           </div>
           <p class="pflicht">Pflichtmission: ${BOSSES[bossOf(run)].mission}. Wer sie verfehlt, verliert den Run.</p>
           <p class="mute">Vor dem Boss gibt es keine Missionswahl. Auch die Hauptstadt muss stehen bleiben.</p>
-          <button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`
+          ${foot(html`<button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`)}`
       : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
           <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
           <div class="cards two">
             ${run.missions.map(
-              (m, i) => html`<button class="rcard" @click=${() => pickMission(i)}>
+              (m, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
                 <b>${MISSIONS[m.id].name}</b>
                 <span>${missionText(m)}</span>
+                ${m.region ? html`<small>${m.region.gebiete.length} Gebiete, ${m.region.own} davon gehören dir schon. Bonus +${m.region.bonus} Nachschub, solange du alle hältst.</small><small>${m.region.gebiete.join(', ')}</small>` : ''}
                 <span class="plus">${MISSIONS[m.id].lohn}: ${missionGold(run, m)} Gold${m.id === 'region' ? ' + Relikt' : ''}</span>
               </button>`,
             )}
-          </div>`}
+          </div>
+          ${foot(html`<button class="tbtn pri" ?disabled=${sel < 0} @click=${() => pickMission(sel)}>${sel < 0 ? 'Mission wählen' : 'In die Schlacht'}</button>`)}`}
   </div>`;
 }
 
@@ -393,6 +410,7 @@ function payLines(r: BattleResult): PayLine[] {
   if (p) {
     out.push({ label: `Gebiete: ${p.landN} × ${p.rate}`, v: p.land });
     out.push({ label: `Beute: ${p.lootN} ${p.lootN === 1 ? 'Eroberung' : 'Eroberungen'}`, v: p.loot });
+    if (p.hold) out.push({ label: `Besatzungssold: ${p.holdN} gehalten`, v: p.hold });
   } else out.push({ label: 'Gold aus dem Gefecht', v: r.earned });
   out.push({ label: 'Sold fürs Überstehen', v: sold });
   if (p) out.push({ label: 'Steuern', v: p.tax });
@@ -410,6 +428,7 @@ function resultScreen(run: Run) {
     ${r.outcome !== 'niederlage' && run.n < run.length ? progress(run) : ''}
     <h1>${OUT[r.outcome]}</h1>
     ${r.progress ? html`<p class="prog-line">${r.progress}</p>` : ''}
+    ${r.missing ? html`<p class="miss">Dir fehlten: ${r.missing}</p>` : ''}
     <p class="mute">
       ${r.outcome === 'niederlage'
         ? r.reason === 'pflicht'
@@ -436,12 +455,12 @@ function resultScreen(run: Run) {
         </div>`
       : ''}
     <div class="row logrow">${logButtons()}</div>
-    <button class="tbtn pri" ?disabled=${!!run.pending} @click=${next}>Weiter</button>
+    ${foot(html`<button class="tbtn pri" ?disabled=${!!run.pending} @click=${next}>Weiter</button>`)}
   </div>`;
 }
 
 function promoScreen(run: Run) {
-  const e = eff(run);
+  const e = eff(run), sel = chosen(run);
   return html`<div class="rsheet">
     ${status(run)}
     ${progress(run)}
@@ -449,13 +468,14 @@ function promoScreen(run: Run) {
     <p class="mute">${run.result?.outcome === 'teil' ? 'Teilerfolg: weniger Auswahl als nach einem Sieg. ' : ''}Wähle eine Verbesserung.</p>
     <div class="cards">
       ${run.promo.map(
-        (o, i) => html`<button class="rcard" @click=${() => pickPromo(i)}>
+        (o, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
           <b>${STAT_NAMES[o.stat]} +${o.v}</b>
           <span>${STAT_INFO[o.stat]}</span>
           <small>jetzt ${e[o.stat]}</small>
         </button>`,
       )}
     </div>
+    ${foot(html`<button class="tbtn pri" ?disabled=${sel < 0} @click=${() => pickPromo(sel)}>${sel < 0 ? 'Verbesserung wählen' : 'Befördern'}</button>`)}
   </div>`;
 }
 
@@ -487,11 +507,11 @@ function shopScreen(run: Run) {
         </div>`;
       })}
     </div>
-    <div class="row shoprow">
+    <p class="mute small">Gesperrte Angebote bleiben für den nächsten Shop liegen. Zwei gleiche Generäle derselben Stufe werden automatisch zusammengelegt. Generäle im Pool: ${GENERALS.length}.</p>
+    ${foot(html`<div class="row shoprow">
       <button @click=${doReroll} ?disabled=${run.gold < rc}>${icon('reroll')}Neu würfeln (${rc})</button>
       <button class="pri" @click=${nextBattle}>Nächstes Gefecht ${icon('next')}</button>
-    </div>
-    <p class="mute small">Gesperrte Angebote bleiben für den nächsten Shop liegen. Zwei gleiche Generäle derselben Stufe werden automatisch zusammengelegt. Generäle im Pool: ${GENERALS.length}.</p>
+    </div>`)}
   </div>`;
 }
 
@@ -503,13 +523,20 @@ function endScreen(run: Run, won: boolean) {
     <div class="hist">
       ${run.history.map((h) => html`<span class="h ${h.outcome}" title="Gefecht ${h.n}: ${OUT[h.outcome]}">${h.n}</span>`)}
     </div>
-    <button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
-    <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>
+    ${foot(html`<button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
+      <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>`)}
   </div>`;
 }
 
 /** Vollbild-Ebene (#runov) für den Feldzug. */
 export class KkRun extends DockedElement {
+  private last = '';
+  /** Neuer Bildschirm beginnt oben, nicht an der Scrollposition des vorigen */
+  protected override updated() {
+    const k = S.run && screen() === 'run' ? choiceKey(S.run) : '';
+    if (k !== this.last) this.scrollTop = 0;
+    this.last = k;
+  }
   protected override render() {
     const run = S.run;
     if (screen() !== 'run' || !run) {

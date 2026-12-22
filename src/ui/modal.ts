@@ -27,7 +27,7 @@ export class KkModal extends LightElement {
     if (!this.body) return nothing;
     return html`<div class="box">
       <div id="mBody">${this.body}</div>
-      <div id="mBtns" class="row">
+      <div id="mBtns" class=${this.btns.length ? 'row stick' : 'row'}>
         ${this.btns.map((b, i) => html`<button class=${i === this.btns.length - 1 ? 'pri' : ''} @click=${() => this.close(i)}>${b}</button>`)}
       </div>
     </div>`;

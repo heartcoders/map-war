@@ -115,10 +115,24 @@ export interface OwnedGeneral {
   tier: number;
 }
 
+/** Zielregion der Mission Region, steht schon beim Angebot fest */
+export interface RegionGoal {
+  /** Index der Region auf der Gefechtskarte */
+  i: number;
+  name: string;
+  bonus: number;
+  /** Namen aller Gebiete der Region */
+  gebiete: string[];
+  /** So viele davon gehören dir zu Beginn */
+  own: number;
+}
+
 export interface MissionOffer {
   id: MissionId;
   /** Landnahme: geforderte Gebiete */
   target?: number;
+  /** Region: Zielregion (fehlt in alten Spielständen) */
+  region?: RegionGoal;
 }
 
 export interface PromoOption {
@@ -149,6 +163,8 @@ export interface BattleResult {
   parts?: Pay;
   /** Missionsstand am Gefechtsende, z. B. „Region 4/5“ */
   progress?: string;
+  /** Mission Region verfehlt: fehlende Gebiete mit Besitzer und Armeen */
+  missing?: string;
 }
 
 /** Gold aus einem Gefecht nach Quelle */
@@ -160,6 +176,9 @@ export interface Pay {
   /** Beute aus Eroberungen und deren Anzahl */
   loot: number;
   lootN: number;
+  /** Besatzungssold und Anzahl gehaltener Eroberungen (fehlt in alten Spielständen) */
+  hold?: number;
+  holdN?: number;
   /** Steuern zu Beginn */
   tax: number;
   /** Weitere Posten am Gefechtsende, z. B. Heldenlied oder Mine */
@@ -196,6 +215,8 @@ export interface Run {
   foe: FoeModId[];
   /** Boss je Akt, ausgelost beim Start des Akts */
   bosses: BossId[];
+  /** Analyse-Logs der letzten Gefechte (fehlt in alten Spielständen) */
+  logs?: Report[];
 }
 
 export interface Unrest {
@@ -204,13 +225,83 @@ export interface Unrest {
   left: number;
 }
 
+/* ---------- Analyse-Log ---------- */
+
+/** Kopf: Ausgangslage eines Gefechts */
+export interface RepHead {
+  version: string;
+  datum: string;
+  seed: number;
+  /** Seed der Gefechtskarte */
+  gseed: number;
+  n: number;
+  len: number;
+  akt: number;
+  elite: boolean;
+  boss: string | null;
+  karte: string;
+  volk: string;
+  /** Wirksame Werte zu Beginn */
+  werte: Record<StatKey | 'rerolls' | 'storms', number>;
+  gold: number;
+  relikte: string[];
+  generaele: string[];
+  sets: string[];
+  bauten: string[];
+  befehle: string[];
+  mission: string;
+  gegnerboni: string[];
+  diff: number;
+  limit: number;
+  konstanten: Record<string, number>;
+  spieler: string[];
+  hauptstadt: number;
+  gebiete: { id: number; name: string; region: number; gelaende: Terrain; kueste: boolean; nachbarn: number[] }[];
+  regionen: { name: string; bonus: number; gebiete: number[] }[];
+}
+
+/** Ein Ereignis: Runde, Spieler (-1 = keiner), Art, Text und Zahlen */
+export interface RepEv {
+  r: number;
+  p: number;
+  k: string;
+  m: string;
+  d?: Record<string, unknown>;
+}
+
+export interface RepEnd {
+  runde: number;
+  ausgang: Outcome;
+  grund: string;
+  mission: string;
+  auszahlung: [string, number][];
+  summe: number;
+  gold: number;
+  relikt?: string;
+}
+
+export interface Report {
+  head: RepHead;
+  ev: RepEv[];
+  end?: RepEnd;
+}
+
+/** Angekündigter Angriff: Spieler p greift in seinem nächsten Zug von from aus to an */
+export interface Plan {
+  p: number;
+  from: number;
+  to: number;
+  /** Angreifende Armeen bei der Ankündigung (angezeigt wird der aktuelle Stand, siehe planSize) */
+  n: number;
+}
+
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
 export interface Battle {
   n: number;
   limit: number;
   capital: number;
   mission: MissionOffer;
-  /** Mission Region: Index der Zielregion */
+  /** Mission Region: Index der festen Zielregion, sonst -1 */
   region: number;
   terrain: Terrain[];
   coast: boolean[];
@@ -226,14 +317,20 @@ export interface Battle {
   foe: FoeModId[];
   /** Angekündigte Gebiete der nächsten Randwelle */
   waves: number[];
+  /** Angekündigte Angriffe, höchstens einer je Gegner (fehlt in alten Spielständen) */
+  plans: Plan[];
   /** Unruhe in eigenen Gebieten: Gebiet und verbleibende Runden */
   unrest: Unrest[];
   /** Gold, das im Gefecht verdient wurde */
   earned: number;
   /** Aufschlüsselung von earned (fehlt in alten Spielständen) */
   pay?: Pay;
+  /** Eroberungen seit deinem letzten Zugbeginn, für den Besatzungssold (fehlt in alten Spielständen) */
+  taken?: number[];
   /** Vollständiges Log dieses Gefechts mit Runde (fehlt in alten Spielständen) */
   log?: { r: number; m: string }[];
+  /** Analyse-Log dieses Gefechts (fehlt in alten Spielständen) */
+  rep?: Report;
   /** Schwierigkeitsfaktor für den Nachschub der KI */
   diff: number;
   /** Verbleibende Verschiebungen in diesem Zug */
