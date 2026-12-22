@@ -125,7 +125,7 @@ export const REBEL_ARMIES = 2;
 
 /** Sold für jedes überstandene Gefecht (Sieg oder Teilerfolg): SOLD_BASE + SOLD_PER_N · Gefecht */
 export const SOLD_BASE = 1;
-export const SOLD_PER_N = 0.5;
+export const SOLD_PER_N = 0.2;
 
 /** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
 export const LAND_GOLD = 1;
@@ -267,9 +267,9 @@ export interface MissionDef {
   gold: number;
 }
 export const MISSIONS: Record<MissionId, MissionDef> = {
-  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 8 },
-  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 18 },
-  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', lohn: 'seltenes Relikt', gold: 10 },
+  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
+  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 10 },
+  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', lohn: 'seltenes Relikt', gold: 5 },
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
 };
 
