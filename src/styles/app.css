@@ -126,6 +126,9 @@ h3{font-family:var(--head);margin:0 0 8px;font-size:21px;font-weight:700}
 [data-skin=modern] #call b{text-transform:uppercase;letter-spacing:.08em;color:var(--acc)}
 #zoom{position:absolute;right:8px;top:calc(var(--it) + 70px);display:flex;flex-direction:column;gap:6px;z-index:2}
 #zoom button{width:40px;height:40px;min-height:0;padding:0;font-size:19px;letter-spacing:0}
+#zoom{align-items:flex-end}
+#zoom kk-regions button{width:auto;padding:0 8px;font-size:12px}
+#zoom kk-regions button.on{border-color:#ffe08a;color:#ffe08a}
 [data-skin=modern] #zoom button{background:rgba(3,12,18,.6);border-color:var(--line)}
 #busy{position:absolute;inset:0;display:grid;place-items:center;background:#000d;font:700 20px var(--head);text-align:center;padding:20px;z-index:8}
 #busy[hidden]{display:none}

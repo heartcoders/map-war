@@ -1,10 +1,10 @@
 import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
-import { ME, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
+import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { SK, type Skin } from '../skins.ts';
-import { INS, S, alive, flags, isGame, view } from '../state.ts';
+import { INS, S, alive, flags, isGame, opt, regMembers, view } from '../state.ts';
 import type { Ev } from '../types.ts';
 import { clamp, hex, mixc, reduced, type RGB } from '../util.ts';
 import { stepCam, vis } from './camera.ts';
@@ -12,7 +12,7 @@ import { R } from './ctx.ts';
 import { gest } from './gesture.ts';
 import { glowCv, ov, renderOv, tintCv } from './overlay.ts';
 import { buildTerrain, drawDetail } from './terrain.ts';
-import { drawVec } from './vector.ts';
+import { drawVec, regionPaths } from './vector.ts';
 
 /* ---------- Kartenzeichnung ---------- */
 
@@ -294,6 +294,72 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
+/** Bis wann (performance.now) die fehlenden Gebiete der Zielregion hervorgehoben werden */
+let showMissing = 0;
+export function highlightMissing(ms: number) {
+  showMissing = performance.now() + ms;
+  flags.dirty = true;
+}
+
+/** Kronenfeldzug: Umriss der Zielregion, auf Wunsch alle Regionsgrenzen; fehlende Gebiete in Besitzerfarbe. */
+function regionMarks(Sx: (t: number) => [number, number], MK: number, now: number) {
+  const C = R.C, G = S.G!, P = S.P!, B = G.battle!, ziel = goalTiles().length ? B.region : -1;
+  if (ziel < 0 && !opt.regions) return;
+  const { reg, terr } = regionPaths(), miss = missing(), lit = now < showMissing;
+  const line = (p: Path2D | undefined, col: string, w: number, dash: number[] = []) => {
+    if (!p) return;
+    C.lineWidth = w / view.s;
+    C.setLineDash(dash.map((d) => d / view.s));
+    C.strokeStyle = col;
+    C.stroke(p);
+  };
+  C.save();
+  C.lineJoin = 'round';
+  C.translate(view.x, view.y);
+  C.scale(view.s, view.s);
+  if (lit) {
+    flags.dirty = true;
+    C.fillStyle = '#ffe08a';
+    C.globalAlpha = reduced ? 0.4 : 0.28 + 0.2 * Math.sin(now / 160);
+    for (const t of miss) if (terr[t]) C.fill(terr[t]);
+    C.globalAlpha = 1;
+  }
+  if (opt.regions)
+    P.R.forEach((r, i) => {
+      if (i === ziel) return;
+      line(reg[i], SK().ink, 6);
+      line(reg[i], r.color, 3.5);
+    });
+  if (ziel >= 0) {
+    line(reg[ziel], SK().ink, 8);
+    line(reg[ziel], '#ffe08a', 4.5, [14, 7]);
+  }
+  C.restore();
+  // Fehlende Gebiete: Ring in der Farbe des Besitzers um das Armee-Abzeichen
+  for (const t of miss) {
+    const [x, y] = Sx(t);
+    for (const [w, col] of [[8, '#ffe08a'], [5, playerColor(G.owner[t]!)]] as const) {
+      C.beginPath();
+      C.arc(x, y, 20 * MK, 0, 7);
+      C.lineWidth = w * MK;
+      C.strokeStyle = col;
+      C.stroke();
+    }
+  }
+}
+
+/** Schalter „Regionen“: Name und Bonus jeder Region. */
+function regionNames(Sx: (t: number) => [number, number], MK: number) {
+  const P = S.P!, B = S.G!.battle!;
+  P.R.forEach((r, i) => {
+    const m = regMembers(i);
+    if (!m.length) return;
+    // Zwischen den Abzeichen: Mitte aller Gebiete der Region
+    const at = m.map(Sx), x = at.reduce((s, p) => s + p[0], 0) / at.length, y = at.reduce((s, p) => s + p[1], 0) / at.length;
+    label(`${r.name} +${r.bonus}`, x, y, MK * 1.25, goalTiles().length && i === B.region ? '#ffe08a' : '#ffffff');
+  });
+}
+
 /** Kronenfeldzug: Pfeile der angekündigten Angriffe in der Farbe des Angreifers, unter den Armee-Abzeichen. */
 function planArrows(Sx: (t: number) => [number, number]) {
   const G = S.G!;
@@ -436,6 +502,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     }
     C.globalAlpha = 1;
   });
+  if (opt.regions) regionNames(Sx, MK);
   if (G.owner[B.capital] === 0) {
     const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;
     C.beginPath();
@@ -546,6 +613,7 @@ export function draw(now: number) {
   C.textBaseline = 'middle';
   const AR = game ? arrowList() : [];
   if (AR.length) drawArrows(Sx, AR);
+  if (game && G!.battle) regionMarks(Sx, MK, now);
   if (game && G!.battle && !G!.over) planArrows(Sx);
   if (game) {
     const human = !G!.players[G!.cur]!.ai && !G!.over;

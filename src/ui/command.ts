@@ -119,6 +119,20 @@ export class KkPhase extends DockedElement {
 }
 customElements.define('kk-phase', KkPhase);
 
+/** Kartenschalter „Regionen“ unter den Zoom-Knöpfen, nur im Kronenfeldzug. */
+export class KkRegions extends DockedElement {
+  protected override render() {
+    if (screen() !== 'game' || !S.G?.battle) return nothing;
+    const flip = () => {
+      opt.regions = !opt.regions;
+      flags.dirty = true;
+      this.requestUpdate();
+    };
+    return html`<button class=${opt.regions ? 'on' : ''} aria-pressed=${opt.regions} @click=${flip}>Regionen</button>`;
+  }
+}
+customElements.define('kk-regions', KkRegions);
+
 /** Etikett über dem gewählten Gebiet (#call) mit Siegchance. */
 export class KkCall extends DockedElement {
   protected override render() {

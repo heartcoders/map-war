@@ -33,6 +33,7 @@ export class KkApp extends LightElement {
             <button aria-label="Hineinzoomen" @click=${() => zoomAt(...visCenter(), 1.4)}>+</button>
             <button aria-label="Herauszoomen" @click=${() => zoomAt(...visCenter(), 1 / 1.4)}>−</button>
             <button aria-label="Ganze Karte oder Nahansicht" @click=${() => fit(S.fitted ? !S.fitWhole : false, true)}>⤢</button>
+            <kk-regions></kk-regions>
           </div>
           <canvas id="gl" hidden></canvas>
           <div id="table" hidden></div>

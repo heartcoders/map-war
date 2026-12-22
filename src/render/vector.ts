@@ -134,6 +134,21 @@ function ensureVec() {
   return VEC!;
 }
 
+let regP: Path2D[] = [], regKey = '', regFor: Int16Array | null = null;
+/** Umrisse der Regionen und Flächen der Gebiete in Kartenkoordinaten (zwischengespeichert, ändern sich im Gefecht nicht). */
+export function regionPaths() {
+  const P = S.P!, lab = P.lab!, key = P.T.map((t) => t.region).join(), terr = ensureVec().terr;
+  if (regFor !== lab || key !== regKey) {
+    regFor = lab;
+    regKey = key;
+    regP = [];
+    const ids = new Int16Array(lab.length);
+    for (let i = 0; i < lab.length; i++) ids[i] = lab[i]! < 0 ? -1 : P.T[lab[i]!]!.region;
+    for (const [r, loops] of traceLoops(ids)) addLoops((regP[r] = new Path2D()), loops);
+  }
+  return { reg: regP, terr };
+}
+
 /** Ausgewähltes Gebiet und Ziel (Partie oder Werkstatt). */
 export function selPair(): [number, number] {
   const G = S.G;
