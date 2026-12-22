@@ -5,11 +5,12 @@ import {
   ME, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { LOG_KEEP, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
+import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
@@ -778,4 +779,83 @@ describe('Kronenfeldzug: Pflichtmissionen', () => {
     for (const t of terrOf(b2.B.boss)) b2.G.owner[t] = b2.B.neutral;
     expect(missionDone()).toBe(true);
   });
+});
+
+describe('Kronenfeldzug: Analyse-Log', () => {
+  /** Gefecht n mit festem Seed von der KI zu Ende spielen lassen */
+  const playSeeded = async (n: number, seed = 1) => {
+    const real = Math.random;
+    Math.random = rng(seed * 7919 + n);
+    opt.dice = 'tray';
+    try {
+      const run = S.run?.logs && S.run.seed === seed ? S.run : (S.run = newRun(seed));
+      if (run.stage === 'volk') chooseVolk(run, 'stein', rng(seed));
+      Object.assign(run, { n, relics: [{ id: 'altekarte', tier: 2, paid: 8 }], buildings: ['festung'], missions: [{ id: 'region' }] });
+      chooseMission(run, 0);
+      startBattle();
+      const G = S.G!;
+      G.fast = true;
+      autoPlace();
+      G.players[ME]!.ai = true;
+      void aiTurn();
+      while (!G.over) {
+        G.fast = true;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      return G.battle!.rep!;
+    } finally {
+      Math.random = real;
+    }
+  };
+
+  test('enthält Kopf, Rundenstand, Angriff mit Würfeln und Boni und die Endauswertung', async () => {
+    S.run = null;
+    const R = await playSeeded(3), tx = reportText(R), T = S.P!.T;
+    // Kopf
+    for (const s of ['Gefecht 3 von 20', 'Run-Seed 1', 'Volk: Steinvolk', 'Relikte: Alte Karte II', 'Bauten: Festung', 'Mission: Region', 'WAVE_BASE', 'Schwierigkeit ×1,2']) expect(tx).toContain(s);
+    for (const t of alive()) expect(tx).toContain(`#${t} ${T[t]!.name} · `);
+    // Stand zu Beginn jeder gespielten Runde, mit allen Gebieten
+    const st = R.ev.filter((e) => e.k === 'stand');
+    expect(st.map((e) => e.r)).toEqual(Array.from({ length: R.end!.runde }, (_, i) => i + 1).slice(0, st.length));
+    expect(tx).toMatch(/R1 · Stand: .*: Du \d+ \(Hauptstadt/);
+    // Angriff auf die befestigte Hauptstadt oder ein eigenes Gebiet: Würfel vorher → nachher und Boni mit Quelle
+    expect(tx).toMatch(/R\d · .* greift an: .* \d+ → .* \(Du\) \d+.* · Würfel [\d ]+ gegen [\d ]+ → [\d ]+ · Verteidigung: Grundwert \+2.* · Verluste \d\/\d · danach \d+ gegen \d+/);
+    expect(tx).toMatch(/Nachschub \(Basis \d+/);
+    expect(tx).toMatch(/Welle \d+ angekündigt/);
+    // Ende
+    expect(tx).toMatch(/Ende: (Sieg|Teilerfolg|Niederlage)\. /);
+    expect(tx).toMatch(/Mission: Region \d+\/\d+/);
+    expect(R.end!.auszahlung.reduce((s, x) => s + x[1], 0)).toBe(R.end!.summe);
+  }, 20000);
+
+  test('Armeen im Log stimmen von Ereignis zu Ereignis mit dem Rundenstand überein', async () => {
+    S.run = null;
+    const R = await playSeeded(4, 2);
+    let a: number[] = [];
+    for (const e of R.ev) {
+      const d = e.d as Record<string, never>;
+      if (e.k === 'stand') a = (d.armeen as number[]).slice();
+      else if (e.k === 'setzen') {
+        expect(a[d.t]).toBe(d.vorher);
+        a[d.t] = d.nachher;
+      } else if (['angriff', 'verlegen', 'nachruecken'].includes(e.k)) {
+        expect([a[d.a], a[d.d]]).toEqual(d.vorher);
+        [a[d.a], a[d.d]] = d.nachher as [never, never];
+      }
+    }
+  }, 20000);
+
+  test('Datei: Text und dieselben Daten als JSON, behalten werden die letzten Gefechte', async () => {
+    S.run = null;
+    for (let n = 1; n <= LOG_KEEP + 1; n++) {
+      const R = await playSeeded(n === 5 ? 9 : n, 3);
+      expect(JSON.parse(reportFile(R).split(JSON_MARK)[1]!)).toEqual(JSON.parse(JSON.stringify(R)));
+      S.run!.stage = 'mission';
+    }
+    expect(S.run!.logs!.length).toBe(LOG_KEEP);
+    expect(S.run!.logs![0]!.head.n).toBe(2);
+    const old = JSON.parse(JSON.stringify(S.run));
+    delete old.logs;
+    expect(migrateRun(old).logs).toEqual([]);
+  }, 40000);
 });
