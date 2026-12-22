@@ -81,8 +81,6 @@ export const AI_CAPITAL_BIAS = 4;
 export const CAPITAL_GRACE_ROUNDS = 1;
 /** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */
 export const LAND_GRACE_ROUNDS = 1;
-/** Angriffsansage: Vorliebe für die Hauptstadt als Ziel, sobald der Stapel dafür reicht */
-export const AI_PLAN_CAPITAL = 1;
 
 /** Ab diesen Gefechten bekommt die KI je einen Bonus mehr (Akt 2) */
 export const FOE_MODS_FROM = [11, 15] as const;
@@ -126,7 +124,7 @@ export const REBEL_ARMIES = 2;
 /* ---------- Gold im Gefecht ---------- */
 
 /** Sold für jedes überstandene Gefecht (Sieg oder Teilerfolg): SOLD_BASE + SOLD_PER_N · Gefecht */
-export const SOLD_BASE = 3;
+export const SOLD_BASE = 1;
 export const SOLD_PER_N = 0.5;
 
 /** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
@@ -135,6 +133,8 @@ export const LAND_GOLD = 1;
 export const TAX_GOLD = 1;
 /** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */
 export const LOOT_GOLD = 1;
+/** Besatzungssold: Gold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört */
+export const OCCUPY_GOLD = 1;
 /** Brandschatzer: Beute je Stufe */
 export const BRAND_GOLD = 3;
 

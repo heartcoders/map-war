@@ -5,7 +5,7 @@ import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
 import { ME, announceBoss, announcePlan, attackable, bossMove, isFaction, takePlan, worthIt } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
-import { AI_CAPITAL_BIAS, AI_PLAN_CAPITAL } from '../run/data.ts';
+import { AI_CAPITAL_BIAS } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -84,13 +84,13 @@ export function aiAttackPick(p: number, hold = -1): [number, number] | null {
 
 /** Kronenfeldzug: Ziel, das Fraktion p für ihren nächsten Zug ansagt, oder null, wenn kein Stapel stark genug ist. */
 export function planPick(p: number): [number, number] | null {
-  const G = S.G!, P = S.P!, cap = G.battle!.capital;
+  const G = S.G!, P = S.P!;
   let best: [number, number] | null = null, bs = -1e9;
   for (const t of terrOf(p))
     for (const e of P.adj[t]!) {
       const a = G.armies[t]! - 1, d = G.armies[e]!;
       if (G.owner[e] !== ME || a < 1 || !worthIt(a, d)) continue;
-      const s = a / d + regWant(e, p) * 2 + (e === cap ? AI_PLAN_CAPITAL : 0);
+      const s = a / d + regWant(e, p) * 2;
       if (s > bs) {
         bs = s;
         best = [t, e];

@@ -1,7 +1,7 @@
 import { S, alive, regMembers } from '../state.ts';
 import type { Roll } from '../types.ts';
 import {
-  AI_CAPITAL_BIAS, AI_PLAN_CAPITAL, BOSSES, FOE_MODS, LOG_KEEP, MISSIONS, REBEL_ARMIES, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
+  AI_CAPITAL_BIAS, BOSSES, FOE_MODS, LOG_KEEP, MISSIONS, REBEL_ARMIES, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
   actOf, buildingOf, CLASS_NAMES, generalOf, orderOf, relicOf, SET_BONUS, volkOf,
 } from './data.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
@@ -49,7 +49,7 @@ export function repStart(gseed: number, gold: number): Report {
     sets: Object.entries(e.sets).map(([c, lv]) => `${CLASS_NAMES[c as keyof typeof CLASS_NAMES]} ${lv} (${SET_BONUS[c as keyof typeof SET_BONUS].text})`),
     bauten: R.buildings.map((id) => buildingOf(id).name), befehle: R.orders.map((id) => orderOf(id).name),
     mission: missionGoal(), gegnerboni: b.foe.map((f) => `${FOE_MODS[f].name} (${FOE_MODS[f].text})`), diff: b.diff, limit: b.limit,
-    konstanten: { WAVE_BASE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_ELITE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, REBEL_ARMIES, AI_CAPITAL_BIAS, AI_PLAN_CAPITAL },
+    konstanten: { WAVE_BASE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_ELITE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, REBEL_ARMIES, AI_CAPITAL_BIAS },
     spieler: G.players.map((_, p) => who(p)), hauptstadt: b.capital,
     gebiete: alive().map((t) => ({ id: t, name: nm(t), region: P.T[t]!.region, gelaende: b.terrain[t]!, kueste: b.coast[t]!, nachbarn: P.adj[t]!.slice() })),
     regionen: P.R.map((r, i) => ({ name: r.name, bonus: r.bonus, gebiete: regMembers(i) })).filter((r) => r.gebiete.length),
@@ -211,7 +211,7 @@ export function repEnd(res: BattleResult) {
       : alive().every((t) => G.owner[t] === 0)
         ? `alle Gebiete erobert in Runde ${round}`
         : `Zuglimit nach Runde ${round} erreicht, ${res.outcome === 'sieg' ? 'Mission erfüllt' : 'Mission verfehlt'}`;
-  const zahlung: [string, number][] = [...(p ? ([[`Gebiete ${p.landN} × ${p.rate}`, p.land], [`Beute aus ${p.lootN} Eroberungen`, p.loot], ['Steuern', p.tax], ...(p.extra ?? [])] as [string, number][]) : []), ['Sold', res.sold ?? 0], ['Missionsbonus', res.bonus]];
+  const zahlung: [string, number][] = [...(p ? ([[`Gebiete ${p.landN} × ${p.rate}`, p.land], [`Beute aus ${p.lootN} Eroberungen`, p.loot], [`Besatzungssold für ${p.holdN ?? 0} Eroberungen`, p.hold ?? 0], ['Steuern', p.tax], ...(p.extra ?? [])] as [string, number][]) : []), ['Sold', res.sold ?? 0], ['Missionsbonus', res.bonus]];
   R.end = { runde: round, ausgang: res.outcome, grund: why, mission: missionDetail(res.progress || ''), auszahlung: zahlung, summe: res.earned + res.bonus + (res.sold ?? 0), gold: S.run!.gold, ...(res.relic ? { relikt: relicOf(res.relic).name } : {}) };
   repArchive();
 }

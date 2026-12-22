@@ -5,7 +5,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, FACTION_NAMES, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, TWO_FACTIONS_FROM, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, FACTION_NAMES, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, TWO_FACTIONS_FROM, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
@@ -122,7 +122,7 @@ export function startBattle() {
   const m = R.mission ?? defaultMission(R);
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, hold: 0, holdN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
@@ -550,6 +550,7 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
   else raze(d);
   if (me === ME) {
     const e = eff(run()), g = Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
+    if (!(b.taken ||= []).includes(d)) b.taken.push(d);
     b.earned += g;
     if (b.pay) {
       b.pay.loot += g;
@@ -572,6 +573,20 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
   return false;
 }
 
+/** Besatzungssold: Gold für Eroberungen seit deinem letzten Zugbeginn, die dir noch gehören. */
+function payOccupation() {
+  const b = B()!, G = S.G!, held = (b.taken || []).filter((t) => G.owner[t] === ME), g = Math.round(held.length * OCCUPY_GOLD * eff(run()).goldMul);
+  b.taken = [];
+  if (!g) return;
+  b.earned += g;
+  if (b.pay) {
+    b.pay.hold = (b.pay.hold || 0) + g;
+    b.pay.holdN = (b.pay.holdN || 0) + held.length;
+  }
+  for (const t of held) bus.fx({ type: 'txt', t, tx: 'Sold', col: '#ffd27a', dur: 1300 });
+  log(`Besatzungssold: +${g} Gold für ${held.length} gehaltene ${held.length === 1 ? 'Eroberung' : 'Eroberungen'}`);
+}
+
 /** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. */
 export const keepsAlive = (p: number) => !!B() && p === B()!.horde;
 
@@ -592,6 +607,7 @@ export function onBeginTurn(p: number) {
   const b = B();
   if (b) repIncome(p, incomeParts(p));
   if (!b || p !== ME) return;
+  payOccupation();
   b.moves = 1;
   b.rerolls = eff(run()).rerolls;
   b.uzAt = undefined;
@@ -826,6 +842,7 @@ export function finishBattle(outcome: Outcome) {
   G.move = null;
   G.sel = G.tgt = -1;
   if (outcome !== 'niederlage') {
+    payOccupation();
     const n = terrOf(ME).length, g = landGold(eff(run()), n);
     b.earned += g;
     if (b.pay) Object.assign(b.pay, { land: g, landN: n });

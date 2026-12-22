@@ -160,6 +160,9 @@ export interface Pay {
   /** Beute aus Eroberungen und deren Anzahl */
   loot: number;
   lootN: number;
+  /** Besatzungssold und Anzahl gehaltener Eroberungen (fehlt in alten Spielständen) */
+  hold?: number;
+  holdN?: number;
   /** Steuern zu Beginn */
   tax: number;
   /** Weitere Posten am Gefechtsende, z. B. Heldenlied oder Mine */
@@ -306,6 +309,8 @@ export interface Battle {
   earned: number;
   /** Aufschlüsselung von earned (fehlt in alten Spielständen) */
   pay?: Pay;
+  /** Eroberungen seit deinem letzten Zugbeginn, für den Besatzungssold (fehlt in alten Spielständen) */
+  taken?: number[];
   /** Vollständiges Log dieses Gefechts mit Runde (fehlt in alten Spielständen) */
   log?: { r: number; m: string }[];
   /** Analyse-Log dieses Gefechts (fehlt in alten Spielständen) */

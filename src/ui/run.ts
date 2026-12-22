@@ -409,6 +409,7 @@ function payLines(r: BattleResult): PayLine[] {
   if (p) {
     out.push({ label: `Gebiete: ${p.landN} × ${p.rate}`, v: p.land });
     out.push({ label: `Beute: ${p.lootN} ${p.lootN === 1 ? 'Eroberung' : 'Eroberungen'}`, v: p.loot });
+    if (p.hold) out.push({ label: `Besatzungssold: ${p.holdN} gehalten`, v: p.hold });
   } else out.push({ label: 'Gold aus dem Gefecht', v: r.earned });
   out.push({ label: 'Sold fürs Überstehen', v: sold });
   if (p) out.push({ label: 'Steuern', v: p.tax });
