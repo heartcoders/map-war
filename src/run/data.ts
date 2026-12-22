@@ -282,7 +282,7 @@ export const BOSSES: Record<BossId, { name: string; rule: string; konter: string
 
 export const HORDE_NAME = 'Grenzhorden';
 export const NEUTRAL_NAME = 'Freie Lande';
-export const FACTION_NAMES = ['Haus Vorrn', 'Die Ostmark', 'Fürstin Kael', 'Der Salzbund'];
+export const FACTION_NAMES = ['Haus Vorrn', 'Die Sturmmark', 'Fürstin Kael', 'Der Salzbund'];
 
 /** Gefechte mit Elitegegnern und Bossen (bei 20 Gefechten: 5/15 und 10/20) */
 export const isBoss = (n: number, len: number) => n === Math.round(len / 2) || n === len;

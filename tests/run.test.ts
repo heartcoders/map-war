@@ -969,10 +969,10 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
 
   test('letzte Runde: Hinweis nennt nur, wer noch zieht', () => {
     const { G, B, from } = setup();
-    G.players[1]!.name = 'Die Ostmark';
+    G.players[1]!.name = 'Die Sturmmark';
     expect(lastRound()).toBe('');
     G.turn = TURN_LIMIT;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht noch die Ostmark.');
+    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht noch die Sturmmark.');
     B.truce = 1;
     expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
     B.truce = -1;

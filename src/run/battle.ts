@@ -297,7 +297,7 @@ export function announcePlan(p: number, from: number, to: number) {
   if (hit) bus.fx({ type: 'ring', t: to, col: '#ff6b5b', dur: 1600 });
 }
 
-/** Name eines Spielers ohne Artikel, z. B. „Ostmark“ */
+/** Name eines Spielers ohne Artikel, z. B. „Sturmmark“ */
 export const shortName = (p: number) => S.G!.players[p]!.name.replace(/^(Die|Der|Das) /, '');
 
 /** Hinweis in deinem letzten Zug: wer danach noch zieht. '' außerhalb der letzten Runde. */
@@ -794,7 +794,7 @@ function landWave(t: number, size: number): boolean {
 export const goalTiles = () => (B()?.mission.id === 'region' ? regMembers(B()!.region) : []);
 /** Gebiete der Zielregion, die dir noch fehlen */
 export const missing = () => goalTiles().filter((t) => S.G!.owner[t] !== ME);
-/** Fehlende Gebiete mit Besitzer und Armeen, z. B. „Mirador (Ostmark, 4)“ */
+/** Fehlende Gebiete mit Besitzer und Armeen, z. B. „Mirador (Sturmmark, 4)“ */
 export const missingText = () => missing().map((t) => `${S.P!.T[t]!.name} (${shortName(S.G!.owner[t]!)}, ${S.G!.armies[t]})`).join(', ');
 
 /** Stand der Zielregion als Liste: was noch fehlt, mit Besitzer und Armeen */
