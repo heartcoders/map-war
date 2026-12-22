@@ -242,9 +242,16 @@ export function markInfo(t: number): string | null {
   return out.length ? out.join(' ') : null;
 }
 
-/** Erklärung zu einer Markierung als Info-Karte am unteren Rand. */
+/** Region eines Gebiets mit Bonus und deinem Anteil */
+export function regionOf(t: number): string {
+  const i = S.P!.T[t]!.region, r = S.P!.R[i], m = regMembers(i);
+  return r ? `Region ${r.name}, Bonus +${r.bonus}: ${m.filter((x) => S.G!.owner[x] === ME).length}/${m.length} gehören dir.${goalTiles().includes(t) ? ' Das ist deine Zielregion.' : ''}` : '';
+}
+
+/** Info-Karte am unteren Rand: Markierungen auf dem Gebiet, dann seine Region. */
 export function explainMark(t: number) {
-  const i = t >= 0 ? markInfo(t) : null;
+  if (t < 0 || S.G!.over) return;
+  const i = [markInfo(t), `${S.P!.T[t]!.name}: ${regionOf(t)}`].filter(Boolean).join(' ');
   if (i) bus.info(t, i);
 }
 
