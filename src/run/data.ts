@@ -77,6 +77,10 @@ export const BOSS_BASE = 20;
 export const BOSS_PER_N = 2;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
 export const AI_CAPITAL_BIAS = 4;
+/** Schonrunde: so viele Runden lang greift niemand deine Hauptstadt an */
+export const CAPITAL_GRACE_ROUNDS = 1;
+/** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */
+export const LAND_GRACE_ROUNDS = 1;
 /** Angriffsansage: Vorliebe für die Hauptstadt als Ziel, sobald der Stapel dafür reicht */
 export const AI_PLAN_CAPITAL = 1;
 
