@@ -2,7 +2,7 @@
  * Kronenfeldzug-Simulation: spielt Gefechte ohne Oberfläche.
  * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Drei Spieler-Bots:
  *   halter (Standard): wie ein vorsichtiger Mensch, hält eine Reserve in der Hauptstadt, greift sonst die schwächsten Ziele an
- *   region: wie halter, spielt die Mission Region aber gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
+ *   region: liest die Ansagen statt pauschal Reserven zu halten und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
  *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung] [--missionen]
@@ -23,7 +23,7 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, startBattle } from '../src/run/battle.ts';
+import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
 import { RUN_LENGTH, UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
 import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
@@ -67,7 +67,9 @@ function threat(t: number) {
   return S.P!.adj[t]!.filter((v) => G.owner[v] !== ME && G.owner[v] !== B.neutral && G.owner[v]! >= 0).reduce((s, v) => s + G.armies[v]!, 0);
 }
 /** Armeen, die in t bleiben sollen: die befestigte Hauptstadt braucht etwa 70 % der Bedrohung. */
-const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil(threat(t) * 0.7)) : 0);
+const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT === 'region' ? announced(t) : threat(t)) * 0.7)) : 0);
+/** Bot „region“ liest die Ansagen: Armeen, die nach diesem Zug wirklich auf t zulaufen */
+const announced = (t: number) => S.G!.battle!.plans.filter((x) => planTarget(x) === t).reduce((s, x) => s + planSize(x), 0);
 
 /** Mission Region: Anteil der Zielregion, der dir schon gehört; 0, wenn t nicht dazugehört. */
 function regShare(t: number) {
@@ -96,7 +98,7 @@ function pick(): [number, number] | null {
       if (way && way[d]! >= near!) continue;
       const ratio = av / G.armies[d]!, last = G.turn >= B.limit;
       // In der letzten Runde zählt jedes Gebiet: dann auch knappe Angriffe
-      if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9))) continue;
+      if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9) || (way && last && av >= 1))) continue;
       const s = ratio + (G.owner[d] === B.neutral ? 0.5 : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
       if (s > bs) {
         bs = s;
