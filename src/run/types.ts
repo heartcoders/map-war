@@ -115,10 +115,24 @@ export interface OwnedGeneral {
   tier: number;
 }
 
+/** Zielregion der Mission Region, steht schon beim Angebot fest */
+export interface RegionGoal {
+  /** Index der Region auf der Gefechtskarte */
+  i: number;
+  name: string;
+  bonus: number;
+  /** Namen aller Gebiete der Region */
+  gebiete: string[];
+  /** So viele davon gehören dir zu Beginn */
+  own: number;
+}
+
 export interface MissionOffer {
   id: MissionId;
   /** Landnahme: geforderte Gebiete */
   target?: number;
+  /** Region: Zielregion (fehlt in alten Spielständen) */
+  region?: RegionGoal;
 }
 
 export interface PromoOption {
@@ -285,7 +299,7 @@ export interface Battle {
   limit: number;
   capital: number;
   mission: MissionOffer;
-  /** Mission Region: Index der Zielregion */
+  /** Mission Region: Index der festen Zielregion, sonst -1 */
   region: number;
   terrain: Terrain[];
   coast: boolean[];

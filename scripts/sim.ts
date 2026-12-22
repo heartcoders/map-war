@@ -22,12 +22,12 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, moveDepth, startBattle } from '../src/run/battle.ts';
+import { ME, attackable, autoPlace, goalTiles, moveDepth, startBattle } from '../src/run/battle.ts';
 import { RUN_LENGTH, UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
 import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
 import type { Outcome, VolkId } from '../src/run/types.ts';
-import { S, alive, opt, regMembers } from '../src/state.ts';
+import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
 const arg = (k: string, d: string) => {
@@ -67,10 +67,10 @@ function threat(t: number) {
 /** Armeen, die in t bleiben sollen: die befestigte Hauptstadt braucht etwa 70 % der Bedrohung. */
 const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil(threat(t) * 0.7)) : 0);
 
-/** Mission Region: Anteil der Region von t, der dir schon gehört. */
+/** Mission Region: Anteil der Zielregion, der dir schon gehört; 0, wenn t nicht dazugehört. */
 function regShare(t: number) {
-  const G = S.G!, m = regMembers(S.P!.T[t]!.region);
-  return m.length ? m.filter((v) => G.owner[v] === ME).length / m.length : 0;
+  const G = S.G!, m = goalTiles();
+  return m.includes(t) ? m.filter((v) => G.owner[v] === ME).length / m.length : 0;
 }
 
 function pick(): [number, number] | null {

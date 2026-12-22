@@ -181,7 +181,7 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
 
 function missionText(m: MissionOffer) {
   const d = MISSIONS[m.id];
-  return d.ziel.replace('{n}', String(m.target ?? ''));
+  return d.ziel.replace('{n}', String(m.target ?? '')).replace('{r}', m.region?.name ?? 'die Zielregion');
 }
 
 function status(run: Run): TemplateResult {
@@ -393,6 +393,7 @@ function missionScreen(run: Run) {
               (m, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
                 <b>${MISSIONS[m.id].name}</b>
                 <span>${missionText(m)}</span>
+                ${m.region ? html`<small>${m.region.gebiete.length} Gebiete, ${m.region.own} davon gehören dir schon. Bonus +${m.region.bonus} Nachschub, solange du alle hältst.</small><small>${m.region.gebiete.join(', ')}</small>` : ''}
                 <span class="plus">${MISSIONS[m.id].lohn}: ${missionGold(run, m)} Gold${m.id === 'region' ? ' + Relikt' : ''}</span>
               </button>`,
             )}

@@ -269,7 +269,7 @@ export interface MissionDef {
 export const MISSIONS: Record<MissionId, MissionDef> = {
   halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 8 },
   landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 18 },
-  region: { id: 'region', name: 'Region', ziel: 'eine Bonus-Region am Ende komplett besitzen', lohn: 'seltenes Relikt', gold: 10 },
+  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', lohn: 'seltenes Relikt', gold: 10 },
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
 };
 

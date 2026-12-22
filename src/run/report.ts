@@ -4,6 +4,7 @@ import {
   AI_CAPITAL_BIAS, BOSSES, FOE_MODS, LOG_KEEP, MISSIONS, REBEL_ARMIES, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
   actOf, buildingOf, CLASS_NAMES, generalOf, orderOf, relicOf, SET_BONUS, volkOf,
 } from './data.ts';
+import { goalTiles, missing } from './battle.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
 import { eff } from './run.ts';
 import type { BattleResult, RepEnd, RepHead, Report } from './types.ts';
@@ -62,7 +63,7 @@ function missionGoal() {
   const b = S.G!.battle!, m = b.mission;
   if (m.id === 'landnahme') return `Landnahme ≥ ${m.target}`;
   if (m.id === 'boss') return b.bossId ? `${MISSIONS.boss.name}: ${BOSSES[b.bossId].mission}` : MISSIONS.boss.name;
-  if (m.id === 'region') return 'Region: eine beliebige Region komplett besitzen';
+  if (m.id === 'region') return `Region: ${m.region?.name ?? '?'} komplett besitzen (${goalTiles().map(nm).join(', ')})`;
   return `${MISSIONS[m.id].name}: ${MISSIONS[m.id].ziel}`;
 }
 
@@ -193,7 +194,7 @@ export function missionDetail(progress: string): string {
     return l.length ? `${progress} in ${l.map(at).join(', ')}` : progress;
   }
   if (m.id === 'region') {
-    const best = S.P!.R.map((_, i) => regMembers(i)).filter((x) => x.length).sort((x, y) => y.filter(own).length / y.length - x.filter(own).length / x.length)[0] || [], miss = best.filter((t) => !own(t));
+    const miss = missing();
     return miss.length ? `${progress}, fehlt: ${miss.map(at).join(', ')}` : progress;
   }
   return progress;

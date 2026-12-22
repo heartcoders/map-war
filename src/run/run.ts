@@ -3,6 +3,7 @@ import {
   BUILDINGS, BUILDING_SLOTS, BOSSES, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
   actOf, buildingOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
+import { previewRegion } from './mapgen.ts';
 import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedRelic, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
@@ -43,6 +44,8 @@ export function migrateRun(run: Run) {
     }
   }
   if (run.stage !== 'volk') rollBosses(run);
+  // Angebote ohne feste Zielregion nachtragen
+  if (run.stage === 'mission') for (const m of run.missions) if (m.id === 'region') m.region ??= previewRegion(run);
   return run;
 }
 
@@ -77,7 +80,7 @@ export const landTarget = (n: number) => 6 + Math.floor(n / 5);
 export function rollMissions(run: Run, r: Rnd = Math.random): MissionOffer[] {
   if (isBoss(run.n, run.length)) return [];
   const ids = shuffle<MissionOffer['id']>(['halten', 'landnahme', 'region'], r).slice(0, 2);
-  return ids.map((id) => (id === 'landnahme' ? { id, target: landTarget(run.n) } : { id }));
+  return ids.map((id) => (id === 'landnahme' ? { id, target: landTarget(run.n) } : id === 'region' ? { id, region: previewRegion(run) } : { id }));
 }
 
 /** Mission ohne Wahl: vor dem Boss dessen Pflichtmission, sonst Halten. */

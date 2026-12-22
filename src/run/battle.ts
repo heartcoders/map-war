@@ -3,12 +3,12 @@ import { DICE_STYLES, armiesOf, beginTurn, blankGame, diceHooks, log, terrOf } f
 import { worldCanvas } from '../core/project.ts';
 import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
-import { reduced, rng, shuffle } from '../util.ts';
+import { reduced, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, FACTION_NAMES, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, TWO_FACTIONS_FROM, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, orderOf, volkOf,
 } from './data.ts';
-import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
+import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Plan, Run } from './types.ts';
@@ -25,8 +25,8 @@ const run = (): Run => S.run!;
 
 /** Karte erzeugen, Gebiete verteilen und das Gefecht beginnen. */
 export function startBattle() {
-  const R = run(), n = R.n, seed = (R.seed + n * 104729) >>> 0, r = rng(seed), e = eff(R), boss = isBoss(n, R.length), elite = isElite(n, R.length);
-  const P = battleMap(seed, `Gefecht ${n}`);
+  const R = run(), n = R.n, e = eff(R), boss = isBoss(n, R.length), elite = isElite(n, R.length);
+  const { P, r, seed, ids, coast, nFac, names, style, capital, mine } = battleLayout(R);
   P.name = `Gefecht ${n}: ${P.R[0]?.name || 'Grenzland'}`;
   if (typeof document !== 'undefined') {
     // Bild für Anzeige und Spielstand (ohne DOM, z. B. in Tests, nicht nötig)
@@ -35,8 +35,7 @@ export function startBattle() {
     S.imgEl = c;
     flags.baseStale = flags.vecDirty = flags.namesDirty = true;
   }
-  const ids = alive(), coast = coastOf(P), terrain = terrainOf(P, seed);
-  const nFac = boss ? 1 : n < TWO_FACTIONS_FROM ? 1 : 2, names = shuffle(FACTION_NAMES.slice(), r);
+  const terrain = terrainOf(P, seed);
   const players = [{ name: volkOf(R.volk).name, ai: false }];
   for (let i = 0; i < nFac; i++) players.push({ name: names[i]!, ai: true });
   const horde = players.length;
@@ -49,14 +48,9 @@ export function startBattle() {
 
   if (S.G) S.G.tok++;
   const G: Game = (S.G = blankGame(players));
-  G.dsty = G.players.map((pl) => (pl.ai ? DICE_STYLES[(r() * 5) | 0]! : null));
+  G.dsty = G.players.map((pl, i) => (pl.ai ? DICE_STYLES[style[i - 1]!]! : null));
 
-  // Hauptstadt: möglichst im Inland und gut vernetzt
-  const inland = ids.filter((t) => !coast[t]), pool = inland.length ? inland : ids;
-  pool.sort((a, b) => P.adj[b]!.length - P.adj[a]!.length);
-  const capital = pool[Math.min(pool.length - 1, (r() * Math.min(3, pool.length)) | 0)]!;
   const dCap = distFrom(P, capital);
-  const mine = [capital, ...shuffle(P.adj[capital]!.filter((t) => ids.includes(t)), r).slice(0, 2)];
   for (const t of mine) G.owner[t] = ME;
 
   // Heer verteilen: 40 % in die Hauptstadt, der Rest gleichmäßig
@@ -120,8 +114,10 @@ export function startBattle() {
   }
 
   const m = R.mission ?? defaultMission(R);
+  // Dieselbe Berechnung wie beim Angebot, die Karte des Gefechts hat aber das letzte Wort
+  if (m.id === 'region') m.region = pickRegion(mine);
   const battle: Battle = (G.battle = {
-    n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
+    n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: m.region?.i ?? -1,
     terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, hold: 0, holdN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
@@ -786,6 +782,21 @@ function landWave(t: number, size: number): boolean {
   return false;
 }
 
+/** Gebiete der festen Zielregion (leer ohne Mission Region) */
+export const goalTiles = () => (B()?.mission.id === 'region' ? regMembers(B()!.region) : []);
+/** Gebiete der Zielregion, die dir noch fehlen */
+export const missing = () => goalTiles().filter((t) => S.G!.owner[t] !== ME);
+/** Fehlende Gebiete mit Besitzer und Armeen, z. B. „Mirador (Ostmark, 4)“ */
+export const missingText = () => missing().map((t) => `${S.P!.T[t]!.name} (${shortName(S.G!.owner[t]!)}, ${S.G!.armies[t]})`).join(', ');
+
+/** Alte Spielstände: laufende Region-Mission ohne festes Ziel bekommt beim Laden eins, das mit deinem größten Anteil. */
+export function fixRegion() {
+  const b = B();
+  if (!b || b.mission.id !== 'region' || b.region >= 0) return;
+  b.mission.region = pickRegion(terrOf(ME));
+  b.region = b.mission.region?.i ?? -1;
+}
+
 /** Ist die Mission gerade erfüllt? */
 export function missionDone(): boolean {
   const b = B(), G = S.G!;
@@ -793,10 +804,7 @@ export function missionDone(): boolean {
   const m = b.mission;
   if (m.id === 'landnahme') return terrOf(ME).length >= (m.target || 0);
   if (m.id === 'boss') return b.boss < 0 || !terrOf(b.boss).length;
-  if (m.id === 'region') return S.P!.R.some((_, i) => {
-    const mm = regMembers(i);
-    return mm.length > 0 && mm.every((t) => G.owner[t] === ME);
-  });
+  if (m.id === 'region') return goalTiles().length > 0 && !missing().length;
   return true;
 }
 
@@ -811,15 +819,8 @@ export function missionProgress(): string {
     return left ? `${nm}: noch ${left} Armeen` : `${nm} vernichtet`;
   }
   if (m.id === 'region') {
-    let best = 0, tot = 0;
-    S.P!.R.forEach((_, i) => {
-      const mm = regMembers(i), own = mm.filter((t) => G.owner[t] === ME).length;
-      if (mm.length && own / mm.length > best / Math.max(1, tot)) {
-        best = own;
-        tot = mm.length;
-      }
-    });
-    return `Region ${best}/${tot}`;
+    const all = goalTiles();
+    return `${S.P!.R[b.region]?.name ?? 'Region'} ${all.length - missing().length}/${all.length}`;
   }
   return G.owner[b.capital] === ME ? 'Hauptstadt hält' : 'Hauptstadt verloren';
 }

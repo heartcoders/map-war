@@ -2,16 +2,16 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, announcePlan, lastRound, planSize, planTarget, takePlan, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, lastRound, planSize, planTarget, takePlan, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
-import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
+import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
-import { S, alive, opt } from '../src/state.ts';
+import { S, alive, opt, regMembers } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
 describe('Kronenfeldzug: Karten', () => {
@@ -783,6 +783,81 @@ describe('Kronenfeldzug: Pflichtmissionen', () => {
   });
 });
 
+describe('Kronenfeldzug: Zielregion', () => {
+  /** Run mit Region-Angebot vor Gefecht n */
+  const offered = (seed: number, n: number) => {
+    const run = (S.run = newRun(seed));
+    chooseVolk(run, 'land', rng(1));
+    run.n = n;
+    run.missions = [{ id: 'region', region: previewRegion(run) }];
+    return run;
+  };
+
+  test('steht beim Angebot fest und ist im Gefecht dieselbe, mit größtem Startanteil', () => {
+    for (const [seed, n] of [[1, 1], [2, 3], [3, 7], [4, 13]] as const) {
+      const before = battleMap(5, 'Andere Karte'), run = offered(seed, n), g = run.missions[0]!.region!;
+      // Die Vorschau lässt die gezeigte Karte in Ruhe
+      expect(S.P).toBe(before);
+      chooseMission(run, 0);
+      startBattle();
+      const G = S.G!, B = G.battle!, P = S.P!;
+      expect(B.region).toBe(g.i);
+      expect(P.R[g.i]!.name).toBe(g.name);
+      expect(P.R[g.i]!.bonus).toBe(g.bonus);
+      expect(goalTiles().map((t) => P.T[t]!.name)).toEqual(g.gebiete);
+      const share = (i: number) => regMembers(i).filter((t) => G.owner[t] === ME).length / regMembers(i).length;
+      expect(g.own).toBe(goalTiles().filter((t) => G.owner[t] === ME).length);
+      P.R.forEach((_, i) => regMembers(i).length && expect(share(g.i)).toBeGreaterThanOrEqual(share(i)));
+    }
+  });
+
+  test('Vorschau und Neuberechnung ergeben dieselbe Karte', () => {
+    const run = offered(6, 4);
+    chooseMission(run, 0);
+    startBattle();
+    const a = JSON.stringify([S.G!.owner, S.G!.armies, S.P!.T.map((t) => t.name), S.G!.dsty]);
+    // zweites Mal ohne Vorschau
+    run.stage = 'battle';
+    startBattle();
+    expect(JSON.stringify([S.G!.owner, S.G!.armies, S.P!.T.map((t) => t.name), S.G!.dsty])).toBe(a);
+  });
+
+  test('bleibt das ganze Gefecht gleich, nur sie zählt', () => {
+    const run = offered(2, 3);
+    chooseMission(run, 0);
+    startBattle();
+    const G = S.G!, B = G.battle!, P = S.P!, ziel = B.region, other = P.R.findIndex((_, i) => i !== ziel && regMembers(i).length > 0);
+    // Eine andere Region komplett besitzen reicht nicht und ändert das Ziel nicht
+    alive().forEach((t) => (G.owner[t] = P.T[t]!.region === other || t === B.capital ? ME : B.neutral));
+    expect(missionDone()).toBe(false);
+    expect(B.region).toBe(ziel);
+    const all = goalTiles();
+    expect(missionProgress()).toBe(`${P.R[ziel]!.name} ${all.length - missing().length}/${all.length}`);
+    for (const t of all) G.owner[t] = ME;
+    G.owner[all.find((t) => t !== B.capital)!] = B.neutral;
+    expect(missionDone()).toBe(false);
+    expect(missing().length).toBe(1);
+    for (const t of all) G.owner[t] = ME;
+    expect(missionDone()).toBe(true);
+  });
+
+  test('alte Spielstände bekommen ein festes Ziel', () => {
+    const run = offered(2, 3);
+    chooseMission(run, 0);
+    startBattle();
+    const B = S.G!.battle!, ziel = B.region;
+    B.region = -1;
+    delete B.mission.region;
+    fixRegion();
+    expect(B.region).toBe(ziel);
+    fixRegion();
+    expect(B.region).toBe(ziel);
+    run.stage = 'mission';
+    run.missions = [{ id: 'region' }];
+    expect(migrateRun(run).missions[0]!.region!.i).toBe(ziel);
+  });
+});
+
 describe('Kronenfeldzug: angekündigte Angriffe', () => {
   /** Ein ganzes Gefecht KI gegen KI mit festem Seed, zurück kommen die Ereignisse des Analyse-Logs */
   const events = async (n: number, seed: number) => {
@@ -951,7 +1026,7 @@ describe('Kronenfeldzug: Analyse-Log', () => {
     expect(tx).toMatch(/Welle \d+ angekündigt/);
     // Ende
     expect(tx).toMatch(/Ende: (Sieg|Teilerfolg|Niederlage)\. /);
-    expect(tx).toMatch(/Mission: Region \d+\/\d+/);
+    expect(tx).toMatch(new RegExp(`Mission: ${S.P!.R[S.G!.battle!.region]!.name} \\d+/\\d+`));
     expect(R.end!.auszahlung.reduce((s, x) => s + x[1], 0)).toBe(R.end!.summe);
   }, 20000);
 
