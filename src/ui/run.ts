@@ -525,6 +525,13 @@ function endScreen(run: Run, won: boolean) {
 
 /** Vollbild-Ebene (#runov) für den Feldzug. */
 export class KkRun extends DockedElement {
+  private last = '';
+  /** Neuer Bildschirm beginnt oben, nicht an der Scrollposition des vorigen */
+  protected override updated() {
+    const k = S.run && screen() === 'run' ? choiceKey(S.run) : '';
+    if (k !== this.last) this.scrollTop = 0;
+    this.last = k;
+  }
   protected override render() {
     const run = S.run;
     if (screen() !== 'run' || !run) {
