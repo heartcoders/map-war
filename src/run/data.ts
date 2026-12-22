@@ -55,7 +55,7 @@ export const LOG_KEEP = 5;
 /* ---------- Gegner ---------- */
 
 /** KI-Nachschub wächst je Gefecht um diesen Anteil */
-export const AI_GROWTH = 0.1;
+export const AI_GROWTH = 0.05;
 /** Zusätzliches Wachstum der KI je Gefecht in Akt 2 (ab dem ersten Gefecht nach dem Zwischenboss) */
 export const AI_GROWTH_ACT2 = 0.3;
 /** Faktor auf die KI in Elitegefechten */
