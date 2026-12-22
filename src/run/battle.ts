@@ -257,12 +257,24 @@ export function battleIncome(p: number): number | null {
   const b = B(), G = S.G!;
   if (!b) return null;
   if (p === b.horde || p === b.boss || p === b.neutral) return 0;
-  let v = p === ME ? eff(run()).nachschub : Math.round(Math.max(aiIncomeMin(b.n), Math.floor(terrOf(p).length / 3)) * b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1));
+  return incomeParts(p).reduce((s, x) => s + x[1], 0);
+}
+
+/** Nachschub nach Quelle: Basis, Ausbau oder Schwierigkeit, Regionen */
+function incomeParts(p: number): [string, number][] {
+  const b = B()!, G = S.G!, out: [string, number][] = [];
+  if (p === b.horde || p === b.boss || p === b.neutral) return [['Basis', 0]];
+  if (p === ME) out.push(...statParts(run(), 'nachschub').map(([l, v]): [string, number] => [l === 'Grundwert' ? 'Basis' : l, v]));
+  else {
+    const base = Math.max(aiIncomeMin(b.n), Math.floor(terrOf(p).length / 3)), f = b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1), v = Math.round(base * f);
+    out.push(['Basis', base]);
+    if (v !== base) out.push([`Stärke ×${dec(f)}`, v - base]);
+  }
   S.P!.R.forEach((reg, i) => {
     const m = regMembers(i);
-    if (m.length && m.every((t) => G.owner[t] === p)) v += reg.bonus;
+    if (m.length && m.every((t) => G.owner[t] === p)) out.push([`Region ${reg.name}`, reg.bonus]);
   });
-  return v;
+  return out;
 }
 
 /** KI-Fraktion im Gefecht (nicht Horde, Freie Lande oder Boss)? */
@@ -349,6 +361,7 @@ export function underdog(a: number, d: number) {
       b.mut--;
       b.uz = true;
       trigger('todesmut', a, 'Todesmut');
+      rep('ausloeser', `Todesmut: Angriff von ${S.P!.T[a]!.name} zählt als Unterzahl, noch ${b.mut}`, ME);
     }
   }
   return !!b.uz;
@@ -362,26 +375,41 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
   if (!b) return r;
   const R = run(), e = eff(R), v = volkOf(R.volk);
   let ad = r.ad, dd = r.dd, aB = 0, dB = 0, top = 0, all = 0, tie = false;
+  const mods: RollMod[] = [], note = (s: 'a' | 'd', q: string, v?: number) => mods.push({ s, q, v });
+  if (b.ambush === `${a}-${d}`) note('a', 'Hinterhalt (nur ein Würfel)');
   if (G.owner[a] === ME) {
     aB += e.angriff;
+    for (const [q, n] of statParts(R, 'angriff')) note('a', q, n);
     const uz = underdog(a, d), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
     if (uz) {
       // Schleuder: Stufe I +1 auf den höchsten Würfel, ab Stufe II auf alle
       if (sl === 1) top++;
       else all += Math.max(0, sl - 1);
-      if (sl) trigger('schleuder', a, `Schleuder +${sl === 1 ? 1 : sl - 1}`);
+      if (sl) {
+        trigger('schleuder', a, `Schleuder +${sl === 1 ? 1 : sl - 1}`);
+        note('a', sl === 1 ? 'Schleuder (höchster Würfel)' : 'Schleuder (alle Würfel)', sl === 1 ? 1 : sl - 1);
+      }
+      if (dk) note('a', 'Davids Krone (Gleichstand gewinnt)', dk - 1);
       tie = dk > 0;
       top += Math.max(0, dk - 1);
       if (buildingAt(a, 'heldenmal')) {
         aB += HELDENMAL_ATK;
         trigger('heldenmal', a, `Heldenmal +${HELDENMAL_ATK}`);
+        note('a', 'Heldenmal', HELDENMAL_ATK);
       }
-    } else if (dk) aB -= 1;
-    if (e.tiers.belagerer && G.armies[d]! >= 5) aB += e.tiers.belagerer;
+    } else if (dk) {
+      aB -= 1;
+      note('a', 'Davids Krone', -1);
+    }
+    if (e.tiers.belagerer && G.armies[d]! >= 5) {
+      aB += e.tiers.belagerer;
+      note('a', 'Belagerungsmeister', e.tiers.belagerer);
+    }
     // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
     if (b.rerolls > 0 && r.la > 0) {
       const re = Array.from({ length: ad.length }, d6).sort((x, y) => y - x);
       if (resolve(bump(re, aB), bump(dd, 0)).la < resolve(bump(ad, aB), bump(dd, 0)).la) {
+        note('a', `Neuwurf (${ad.join(' ')} → ${re.join(' ')})`);
         ad = re;
         b.rerolls--;
         bus.fx({ type: 'txt', t: a, tx: 'Neuwurf', col: '#ffd27a', dur: 1100 });
@@ -389,19 +417,34 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
     }
   }
   // Elitegarde: +1 Angriff für die KI
-  if (b.foe.includes('garde') && (isFaction(G.owner[a]!) || G.owner[a] === b.boss)) aB += 1;
+  if (b.foe.includes('garde') && (isFaction(G.owner[a]!) || G.owner[a] === b.boss)) {
+    aB += 1;
+    note('a', 'Elitegarde', 1);
+  }
   if (G.owner[d] === ME) {
     dB += e.verteidigung;
-    if (v.bergDef && b.terrain[d] === 'berg') dB += v.bergDef;
+    for (const [q, n] of statParts(R, 'verteidigung')) note('d', q, n);
+    if (v.bergDef && b.terrain[d] === 'berg') {
+      dB += v.bergDef;
+      note('d', `Berge (${v.name})`, v.bergDef);
+    }
     // Die Hauptstadt ist befestigt
-    if (d === b.capital) dB += 1;
+    if (d === b.capital) {
+      dB += 1;
+      note('d', 'Hauptstadt', 1);
+    }
     if (buildingAt(d, 'festung')) {
       dB += FESTUNG_DEF;
       trigger('festung', d, `Festung +${FESTUNG_DEF}`);
+      note('d', 'Festung', FESTUNG_DEF);
     }
     // Belagerungstürme: deine Verteidigungsboni zählen 1 weniger
-    if (b.foe.includes('tuerme') && dB > 0) dB--;
+    if (b.foe.includes('tuerme') && dB > 0) {
+      dB--;
+      note('d', 'Belagerungstürme', -1);
+    }
   }
+  repDice(a, d, r.ad, r.dd, mods);
   if (aB) ad = bump(ad, aB);
   ad = addAll(addTop(ad, top), all);
   if (dB) dd = bump(dd, dB);
@@ -417,7 +460,10 @@ export function preAttack(a: number, d: number) {
   if (!b || G.owner[a] !== ME) return;
   underdog(a, d);
   const t = eff(run()).top.bogen;
-  if (t && G.armies[d]! > 1 && d6() >= 7 - t) {
+  if (!t || G.armies[d]! < 2) return;
+  const w = d6(), hit = w >= 7 - t, D = G.armies[d]!;
+  rep('ausloeser', `Pfeilhagel (Bogenhauptmann) auf ${S.P!.T[d]!.name}: Wurf ${w}, ${hit ? `Treffer (${D} → ${D - 1})` : `kein Treffer (braucht ${7 - t})`}`, ME, { d, wurf: w, treffer: hit });
+  if (hit) {
     G.armies[d]!--;
     bus.fx({ type: 'txt', t: d, tx: 'Pfeilhagel −1', col: '#9fe6a0', dur: 1100 });
     bus.pop(d);
@@ -427,14 +473,16 @@ export function preAttack(a: number, d: number) {
 /* ---------- Ereignisse ---------- */
 
 /** Beute bei Eroberung, Heldenlied und Todesmut; true, wenn das Gefecht dadurch endet. */
-export function onConquer(d: number, me: number, a = -1) {
+export function onConquer(d: number, me: number, a = -1, from = -1) {
   const b = B(), G = S.G!;
   if (!b) return false;
+  rep('erobert', `${who(me)} ${me === ME ? 'eroberst' : 'erobert'} ${S.P!.T[d]!.name}${from >= 0 ? ` von ${who(from)}` : ''}`, me, { a, d, von: from });
   if (me === ME && b.uz && b.uzAt === `${a}-${d}`) {
     const R = run(), lied = R.relics.find((o) => o.id === 'heldenlied'), mut = relicTier(R, 'todesmut');
     if (lied && (lied.grow || 0) < HELDENLIED_CAP[lied.tier - 1]!) {
       lied.grow = (lied.grow || 0) + 1;
       trigger('heldenlied', d, `Heldenlied +1 (${lied.grow})`);
+      rep('ausloeser', `Heldenlied wächst auf +${lied.grow} Gold je Gefecht`, ME);
     }
     if (mut) b.mut = mut;
   }
@@ -447,7 +495,10 @@ export function onConquer(d: number, me: number, a = -1) {
       b.pay.loot += g;
       b.pay.lootN++;
     }
-    if (g) bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
+    if (g) {
+      bus.fx({ type: 'txt', t: d, tx: `+${g} Gold`, col: '#ffd27a', dur: 1300 });
+      rep('gold', `+${g} Gold Beute aus ${S.P!.T[d]!.name}${e.tiers.brand ? ` (Brandschatzer ${BRAND_GOLD * e.tiers.brand})` : ''}`, ME, { gold: g, quelle: 'Beute' });
+    }
   }
   if (d === b.capital && me !== ME) {
     log('Deine Hauptstadt ist gefallen!');
@@ -479,6 +530,7 @@ export function skipTurn(p: number) {
 /** Zu Beginn des eigenen Zuges: Verschieben, Neuwürfe und Hinterhalt zurücksetzen. */
 export function onBeginTurn(p: number) {
   const b = B();
+  if (b) repIncome(p, incomeParts(p));
   if (!b || p !== ME) return;
   b.moves = 1;
   b.rerolls = eff(run()).rerolls;
@@ -508,6 +560,7 @@ export function onRound(): boolean {
   for (const t of b.waves) {
     if (landWave(t, waveSize(b.n, G.turn, b.elite))) return true;
   }
+  repRound();
   announceWaves();
   announceUnrest();
   return false;
@@ -535,9 +588,10 @@ export function announceUnrest(r: () => number = Math.random) {
 }
 
 /** Jede Log-Zeile im Gefecht mit Rundennummer mitschreiben (G.log behält nur die letzten Zeilen). */
-export function onLog(m: string) {
+export function onLog(m: string, report = true) {
   const b = B();
   if (b) (b.log ||= []).push({ r: S.G!.turn, m });
+  if (report) rep('meldung', m);
 }
 
 /** Log des Gefechts als Text, eine Zeile je Eintrag: „Runde 2 · …“ */
@@ -560,7 +614,6 @@ export function onArmies(t: number) {
 
 /** Zu Beginn einer Runde: Unruhe niederschlagen oder 1 Armee verlieren; bei 0 fällt das Gebiet ab. */
 export function tickUnrest() {
-  repRound();
   const b = B()!, G = S.G!, P = S.P!, keep: typeof b.unrest = [];
   for (const u of b.unrest) {
     const nm = P.T[u.t]!.name;
@@ -571,6 +624,7 @@ export function tickUnrest() {
       continue;
     }
     G.armies[u.t]!--;
+    rep('unruhe', `Unruhe in ${nm}: −1 Armee (${G.armies[u.t]! + 1} → ${G.armies[u.t]}), noch ${u.left - 1} Runden`, ME, { t: u.t, armeen: G.armies[u.t], rest: u.left - 1 });
     bus.pop(u.t);
     if (G.armies[u.t]! <= 0) {
       G.owner[u.t] = b.neutral;
@@ -595,7 +649,10 @@ export function announceWaves() {
   if (G.turn >= b.limit) return;
   const k = wavePoints(b.n), c = alive().filter((t) => (b.coast[t] || b.foe.includes('spaeher')) && t !== b.capital);
   b.waves = shuffle(c.length ? c : alive().filter((t) => t !== b.capital)).slice(0, k);
-  for (const t of b.waves) bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
+  for (const t of b.waves) {
+    bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
+    rep('ankuendigung', `Welle ${nextWaveSize()} angekündigt: ${S.P!.T[t]!.name} (${who(G.owner[t]!)} ${G.armies[t]}), landet in Runde ${G.turn + 1}`, b.horde, { t, groesse: nextWaveSize() });
+  }
 }
 
 /** Welle landet auf Gebiet t; kämpft sofort, wenn das Gebiet besetzt ist. */
@@ -605,34 +662,45 @@ function landWave(t: number, size: number): boolean {
   bus.pop(t);
   if (own === b.horde) {
     G.armies[t]! += size;
-    log(`${HORDE_NAME} landen in ${P.T[t]!.name} (+${size})`);
+    repWave(t, own, size, G.armies[t]! - size, `Verstärkung auf ${G.armies[t]}`);
+    log(`${HORDE_NAME} landen in ${P.T[t]!.name} (+${size})`, false);
     return false;
   }
   if (!attackable(t)) {
     log(`Der Sturm hält die Welle vor ${P.T[t]!.name} ab`);
     return false;
   }
-  let a = size, d = G.armies[t]!;
+  const fights: Parameters<typeof repWave>[5] = [], mods: RollMod[] = [], before = G.armies[t]!;
+  let a = size, d = before;
   const e = own === ME ? eff(run()) : null;
   let dB = e ? e.verteidigung + (volkOf(run().volk).bergDef && b.terrain[t] === 'berg' ? 1 : 0) : 0;
+  if (e) for (const [q, v] of statParts(run(), 'verteidigung')) mods.push({ s: 'd', q, v });
+  if (e && dB > e.verteidigung) mods.push({ s: 'd', q: `Berge (${volkOf(run().volk).name})`, v: dB - e.verteidigung });
   if (e && buildingAt(t, 'festung')) {
+    mods.push({ s: 'd', q: 'Festung', v: FESTUNG_DEF });
     dB += FESTUNG_DEF;
     trigger('festung', t, `Festung +${FESTUNG_DEF}`);
   }
-  if (e && b.foe.includes('tuerme') && dB > 0) dB--;
+  if (e && b.foe.includes('tuerme') && dB > 0) {
+    dB--;
+    mods.push({ s: 'd', q: 'Belagerungstürme', v: -1 });
+  }
   while (a > 0 && d > 0) {
-    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), dd = bump(Array.from({ length: Math.min(2, d) }, d6).sort((x, y) => y - x), dB), r = resolve(ad, dd);
+    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(2, d) }, d6).sort((x, y) => y - x), dd = bump(raw, dB), r = resolve(ad, dd);
+    fights.push({ ad, raw, dd, la: r.la, ld: r.ld });
     a -= r.la;
     d -= r.ld;
   }
   if (d > 0) {
     G.armies[t] = d;
-    log(`${P.T[t]!.name} schlägt eine Welle zurück`);
+    repWave(t, own, size, before, `zurückgeschlagen, ${d} bleiben`, fights, mods);
+    log(`${P.T[t]!.name} schlägt eine Welle zurück`, false);
     return false;
   }
   G.owner[t] = b.horde;
   G.armies[t] = Math.max(1, a);
-  log(`${HORDE_NAME} überrennen ${P.T[t]!.name}`);
+  repWave(t, own, size, before, `überrannt, ${G.armies[t]} ${HORDE_NAME} besetzen es`, fights, mods);
+  log(`${HORDE_NAME} überrennen ${P.T[t]!.name}`, false);
   if (own === ME) raze(t);
   if (own >= 0 && own !== ME && !terrOf(own).length && own !== b.horde) G.players[own]!.alive = false;
   if (t === b.capital) {
@@ -720,6 +788,7 @@ export function finishBattle(outcome: Outcome) {
   const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');
   res.progress = progress;
   if (b.pay) res.parts = { ...b.pay };
+  repEnd(res);
   if (outcome === 'niederlage') res.reason = G.owner[b.capital] === ME ? 'pflicht' : 'hauptstadt';
   bus.hideDice(0);
   redraw();
@@ -758,6 +827,7 @@ export function useOrder(i: number) {
   }
   R.orders.splice(i, 1);
   b.used.push(id);
+  rep('befehl', `Du spielst ${orderOf(id).name}: ${orderOf(id).text}`, ME, { id });
   bus.toast(`${orderOf(id).name} gespielt`);
   redraw();
   bus.dock();
@@ -788,7 +858,6 @@ export function bossStep(): [number, number] | null {
   const own = terrOf(b.boss);
   if (!own.length) return null;
   const s = own.reduce((x, y) => (G.armies[y]! > G.armies[x]! ? y : x));
-  repEnd(res);
   if (G.armies[s]! < 2) return null;
   const d = distFrom(P, b.capital);
   const next = P.adj[s]!.filter((v) => d[v]! < d[s]!).sort((x, y) => d[x]! - d[y]!)[0];

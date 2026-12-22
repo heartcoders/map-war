@@ -4,6 +4,7 @@ import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
 import { ME, attackable, bossStep, isFaction } from '../run/battle.ts';
+import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
 import { AI_CAPITAL_BIAS, AI_PLAYER_BIAS } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
@@ -20,10 +21,12 @@ function regWant(e: number, p: number) {
  * Kronenfeldzug: Durchbruch statt Verteilen. Das eigene Gebiet an deiner Grenze, wo die Übermacht
  * am größten ist; Gebiete neben deiner Hauptstadt haben Vorrang. -1, wenn es keine Grenze zu dir gibt.
  */
-export function aiFront(p: number) {
+export const aiFront = (p: number) => frontPick(p).t;
+/** Durchbruchsgebiet mit Ziel und Wertung */
+function frontPick(p: number) {
   const G = S.G!, P = S.P!, B = G.battle;
-  if (!B || !isFaction(p)) return -1;
-  let best = -1, bs = -1e9;
+  if (!B || !isFaction(p)) return { t: -1, e: -1, s: 0 };
+  let best = -1, to = -1, bs = -1e9;
   for (const t of terrOf(p))
     for (const e of P.adj[t]!) {
       if (G.owner[e] !== ME) continue;
@@ -31,14 +34,19 @@ export function aiFront(p: number) {
       if (s > bs) {
         bs = s;
         best = t;
+        to = e;
       }
     }
-  return best;
+  return { t: best, e: to, s: bs };
 }
 
 export function aiReinforceTarget(p: number) {
-  const front = aiFront(p);
-  if (front >= 0) return front;
+  const { t: front, e: to, s: val } = frontPick(p);
+  if (front >= 0) {
+    const G = S.G!, T = S.P!.T;
+    rep('ki', `${who(p)} Durchbruch: ${T[front]!.name} ${G.armies[front]} → Ziel ${T[to]!.name}${to === G.battle!.capital ? ' (Hauptstadt)' : ''} ${G.armies[to]}, Wert ${dec(val)}`, p, { a: front, d: to, wert: val });
+    return front;
+  }
   const G = S.G!, P = S.P!, own = terrOf(p);
   let best = own[0]!, bs = -1e9;
   for (const t of own)
@@ -69,6 +77,7 @@ export function aiAttackPick(p: number): [number, number] | null {
       }
     }
   }
+  if (best && G.battle) rep('ki', `${who(p)} wählt Angriff ${P.T[best[0]]!.name} → ${P.T[best[1]]!.name}, Wert ${dec(bs)}`, p, { a: best[0], d: best[1], wert: bs });
   return best;
 }
 
@@ -86,7 +95,8 @@ export function aiFortify(p: number) {
     G.sel = t;
     G.tgt = to;
     rec({ type: 'fort', a: t, d: to, n: v });
-    log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[to]!.name}`);
+    if (G.battle) repMove(p, t, to, v);
+    log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[to]!.name}`, false);
     return;
   }
 }
@@ -105,7 +115,8 @@ function aiGather(p: number) {
   G.sel = src;
   G.tgt = front;
   rec({ type: 'fort', a: src, d: front, n: v });
-  log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[front]!.name}`);
+  repMove(p, src, front, v);
+  log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[front]!.name}`, false);
   return true;
 }
 
@@ -127,7 +138,8 @@ export async function aiTurn() {
     bus.fx({ type: 'txt', t, tx: '+' + G.left, col: PCOL()[p]!, dur: 1300 });
     bus.pop(t);
     G.armies[t]! += G.left;
-    log(`${pl.name} verstärkt ${P.T[t]!.name} (+${G.left})`);
+    if (G.battle) repPlace(p, t, G.left);
+    log(`${pl.name} verstärkt ${P.T[t]!.name} (+${G.left})`, false);
     G.left = 0;
     G.sel = t;
     G.phase = 'attack';
@@ -155,7 +167,8 @@ export async function aiTurn() {
         G.armies[mv[0]] = 1;
         G.armies[mv[1]]! += v;
         rec({ type: 'fort', a: mv[0], d: mv[1], n: v });
-        log(`${pl.name} marschiert nach ${P.T[mv[1]]!.name}`);
+        repMove(p, mv[0], mv[1], v);
+        log(`${pl.name} marschiert nach ${P.T[mv[1]]!.name}`, false);
         redraw();
         bus.dock();
         await zz(ms);
