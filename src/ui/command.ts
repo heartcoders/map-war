@@ -9,7 +9,7 @@ import { openCards } from './dialogs.ts';
 import { screen } from './dock.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
+import { autoPlace, lastRound, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
@@ -83,7 +83,8 @@ export class KkCommand extends DockedElement {
       hint = G.sel >= 0 ? 'Tippe das Zielgebiet an' : `Verlege ${G.battle && G.battle.moves > 1 ? `noch ${G.battle.moves}-mal` : 'einmal'} Armeen ${far}`;
       if (G.battle) L = sat(openOrders, icon('scroll'), 'Befehle');
     }
-    return html`${hint ? html`<div class="hint">${hint}</div>` : ''}<div class="deck">${L}${O}${Rt}</div>`;
+    const last = lastRound();
+    return html`${last ? html`<div class="hint last">${last}</div>` : ''}${hint ? html`<div class="hint">${hint}</div>` : ''}<div class="deck">${L}${O}${Rt}</div>`;
   }
 }
 customElements.define('kk-command', KkCommand);

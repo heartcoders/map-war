@@ -256,6 +256,7 @@ body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:calc(28px + env(safe
 .pv-k .d{display:none}
 .lock{border:1px dashed var(--acc);padding:10px 12px}
 .hint .full{flex-basis:100%}
+.hint.last{color:#ffd27a;font-weight:600}
 #table{position:absolute;inset:0;pointer-events:none;z-index:5;perspective:800px;overflow:hidden}
 #table[hidden]{display:none}
 .td{position:absolute;left:-17px;top:-17px;width:34px;height:34px;transform-style:preserve-3d;will-change:transform}

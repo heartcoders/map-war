@@ -297,6 +297,14 @@ export function announcePlan(p: number, from: number, to: number) {
 /** Name eines Spielers ohne Artikel, z. B. „Ostmark“ */
 export const shortName = (p: number) => S.G!.players[p]!.name.replace(/^(Die|Der|Das) /, '');
 
+/** Hinweis in deinem letzten Zug: wer danach noch zieht. '' außerhalb der letzten Runde. */
+export function lastRound(): string {
+  const b = B(), G = S.G!;
+  if (!b || G.over || G.cur !== ME || G.turn < b.limit) return '';
+  const L = G.players.flatMap((pl, p) => ((isFaction(p) || p === b.boss) && pl.alive && terrOf(p).length && b.truce !== p ? [pl.name.replace(/^D(ie|er|as) /, 'd$1 ')] : []));
+  return `Letzte Runde: ${L.length ? `Nach dir ${L.length > 1 ? 'ziehen' : 'zieht'} noch ${L.join(' und ')}.` : 'Nach dir zieht niemand mehr.'}`;
+}
+
 /** Stärke der KI in Gefecht n: wächst je Gefecht, in Akt 2 schneller, Elite obendrauf */
 export const aiDiff = (n: number, len: number, elite: boolean) =>
   (1 + AI_GROWTH * (n - 1) + AI_GROWTH_ACT2 * Math.max(0, n - actEnds(len)[0]!)) * (elite ? AI_ELITE : 1);
