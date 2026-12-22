@@ -892,12 +892,19 @@ export function finishBattle(outcome: Outcome) {
 
 /* ---------- Befehlskarten und Sturmrufer ---------- */
 
+/** Ziel der Waffenruhe: der stärkste Gegner, der selbst zieht (Fraktion oder Boss, nicht Horde oder Freie Lande), sonst -1 */
+export function truceTarget(): number {
+  const b = B()!, L = S.G!.players.map((_, p) => p).filter((p) => (isFaction(p) || p === b.boss) && p !== b.truce && terrOf(p).length);
+  return L.length ? L.reduce((x, y) => (armiesOf(y) > armiesOf(x) ? y : x)) : -1;
+}
+
 export function canUseOrder(id: string): string | null {
   const b = B(), G = S.G!;
   if (!b || G.over) return 'Nur im Gefecht';
   if (G.cur !== ME || G.players[G.cur]!.ai) return 'Nur in deinem Zug';
   if (id === 'gewaltmarsch' && G.phase === 'fortify' && b.moves <= 0) return 'Schon verschoben';
   if (id === 'hinterhalt' && b.ambush) return 'Hinterhalt liegt schon bereit';
+  if (id === 'waffenruhe' && truceTarget() < 0) return 'Kein Gegner, der noch zieht';
   return null;
 }
 
@@ -907,18 +914,10 @@ export function useOrder(i: number) {
   if (id === 'gewaltmarsch') b.moves++;
   else if (id === 'hinterhalt') b.ambush = true;
   else if (id === 'waffenruhe') {
-    let best = -1, ba = -1;
-    G.players.forEach((pl, p) => {
-      if (p === ME || !pl.alive || !terrOf(p).length) return;
-      const a = armiesOf(p);
-      if (a > ba) {
-        ba = a;
-        best = p;
-      }
-    });
+    const best = truceTarget();
     b.truce = best;
     b.plans = b.plans.filter((x) => x.p !== best);
-    if (best >= 0) log(`${G.players[best]!.name} muss einen Zug aussetzen`);
+    log(`${G.players[best]!.name} muss einen Zug aussetzen`);
   }
   R.orders.splice(i, 1);
   b.used.push(id);

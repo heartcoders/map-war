@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, lastRound, planSize, planTarget, takePlan, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, lastRound, planSize, planTarget, takePlan, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
@@ -965,6 +965,25 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
     G.turn = TURN_LIMIT;
     announcePlan(1, from, other);
     expect(B.plans).toEqual([]);
+  });
+
+  test('Waffenruhe trifft nur Gegner, die ziehen, sonst bleibt die Karte', () => {
+    const { run, G, B, from } = setup();
+    // Freie Lande und Horde sind viel stärker als die Fraktion
+    alive().forEach((t) => G.owner[t] === B.neutral && (G.armies[t] = 50));
+    const h = alive().find((t) => G.owner[t] === B.neutral)!;
+    G.owner[h] = B.horde;
+    G.armies[h] = 500;
+    run.orders = ['waffenruhe', 'waffenruhe'];
+    expect(useOrder(0)).toBe(true);
+    expect(B.truce).toBe(1);
+    // Zweite Karte: niemand mehr übrig, der zieht
+    expect(canUseOrder('waffenruhe')).toBe('Kein Gegner, der noch zieht');
+    expect(useOrder(0)).toBe(false);
+    expect(run.orders).toEqual(['waffenruhe']);
+    B.truce = -1;
+    G.owner[from] = B.neutral;
+    expect(useOrder(0)).toBe(false);
   });
 
   test('letzte Runde: Hinweis nennt nur, wer noch zieht', () => {
