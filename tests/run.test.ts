@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { aiTurn } from '../src/game/ai.ts';
 import { gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, announcePlan, lastRound, planSize, planTarget, takePlan, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { LOG_KEEP, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -476,7 +476,9 @@ describe('Kronenfeldzug: Gold', () => {
     expect(p.landN).toBe(held);
     expect(p.land).toBe(held * LAND_GOLD);
     expect(p.lootN).toBe(1);
-    expect(p.land + p.loot + p.tax).toBe(B.earned);
+    // Die Eroberung gehört dir am Ende noch: Besatzungssold
+    expect(p.hold).toBe(OCCUPY_GOLD);
+    expect(p.land + p.loot + p.hold! + p.tax).toBe(B.earned);
     expect(run.result!.progress).toBeTruthy();
   });
 
@@ -498,7 +500,7 @@ describe('Kronenfeldzug: Gold', () => {
     B.earned = 0;
     const held = terrOf(ME).length;
     finishBattle('sieg');
-    expect(B.earned).toBe(2 * held * LAND_GOLD);
+    expect(B.earned).toBe(2 * held * LAND_GOLD + OCCUPY_GOLD);
   });
 
   test('bei einer Niederlage gibt es kein Gebietsgold', () => {
@@ -781,6 +783,131 @@ describe('Kronenfeldzug: Pflichtmissionen', () => {
   });
 });
 
+describe('Kronenfeldzug: angekündigte Angriffe', () => {
+  /** Ein ganzes Gefecht KI gegen KI mit festem Seed, zurück kommen die Ereignisse des Analyse-Logs */
+  const events = async (n: number, seed: number) => {
+    const real = Math.random;
+    Math.random = rng(seed * 7919 + n);
+    try {
+      const { G, B } = battleFor(seed, n);
+      G.fast = true;
+      G.players[ME]!.ai = true;
+      void aiTurn();
+      while (!G.over) {
+        G.fast = true;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      return { ev: B.rep!.ev, cap: B.capital };
+    } finally {
+      Math.random = real;
+    }
+  };
+
+  test('kein Angriff auf dich ohne Ansage in der Vorrunde, keiner in Runde 1', async () => {
+    let hits = 0, caps = 0;
+    for (const n of [1, 3, 5, 10])
+      for (let seed = 1; seed <= 12; seed++) {
+        const { ev, cap } = await events(n, seed);
+        for (const e of ev) {
+          if (e.k !== 'angriff' || e.p === ME || !/\(Du\)/.test(e.m)) continue;
+          hits++;
+          expect(e.r).toBeGreaterThan(CAPITAL_GRACE_ROUNDS);
+          const said = ev.findLast((x) => x.k === 'ankuendigung' && x.p === e.p && x.r === e.r - 1);
+          expect(said).toBeTruthy();
+          if (e.d!.d !== cap) continue;
+          caps++;
+          expect(said!.d!.d).toBe(cap);
+        }
+      }
+    // Die Prüfung ist nur etwas wert, wenn solche Angriffe wirklich vorkommen
+    expect(hits).toBeGreaterThan(20);
+    expect(caps).toBeGreaterThan(5);
+  }, 60000);
+
+  /** Stapel der ersten Fraktion neben zwei eigenen Gebieten, eines davon die Hauptstadt */
+  const setup = () => {
+    const x = battleFor(3), P = S.P!, from = P.adj[x.B.capital]!.find((t) => P.adj[t]!.some((v) => v !== x.B.capital && P.adj[x.B.capital]!.includes(v)))!;
+    const other = P.adj[from]!.find((v) => v !== x.B.capital && P.adj[x.B.capital]!.includes(v))!;
+    alive().forEach((t) => ((x.G.owner[t] = x.B.neutral), (x.G.armies[t] = 2)));
+    x.G.owner[from] = 1;
+    x.G.armies[from] = 9;
+    for (const t of [x.B.capital, other]) x.G.owner[t] = ME;
+    return { ...x, from, other };
+  };
+
+  test('Schonrunde: die Hauptstadt wird in Runde 1 auch mit Ansage nicht angegriffen', () => {
+    const { G, B, from } = setup();
+    announcePlan(1, from, B.capital);
+    expect(takePlan(1)).toBeNull();
+    announcePlan(1, from, B.capital);
+    G.turn = CAPITAL_GRACE_ROUNDS + 1;
+    expect(takePlan(1)).toEqual([from, B.capital]);
+    expect(B.plans).toEqual([]);
+  });
+
+  test('Ziel weg: bestes anderes Gebiet, nie die Hauptstadt; Stapel weg: Angriff entfällt', () => {
+    const { G, B, from, other } = setup();
+    announcePlan(1, from, other);
+    const pl = B.plans[0]!;
+    expect(planTarget(pl)).toBe(other);
+    expect(planSize(pl)).toBe(8);
+    expect(markInfo(other)).toContain('mit 8 Armeen');
+    // Du schwächst den Stapel: die Zahl folgt
+    G.armies[from] = 5;
+    expect(planSize(pl)).toBe(4);
+    // Nur noch die Hauptstadt grenzt an: ohne Ansage bleibt sie verschont
+    G.owner[other] = B.neutral;
+    expect(planTarget(pl)).toBe(-1);
+    // Umgekehrt weicht ein Plan auf das andere Gebiet aus
+    G.owner[other] = ME;
+    G.owner[B.capital] = B.neutral;
+    announcePlan(1, from, B.capital);
+    expect(planTarget(B.plans[0]!)).toBe(other);
+    G.owner[from] = ME;
+    expect(planTarget(B.plans[0]!)).toBe(-1);
+  });
+
+  test('Waffenruhe löscht die Ansage, in der letzten Runde gibt es keine', () => {
+    const { run, G, B, from, other } = setup();
+    announcePlan(1, from, other);
+    G.armies[from] = 99;
+    run.orders = ['waffenruhe'];
+    expect(useOrder(0)).toBe(true);
+    expect(B.plans).toEqual([]);
+    G.turn = TURN_LIMIT;
+    announcePlan(1, from, other);
+    expect(B.plans).toEqual([]);
+  });
+
+  test('letzte Runde: Hinweis nennt nur, wer noch zieht', () => {
+    const { G, B, from } = setup();
+    G.players[1]!.name = 'Die Ostmark';
+    expect(lastRound()).toBe('');
+    G.turn = TURN_LIMIT;
+    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht noch die Ostmark.');
+    B.truce = 1;
+    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
+    B.truce = -1;
+    G.owner[from] = ME;
+    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
+  });
+
+  test('Besatzungssold nur für Eroberungen, die zu deinem nächsten Zug noch dir gehören', () => {
+    const { G, B, from, other } = setup();
+    for (const t of [from, other]) {
+      G.owner[t] = ME;
+      onConquer(t, ME);
+    }
+    G.owner[other] = 1;
+    B.earned = 0;
+    onBeginTurn(ME);
+    expect(B.earned).toBe(OCCUPY_GOLD);
+    // einmal je Eroberung
+    onBeginTurn(ME);
+    expect(B.earned).toBe(OCCUPY_GOLD);
+  });
+});
+
 describe('Kronenfeldzug: Analyse-Log', () => {
   /** Gefecht n mit festem Seed von der KI zu Ende spielen lassen */
   const playSeeded = async (n: number, seed = 1) => {
@@ -812,7 +939,7 @@ describe('Kronenfeldzug: Analyse-Log', () => {
     S.run = null;
     const R = await playSeeded(3), tx = reportText(R), T = S.P!.T;
     // Kopf
-    for (const s of ['Gefecht 3 von 20', 'Run-Seed 1', 'Volk: Steinvolk', 'Relikte: Alte Karte II', 'Bauten: Festung', 'Mission: Region', 'WAVE_BASE', 'Schwierigkeit ×1,2']) expect(tx).toContain(s);
+    for (const s of ['Gefecht 3 von 20', 'Run-Seed 1', 'Volk: Steinvolk', 'Relikte: Alte Karte II', 'Bauten: Festung', 'Mission: Region', 'WAVE_BASE', `Schwierigkeit ×${String(aiDiff(3, 20, false)).replace('.', ',')}`]) expect(tx).toContain(s);
     for (const t of alive()) expect(tx).toContain(`#${t} ${T[t]!.name} · `);
     // Stand zu Beginn jeder gespielten Runde, mit allen Gebieten
     const st = R.ev.filter((e) => e.k === 'stand');
