@@ -8,6 +8,7 @@ import {
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, orderOf, relicOf, relicText, volkOf,
 } from '../run/data.ts';
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { repArchive } from '../run/report.ts';
 import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
@@ -52,6 +53,7 @@ export async function abandonRun() {
   const k = await openModal(html`<h3>Feldzug aufgeben?</h3><p class="mute">Der Run ist dann vorbei.</p>`, ['Abbrechen', 'Aufgeben']);
   if (k !== 1 || !S.run) return;
   if (S.G) {
+    repArchive();
     S.G.tok++;
     S.G.over = true;
   }
