@@ -75,10 +75,10 @@ export const AI_INCOME_MIN_START = 1;
 /** Stapel des Bosses: BOSS_BASE + BOSS_PER_N · Gefecht (Konzept: 40 Armeen in Gefecht 10) */
 export const BOSS_BASE = 20;
 export const BOSS_PER_N = 2;
-/** Zielwahl der KI: Vorliebe für Angriffe auf dich */
-export const AI_PLAYER_BIAS = 1;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
 export const AI_CAPITAL_BIAS = 4;
+/** Angriffsansage: Vorliebe für die Hauptstadt als Ziel, sobald der Stapel dafür reicht */
+export const AI_PLAN_CAPITAL = 1;
 
 /** Ab diesen Gefechten bekommt die KI je einen Bonus mehr (Akt 2) */
 export const FOE_MODS_FROM = [11, 15] as const;

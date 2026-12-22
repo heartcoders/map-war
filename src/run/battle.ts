@@ -11,7 +11,7 @@ import {
 import { battleMap, coastOf, distFrom, terrainOf } from './mapgen.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
-import type { Battle, Outcome, Run } from './types.ts';
+import type { Battle, Outcome, Plan, Run } from './types.ts';
 
 /* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
 
@@ -122,7 +122,7 @@ export function startBattle() {
   const m = R.mission ?? defaultMission(R);
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
@@ -135,6 +135,7 @@ export function startBattle() {
     log(`Steuern: +${tax} Gold`);
   }
   announceWaves();
+  announceBoss();
   G.cur = ME;
   S.mode = 'game';
   S.titleOn = false;
@@ -229,6 +230,12 @@ export function markInfo(t: number): string | null {
   const b = B(), G = S.G!;
   if (!b || G.over) return null;
   const out: string[] = [], u = b.unrest.find((x) => x.t === t);
+  for (const pl of b.plans) {
+    const to = planTarget(pl);
+    if (to < 0 || (pl.from !== t && to !== t)) continue;
+    const nm = S.P!.T, hit = G.owner[to] === ME;
+    out.push(`${G.players[pl.p]!.name} ${hit ? 'greift' : 'zieht'} nach deinem Zug mit ${planSize(pl)} Armeen von ${nm[pl.from]!.name} ${hit ? `${nm[to]!.name}${to === b.capital ? ', deine Hauptstadt,' : ''} an` : `nach ${nm[to]!.name}`}.`);
+  }
   if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.`);
   if (u) out.push(`Unruhe: ${UNREST_NEED} Armeen hier bis Rundenbeginn, sonst −1 Armee pro Runde. Legt sich in ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
   b.place?.forEach((p, i) => {
@@ -244,6 +251,48 @@ export function explainMark(t: number) {
   const i = t >= 0 ? markInfo(t) : null;
   if (i) bus.info(t, i);
 }
+
+/* ---------- Angekündigte Angriffe ---------- */
+
+/** Reichen a angreifende Armeen für einen vernünftigen Angriff auf d Verteidiger? */
+export const worthIt = (a: number, d: number) => a / d >= 1.3 || (a >= 3 && a / d >= 1.05);
+
+/** Armeen, mit denen der Plan gerade angreifen würde (eine bleibt zurück) */
+export const planSize = (pl: Plan) => S.G!.armies[pl.from]! - 1;
+
+/**
+ * Ziel, das der Plan gerade treffen würde: das angekündigte oder, wenn es nicht mehr dir gehört oder geschützt ist,
+ * das beste andere neben dem Stapel, nie die Hauptstadt. -1, wenn der Angriff entfällt.
+ */
+export function planTarget(pl: Plan): number {
+  const b = B()!, G = S.G!, a = planSize(pl);
+  if (G.owner[pl.from] !== pl.p || a < 1) return -1;
+  if (pl.p === b.boss || (G.owner[pl.to] === ME && attackable(pl.to))) return pl.to;
+  const alt = S.P!.adj[pl.from]!.filter((t) => G.owner[t] === ME && t !== b.capital && attackable(t) && worthIt(a, G.armies[t]!));
+  return alt.length ? alt.reduce((x, y) => (G.armies[y]! < G.armies[x]! ? y : x)) : -1;
+}
+
+/** Den angekündigten Angriff von p abholen; danach ist der Plan verbraucht. */
+export function takePlan(p: number): [number, number] | null {
+  const b = B()!, pl = b.plans.find((x) => x.p === p), to = pl ? planTarget(pl) : -1;
+  b.plans = b.plans.filter((x) => x.p !== p);
+  return pl && to >= 0 ? [pl.from, to] : null;
+}
+
+/** Angriff von p für seinen nächsten Zug ankündigen (nicht in der letzten Runde). */
+export function announcePlan(p: number, from: number, to: number) {
+  const b = B()!, G = S.G!, T = S.P!.T;
+  b.plans = b.plans.filter((x) => x.p !== p);
+  if (G.over || G.turn >= b.limit) return;
+  const pl: Plan = { p, from, to, n: G.armies[from]! - 1 }, hit = G.owner[to] === ME;
+  b.plans.push(pl);
+  log(`${shortName(p)}: ${hit ? 'Angriff' : 'Marsch'} ${pl.n} → ${T[to]!.name}${to === b.capital ? ' (Hauptstadt)' : ''}`, false);
+  rep('ankuendigung', `${who(p)} kündigt an: ${T[from]!.name} → ${T[to]!.name} (${who(G.owner[to]!)} ${G.armies[to]}) mit ${pl.n} Armeen`, p, { a: from, d: to, groesse: pl.n });
+  if (hit) bus.fx({ type: 'ring', t: to, col: '#ff6b5b', dur: 1600 });
+}
+
+/** Name eines Spielers ohne Artikel, z. B. „Ostmark“ */
+export const shortName = (p: number) => S.G!.players[p]!.name.replace(/^(Die|Der|Das) /, '');
 
 /** Stärke der KI in Gefecht n: wächst je Gefecht, in Akt 2 schneller, Elite obendrauf */
 export const aiDiff = (n: number, len: number, elite: boolean) =>
@@ -823,6 +872,7 @@ export function useOrder(i: number) {
       }
     });
     b.truce = best;
+    b.plans = b.plans.filter((x) => x.p !== best);
     if (best >= 0) log(`${G.players[best]!.name} muss einen Zug aussetzen`);
   }
   R.orders.splice(i, 1);
@@ -862,4 +912,18 @@ export function bossStep(): [number, number] | null {
   const d = distFrom(P, b.capital);
   const next = P.adj[s]!.filter((v) => d[v]! < d[s]!).sort((x, y) => d[x]! - d[y]!)[0];
   return next === undefined ? null : [s, next];
+}
+
+/** Der Kriegsherr sagt immer seinen nächsten Schritt an, egal wem das Gebiet gerade gehört. */
+export function announceBoss() {
+  const b = B(), mv = bossStep();
+  if (b && mv) announcePlan(b.boss, mv[0], mv[1]);
+}
+
+/** Zug des Kriegsherrn: der angekündigte Schritt. Ohne Ansage betritt er dein Gebiet nicht. */
+export function bossMove(): [number, number] | null {
+  const b = B()!, plan = takePlan(b.boss);
+  if (plan) return plan;
+  const mv = bossStep();
+  return mv && S.G!.owner[mv[1]] !== ME ? mv : null;
 }

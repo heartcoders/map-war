@@ -3,9 +3,9 @@ import { PCOL } from '../skins.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
-import { ME, attackable, bossStep, isFaction } from '../run/battle.ts';
+import { ME, announceBoss, announcePlan, attackable, bossMove, isFaction, takePlan, worthIt } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
-import { AI_CAPITAL_BIAS, AI_PLAYER_BIAS } from '../run/data.ts';
+import { AI_CAPITAL_BIAS, AI_PLAN_CAPITAL } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -61,16 +61,17 @@ export function aiReinforceTarget(p: number) {
   return best;
 }
 
-export function aiAttackPick(p: number): [number, number] | null {
-  const G = S.G!, P = S.P!;
+/** Bester Angriff. Im Kronenfeldzug greifen Fraktionen dich nur mit Ansage an (planPick); hold ist ihr Durchbruchsstapel, der dafür stehen bleibt. */
+export function aiAttackPick(p: number, hold = -1): [number, number] | null {
+  const G = S.G!, P = S.P!, fac = isFaction(p);
   let best: [number, number] | null = null, bs = -1e9;
   for (const t of terrOf(p)) {
-    if (G.armies[t]! < 2) continue;
+    if (G.armies[t]! < 2 || t === hold) continue;
     for (const e of P.adj[t]!) {
-      if (G.owner[e] === p || !attackable(e)) continue;
+      if (G.owner[e] === p || (fac && G.owner[e] === ME) || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!, ratio = a / d;
-      if (!(ratio >= 1.3 || (a >= 3 && ratio >= 1.05))) continue;
-      const s = ratio + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (G.owner[e] === ME && isFaction(p) ? AI_PLAYER_BIAS : 0);
+      if (!worthIt(a, d)) continue;
+      const s = ratio + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0);
       if (s > bs) {
         bs = s;
         best = [t, e];
@@ -78,6 +79,23 @@ export function aiAttackPick(p: number): [number, number] | null {
     }
   }
   if (best && G.battle) rep('ki', `${who(p)} wählt Angriff ${P.T[best[0]]!.name} → ${P.T[best[1]]!.name}, Wert ${dec(bs)}`, p, { a: best[0], d: best[1], wert: bs });
+  return best;
+}
+
+/** Kronenfeldzug: Ziel, das Fraktion p für ihren nächsten Zug ansagt, oder null, wenn kein Stapel stark genug ist. */
+export function planPick(p: number): [number, number] | null {
+  const G = S.G!, P = S.P!, cap = G.battle!.capital;
+  let best: [number, number] | null = null, bs = -1e9;
+  for (const t of terrOf(p))
+    for (const e of P.adj[t]!) {
+      const a = G.armies[t]! - 1, d = G.armies[e]!;
+      if (G.owner[e] !== ME || a < 1 || !worthIt(a, d)) continue;
+      const s = a / d + regWant(e, p) * 2 + (e === cap ? AI_PLAN_CAPITAL : 0);
+      if (s > bs) {
+        bs = s;
+        best = [t, e];
+      }
+    }
   return best;
 }
 
@@ -130,9 +148,67 @@ export async function aiTurn() {
   if (!ok()) return;
   await zz(ms);
   if (!ok()) return;
-  if (G.phase === 'reinforce') {
+  const fac = isFaction(p), boss = !!G.battle && G.battle.boss === p;
+  /** Einen Angriff (oder Marsch des Kriegsherrn) ausführen; false, wenn der Zug damit endet. */
+  const strike = async (mv: [number, number]) => {
+    G.sel = mv[0];
+    G.tgt = mv[1];
+    bus.follow(mv[1]);
+    redraw();
+    bus.dock();
+    await zz(ms);
+    if (!ok()) return false;
+    let won = false, i = 0;
+    if (G.owner[mv[1]] === p) {
+      // Kriegsherr zieht durch eigenes Gebiet weiter
+      const v = G.armies[mv[0]]! - 1;
+      G.armies[mv[0]] = 1;
+      G.armies[mv[1]]! += v;
+      rec({ type: 'fort', a: mv[0], d: mv[1], n: v });
+      repMove(p, mv[0], mv[1], v);
+      log(`${pl.name} marschiert nach ${P.T[mv[1]]!.name}`, false);
+      redraw();
+      bus.dock();
+      await zz(ms);
+      return ok();
+    }
+    if (!attackable(mv[1])) return false;
+    while (G.armies[mv[0]]! > 1 && !won) {
+      won = await animRoll(mv[0], mv[1], i < 3 ? Math.round(ms * 0.9) : Math.round(ms * 0.45));
+      i++;
+      redraw();
+      bus.dock();
+      if (!ok()) return false;
+      if (won || G.over) break;
+      await zz(i < 3 ? ms * 0.4 : ms * 0.15);
+      if (!boss && G.armies[mv[0]]! < 3 && G.armies[mv[1]]! >= G.armies[mv[0]]!) break;
+    }
+    bus.hideDice(won ? 1400 : 2000);
+    if (won && G.move) {
+      const m = G.move, danger = P.adj[m.a]!.some((v) => G.owner[v] !== p);
+      applyMove(boss ? m.max : danger ? Math.max(m.min, Math.ceil(m.max * 0.6)) : m.max);
+    } else if (!won) log(`${pl.name} scheitert an ${P.T[mv[1]]!.name}`);
+    redraw();
+    bus.dock();
+    if (G.over) return false;
+    await zz(ms);
+    return ok();
+  };
+  if (G.phase === 'reinforce' && fac) {
+    // Zuerst der Angriff, der in der letzten Runde angesagt wurde
+    const mv = takePlan(p);
+    if (mv) {
+      G.phase = 'attack';
+      await strike(mv);
+      if (!ok()) return;
+      G.phase = 'reinforce';
+    }
+  }
+  let hold = -1;
+  if (G.phase === 'reinforce' || (fac && G.left > 0)) {
     while (findSet(pl.cards) && (pl.cards.length >= 4 || Math.random() < 0.5)) trade(p);
     const t = aiReinforceTarget(p);
+    if (fac) hold = P.adj[t]!.some((e) => G.owner[e] === ME) ? t : -1;
     bus.follow(t);
     rec({ type: 'rein', t, n: G.left });
     bus.fx({ type: 'txt', t, tx: '+' + G.left, col: PCOL()[p]!, dur: 1300 });
@@ -149,58 +225,23 @@ export async function aiTurn() {
     if (!ok()) return;
   }
   if (G.phase === 'attack') {
-    const boss = G.battle && G.battle.boss === p;
     for (let it = 0; it < (boss ? 1 : 60); it++) {
-      const mv = boss ? bossStep() : aiAttackPick(p);
+      const mv = boss ? bossMove() : aiAttackPick(p, hold);
       if (!mv) break;
-      G.sel = mv[0];
-      G.tgt = mv[1];
-      bus.follow(mv[1]);
-      redraw();
-      bus.dock();
-      await zz(ms);
-      if (!ok()) return;
-      let won = false, i = 0;
-      if (G.owner[mv[1]] === p) {
-        // Kriegsherr zieht durch eigenes Gebiet weiter
-        const v = G.armies[mv[0]]! - 1;
-        G.armies[mv[0]] = 1;
-        G.armies[mv[1]]! += v;
-        rec({ type: 'fort', a: mv[0], d: mv[1], n: v });
-        repMove(p, mv[0], mv[1], v);
-        log(`${pl.name} marschiert nach ${P.T[mv[1]]!.name}`, false);
-        redraw();
-        bus.dock();
-        await zz(ms);
+      if (!(await strike(mv))) {
         if (!ok()) return;
-        continue;
+        break;
       }
-      if (!attackable(mv[1])) break;
-      while (G.armies[mv[0]]! > 1 && !won) {
-        won = await animRoll(mv[0], mv[1], i < 3 ? Math.round(ms * 0.9) : Math.round(ms * 0.45));
-        i++;
-        redraw();
-        bus.dock();
-        if (!ok()) return;
-        if (won || G.over) break;
-        await zz(i < 3 ? ms * 0.4 : ms * 0.15);
-        if (!boss && G.armies[mv[0]]! < 3 && G.armies[mv[1]]! >= G.armies[mv[0]]!) break;
-      }
-      bus.hideDice(won ? 1400 : 2000);
-      if (won && G.move) {
-        const m = G.move, danger = P.adj[m.a]!.some((v) => G.owner[v] !== p);
-        applyMove(boss ? m.max : danger ? Math.max(m.min, Math.ceil(m.max * 0.6)) : m.max);
-      } else if (!won) log(`${pl.name} scheitert an ${P.T[mv[1]]!.name}`);
-      redraw();
-      bus.dock();
-      if (G.over) return;
-      await zz(ms);
-      if (!ok()) return;
     }
     G.phase = 'fortify';
   }
   if (G.phase === 'fortify') {
-    if (!G.battle || G.battle.boss !== p) aiFortify(p);
+    if (!boss) aiFortify(p);
+    if (boss) announceBoss();
+    else if (fac) {
+      const mv = planPick(p);
+      if (mv) announcePlan(p, mv[0], mv[1]);
+    }
     redraw();
     bus.dock();
     await zz(ms);

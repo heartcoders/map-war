@@ -70,6 +70,7 @@ function restore(v: Snapshot) {
         G.battle.unrest = G.battle.unrest || [];
         G.battle.log = G.battle.log || [];
         G.battle.foe = G.battle.foe || [];
+        G.battle.plans = G.battle.plans || [];
       }
     }
     S.run = v.run ? migrateRun(v.run) : null;

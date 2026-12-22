@@ -267,6 +267,15 @@ export interface Report {
   end?: RepEnd;
 }
 
+/** Angekündigter Angriff: Spieler p greift in seinem nächsten Zug von from aus to an */
+export interface Plan {
+  p: number;
+  from: number;
+  to: number;
+  /** Angreifende Armeen bei der Ankündigung (angezeigt wird der aktuelle Stand, siehe planSize) */
+  n: number;
+}
+
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
 export interface Battle {
   n: number;
@@ -289,6 +298,8 @@ export interface Battle {
   foe: FoeModId[];
   /** Angekündigte Gebiete der nächsten Randwelle */
   waves: number[];
+  /** Angekündigte Angriffe, höchstens einer je Gegner (fehlt in alten Spielständen) */
+  plans: Plan[];
   /** Unruhe in eigenen Gebieten: Gebiet und verbleibende Runden */
   unrest: Unrest[];
   /** Gold, das im Gefecht verdient wurde */

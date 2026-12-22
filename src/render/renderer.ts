@@ -1,7 +1,7 @@
 import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
-import { ME, nextWaveSize } from '../run/battle.ts';
+import { ME, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { SK, type Skin } from '../skins.ts';
 import { INS, S, alive, flags, isGame, view } from '../state.ts';
@@ -294,6 +294,17 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
+/** Kronenfeldzug: Pfeile der angekündigten Angriffe in der Farbe des Angreifers, unter den Armee-Abzeichen. */
+function planArrows(Sx: (t: number) => [number, number]) {
+  const G = S.G!;
+  for (const pl of G.battle!.plans) {
+    const to = planTarget(pl);
+    if (to < 0) continue;
+    const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to);
+    taper(ax, ay, bx, by, mixc(hex(playerColor(pl.p)), 0.35, 255), true, G.owner[to] === ME ? 15 : 9);
+  }
+}
+
 /** Beschriftung einer Markierung, mit Kontur und innerhalb des sichtbaren Bereichs; pad = Platz links (Fackel). Gibt die linke Kante zurück. */
 function label(tx: string, x: number, y: number, MK: number, col: string, pad = 0) {
   const C = R.C, v = vis(), fs = Math.round(13 * MK + 3);
@@ -356,6 +367,14 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
       const tx = small ? `Unruhe ${u.left}` : `Unruhe · ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}`;
       const [lx, ly] = label(tx, x + 6 * MK, below(u.t, y), MK, '#f2c14e', 14 * MK);
       torch(lx - 8 * MK, ly - 4 * MK, MK, k);
+    }
+  // Angekündigte Angriffe: Beschriftung in der Mitte des Pfeils (siehe planArrows)
+  if (!G.over)
+    for (const pl of B.plans) {
+      const to = planTarget(pl);
+      if (to < 0) continue;
+      const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to), hit = G.owner[to] === ME, dx = bx - ax, dy = by - ay, bend = Math.min(0.11, 35 / Math.max(1, Math.hypot(dx, dy)));
+      label(`${hit ? 'Angriff' : 'Marsch'} ${planSize(pl)}`, (ax + bx) / 2 + dy * bend, (ay + by) / 2 - dx * bend, MK, hit ? '#ffb3a6' : '#f0e6cd');
     }
   for (const t of B.waves) {
     const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5, mine = G.owner[t] === ME;
@@ -527,6 +546,7 @@ export function draw(now: number) {
   C.textBaseline = 'middle';
   const AR = game ? arrowList() : [];
   if (AR.length) drawArrows(Sx, AR);
+  if (game && G!.battle && !G!.over) planArrows(Sx);
   if (game) {
     const human = !G!.players[G!.cur]!.ai && !G!.over;
     if (!sk.paint && human && G!.phase !== 'reinforce' && G!.sel >= 0 && G!.tgt < 0)
