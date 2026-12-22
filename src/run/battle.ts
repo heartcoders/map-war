@@ -232,7 +232,7 @@ export function markInfo(t: number): string | null {
     const nm = S.P!.T, hit = G.owner[to] === ME;
     out.push(`${G.players[pl.p]!.name} ${hit ? 'greift' : 'zieht'} nach deinem Zug mit ${planSize(pl)} Armeen von ${nm[pl.from]!.name} ${hit ? `${nm[to]!.name}${to === b.capital ? ', deine Hauptstadt,' : ''} an` : `nach ${nm[to]!.name}`}.`);
   }
-  if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.`);
+  if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.${goalTiles().includes(t) ? ' Das Gebiet liegt in deiner Zielregion.' : ''}`);
   if (u) out.push(`Unruhe: ${UNREST_NEED} Armeen hier bis Rundenbeginn, sonst −1 Armee pro Runde. Legt sich in ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
   b.place?.forEach((p, i) => {
     if (p !== t) return;
@@ -722,6 +722,7 @@ export function announceWaves() {
   const k = wavePoints(b.n), c = alive().filter((t) => (b.coast[t] || b.foe.includes('spaeher')) && t !== b.capital);
   b.waves = shuffle(c.length ? c : alive().filter((t) => t !== b.capital)).slice(0, k);
   for (const t of b.waves) {
+    if (goalTiles().includes(t)) log(`Welle ${nextWaveSize()} → ${S.P!.T[t]!.name}, liegt in deiner Zielregion`, false);
     bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
     rep('ankuendigung', `Welle ${nextWaveSize()} angekündigt: ${S.P!.T[t]!.name} (${who(G.owner[t]!)} ${G.armies[t]}), landet in Runde ${G.turn + 1}`, b.horde, { t, groesse: nextWaveSize() });
   }

@@ -442,6 +442,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
       const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to), hit = G.owner[to] === ME, dx = bx - ax, dy = by - ay, bend = Math.min(0.11, 35 / Math.max(1, Math.hypot(dx, dy)));
       label(`${hit ? 'Angriff' : 'Marsch'} ${planSize(pl)}`, (ax + bx) / 2 - dy * bend, (ay + by) / 2 + dx * bend, MK, hit ? '#ffb3a6' : '#f0e6cd');
     }
+  const goal = goalTiles();
   for (const t of B.waves) {
     const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5, mine = G.owner[t] === ME;
     if (mine) {
@@ -465,6 +466,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     // Trifft die Welle dich, ist die Zeile kräftiger rot; auf großen Schirmen mit Zusatzzeile
     if (wave) label(wave, x, below(t, y), MK, mine ? '#ff5a4a' : '#ff8a7a');
     if (mine && !small) label('greift dich an', x, below(t, y), MK, '#ff5a4a');
+    if (goal.includes(t)) label(small ? 'Zielregion' : 'liegt in deiner Zielregion', x, below(t, y), MK, '#ffe08a');
   }
   if (B.shield >= 0 && G.turn <= B.shieldUntil) {
     const [x, y] = Sx(B.shield);
