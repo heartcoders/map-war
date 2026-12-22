@@ -789,6 +789,13 @@ export const missing = () => goalTiles().filter((t) => S.G!.owner[t] !== ME);
 /** Fehlende Gebiete mit Besitzer und Armeen, z. B. „Mirador (Ostmark, 4)“ */
 export const missingText = () => missing().map((t) => `${S.P!.T[t]!.name} (${shortName(S.G!.owner[t]!)}, ${S.G!.armies[t]})`).join(', ');
 
+/** Stand der Zielregion als Liste: was noch fehlt, mit Besitzer und Armeen */
+export function regionInfo(): string {
+  const r = S.P!.R[B()!.region];
+  if (!r) return '';
+  return `${missionProgress()} (Bonus +${r.bonus}). ${missing().length ? `Dir fehlen: ${missingText()}.` : 'Du hältst alle Gebiete.'}`;
+}
+
 /** Alte Spielstände: laufende Region-Mission ohne festes Ziel bekommt beim Laden eins, das mit deinem größten Anteil. */
 export function fixRegion() {
   const b = B();

@@ -1,15 +1,18 @@
 import { html, nothing, type TemplateResult } from 'lit';
+import { bus } from '../bus.ts';
 import { findSet, humanAttack, playerColor, replay, winP } from '../game/rules.ts';
 import { R } from '../render/ctx.ts';
+import { highlightMissing } from '../render/renderer.ts';
 import { S, alive, flags, opt } from '../state.ts';
 import { clamp } from '../util.ts';
 import * as A from './actions.ts';
 import { DockedElement } from './base.ts';
 import { openCards } from './dialogs.ts';
 import { screen } from './dock.ts';
+import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, lastRound, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
+import { autoPlace, lastRound, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget, regionInfo } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
@@ -94,6 +97,11 @@ const WORD = { reinforce: 'Verstärken', attack: 'Angreifen', fortify: 'Verschie
 /** Phasentitel oben (#phase), blendet bei jedem Wechsel neu ein. */
 export class KkPhase extends DockedElement {
   private key = '';
+  /** Fehlende Gebiete der Zielregion auflisten und auf der Karte hervorheben */
+  private showGoal = () => {
+    bus.info(-1, regionInfo());
+    highlightMissing(INFO_MS);
+  };
   protected override render() {
     if (screen() !== 'game') {
       this.style.removeProperty('--pc');
@@ -102,7 +110,7 @@ export class KkPhase extends DockedElement {
     const G = S.G!, w = winner(), who = G.players[w >= 0 ? w : G.cur]!, B = G.battle;
     this.style.setProperty('--pc', playerColor(w >= 0 ? w : G.cur));
     return html`<small>${who.name}</small><b>${WORD[G.phase]}</b>${B
-        ? html`<em>Zug ${Math.min(G.turn, B.limit)}/${B.limit} · ${missionProgress()}</em>`
+        ? html`<em>Zug ${Math.min(G.turn, B.limit)}/${B.limit} · ${B.region >= 0 ? html`<button class="goal" @click=${this.showGoal}>${missionProgress()}</button>` : missionProgress()}</em>`
         : ''}`;
   }
   protected override updated() {
