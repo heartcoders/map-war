@@ -1,10 +1,11 @@
 /**
  * Kronenfeldzug-Simulation: spielt Gefechte ohne Oberfläche.
- * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Zwei Spieler-Bots:
+ * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Drei Spieler-Bots:
  *   halter (Standard): wie ein vorsichtiger Mensch, hält eine Reserve in der Hauptstadt, greift sonst die schwächsten Ziele an
+ *   region: wie halter, spielt die Mission Region aber gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
- *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|ki] [--ohne-befoerderung] [--missionen]
+ *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung] [--missionen]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
@@ -22,11 +23,12 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, goalTiles, moveDepth, startBattle } from '../src/run/battle.ts';
+import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, startBattle } from '../src/run/battle.ts';
 import { RUN_LENGTH, UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
+import { distFrom } from '../src/run/mapgen.ts';
 import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
-import type { Outcome, VolkId } from '../src/run/types.ts';
+import type { MissionId, Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
@@ -34,7 +36,7 @@ const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1]! : d;
 };
-const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), PROMO = !process.argv.includes('--ohne-befoerderung');
+const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), MISSION = arg('mission', '') as MissionId | '', PROMO = !process.argv.includes('--ohne-befoerderung');
 
 opt.dice = 'tray';
 
@@ -73,14 +75,25 @@ function regShare(t: number) {
   return m.includes(t) ? m.filter((v) => G.owner[v] === ME).length / m.length : 0;
 }
 
+/** Bot „region“ mit Mission Region: Schritte von jedem Gebiet zum nächsten fehlenden (null: spielt normal) */
+function toGoal(): number[] | null {
+  const m = BOT === 'region' ? missing() : [];
+  if (!m.length) return null;
+  const D = m.map((t) => distFrom(S.P!, t));
+  return S.P!.T.map((_, t) => Math.min(...D.map((d) => d[t]!)));
+}
+
 function pick(): [number, number] | null {
-  const G = S.G!, B = G.battle!, P = S.P!;
+  const G = S.G!, B = G.battle!, P = S.P!, way = toGoal(), near = way && Math.min(...alive().filter((t) => G.owner[t] === ME).map((t) => way[t]!));
+  // Region vollständig: nichts mehr riskieren
+  if (BOT === 'region' && goalTiles().length && !way) return null;
   let best: [number, number] | null = null, bs = -1e9;
   for (const a of alive().filter((t) => G.owner[t] === ME)) {
     const av = G.armies[a]! - 1 - reserve(a);
     if (av < 1) continue;
     for (const d of P.adj[a]!) {
       if (G.owner[d] === ME || !attackable(d)) continue;
+      if (way && way[d]! >= near!) continue;
       const ratio = av / G.armies[d]!, last = G.turn >= B.limit;
       // In der letzten Runde zählt jedes Gebiet: dann auch knappe Angriffe
       if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9))) continue;
@@ -115,9 +128,10 @@ async function botTurn() {
   }
   if (left > 0) {
     let base = cap, bs = -1e9;
+    const way = toGoal(), near = way && Math.min(...own().map((t) => way[t]!));
     for (const t of own())
       for (const e of P.adj[t]!) {
-        if (G.owner[e] === ME) continue;
+        if (G.owner[e] === ME || (way && way[e]! >= near!)) continue;
         const s = G.armies[t]! - G.armies[e]! + (G.owner[e] === B.neutral ? 3 : 0);
         if (s > bs) {
           bs = s;
@@ -140,7 +154,10 @@ async function botTurn() {
       const m = G.move;
       // letzte Runde: breit ausschwärmen, sonst mit dem Stapel weiterziehen
       const spread = G.turn >= B.limit && P.adj[a]!.some((v) => G.owner[v] !== ME && attackable(v));
-      applyMove(a === cap || spread ? m.min : Math.max(m.min, m.max - reserve(a) - (threat(a) > 0 ? Math.floor(m.max / 3) : 0)));
+      // Bot „region“: Stapel dorthin, wo noch ein fehlendes Gebiet angrenzt
+      const way = toGoal(), hat = (t: number) => P.adj[t]!.some((v) => way && way[v] === 0);
+      if (way && a !== cap) applyMove(hat(m.d) ? (hat(a) ? Math.ceil((m.min + m.max) / 2) : m.max) : hat(a) ? m.min : m.max);
+      else applyMove(a === cap || spread ? m.min : Math.max(m.min, m.max - reserve(a) - (threat(a) > 0 ? Math.floor(m.max / 3) : 0)));
     }
   }
   // Verschieben: größter Stapel im Hinterland an die bedrohteste Grenze
@@ -211,7 +228,8 @@ async function play(n: number, seed: number): Promise<One | null> {
     }
   run.missions = rollMissions(run, rng(seed + 1));
   run.mission = run.missions.length ? null : defaultMission(run);
-  chooseMission(run, seed % 2);
+  if (MISSION) run.missions = [{ id: MISSION }];
+  chooseMission(run, MISSION ? 0 : seed % 2);
   if (!(await fight())) return null;
   const G = S.G!;
   return { mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0, fair: fair() };
