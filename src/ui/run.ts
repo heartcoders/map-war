@@ -236,7 +236,7 @@ function progress(run: Run): TemplateResult {
   }
   return html`<div class="prog">
     <small>${act > 0 && next === from && before ? html`<b class="newact">Akt ${act + 1} beginnt</b>` : `Akt ${act + 1} von ${actEnds(run.length).length}`}</small>
-    <div class="cells">${cells}</div>
+    <div class="cells" style="--n:${to - from + 1}">${cells}</div>
     <button class="bossline" @click=${() => bossDetails(run, act)}>
       ${icon('crown')}<b>${boss.name}</b><span>${note}</span>
     </button>
