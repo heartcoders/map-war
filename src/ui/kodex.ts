@@ -1,5 +1,5 @@
 import { html, type TemplateResult } from 'lit';
-import { BUILDINGS, CLASS_NAMES, GENERALS, PROFIL_NAMES, RARITY_NAMES, RELICS, VOELKER } from '../run/data.ts';
+import { BUILDINGS, CLASS_NAMES, GENERALS, MERKMALE, PROFIL_NAMES, RARITY_NAMES, RELICS, VOELKER } from '../run/data.ts';
 import { fortschritt, istFrei, profil, unlockOf } from '../run/profil.ts';
 import type { Lohn, ProfilKey, Unlock } from '../run/types.ts';
 import { openDetail, type DetailRef } from './detail.ts';
@@ -36,6 +36,8 @@ export function openKodex() {
           ? eintrag('volk', v.id, v.name, () => html`<div class="kx"><div><b>${v.name}</b><small>${v.stil}</small><span class="plus">${v.staerke}</span><span class="minus">${v.schwaeche}</span></div></div>`)
           : html`<div class="kx zu">${icon('lock')}<div><b>${v.name}</b><span>noch nicht verfügbar</span></div></div>`,
       )}
+      <h4>Merkmale ${frei('merkmal', MERKMALE)}</h4>
+      ${MERKMALE.map((m) => eintrag('merkmal', m.id, m.name, () => html`<div class="kx"><div><b>${m.name}</b><small>${m.stil}</small><span class="plus">${m.staerke}</span><span class="minus">${m.schwaeche}</span></div></div>`))}
       <h4>Relikte ${frei('relic', RELICS)}</h4>
       ${RELICS.map((r) => eintrag('relic', r.id, r.name, () => tippbar({ kind: 'relic', id: r.id }, r.name, RARITY_NAMES[r.rarity], r.text)))}
       <h4>Bauten ${frei('building', BUILDINGS)}</h4>

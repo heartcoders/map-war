@@ -191,7 +191,7 @@ function status(run: Run): TemplateResult {
   return html`<div class="rstat">
     <span>${icon('crown')}Gefecht ${run.n}/${run.length}</span>
     <span>${icon('coin')}${run.gold} Gold</span>
-    <span>${volkOf(run.volk).name}</span>
+    <span>${paarName(run.volk, run.merkmal)}</span>
     <button class="chip" @click=${openArmy}>Heer ansehen</button>
   </div>`;
 }
@@ -252,15 +252,16 @@ function progress(run: Run): TemplateResult {
 export function openArmy() {
   const run = S.run;
   if (!run) return;
-  const e = eff(run), keys = Object.keys(STAT_NAMES) as StatKey[];
+  const e = eff(run), mm = merkmalOf(run.merkmal), keys = Object.keys(STAT_NAMES) as StatKey[];
   void openModal(
-    html`<h3>Dein Heer: ${volkOf(run.volk).name}</h3>
+    html`<h3>Dein Heer: ${paarName(run.volk, run.merkmal)}</h3>
+      <div class="army2">${wirkung(volkOf(run.volk).name, volkOf(run.volk))}${mm ? wirkung(mm.name, mm) : ''}</div>
       <div class="stats">
         ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}</b></div>`)}
         ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
         ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
         <div><span>Gold je Gebiet am Gefechtsende</span><b>${e.landGold}</b></div>
-        <div><span>Beute je Eroberung</span><b>${e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)}</b></div>
+        <div><span>Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
       </div>
       <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
       ${run.generals.length
@@ -387,7 +388,7 @@ function missionScreen(run: Run) {
           ${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
         </div>`
       : ''}
-    ${run.n >= UNREST_FROM_BATTLE ? html`<p class="mute">Ab Runde ${UNREST_FROM_ROUND} kann Unruhe in schwach besetzten Gebieten ausbrechen. ${UNREST_NEED} Armeen schlagen sie nieder.</p>` : ''}
+    ${run.n >= UNREST_FROM_BATTLE && !merkmalOf(run.merkmal)?.ruhig ? html`<p class="mute">Ab Runde ${UNREST_FROM_ROUND} kann Unruhe in schwach besetzten Gebieten ausbrechen. ${UNREST_NEED} Armeen schlagen sie nieder.</p>` : ''}
     ${boss
       ? html`<div class="rcard boss">
             <b>${BOSSES[bossOf(run)].name}</b>
@@ -575,7 +576,7 @@ function endScreen(run: Run, won: boolean) {
   const wins = run.history.filter((h) => h.outcome === 'sieg').length, gold = run.history.reduce((s, h) => s + h.gold, 0);
   return html`<div class="rsheet">
     <h1>${won ? 'Die Krone ist dein!' : 'Der Feldzug ist vorbei'}</h1>
-    <p class="mute">${volkOf(run.volk).name}: ${run.history.length} Gefechte, ${wins} Siege, ${gold} Gold erbeutet.</p>
+    <p class="mute">${paarName(run.volk, run.merkmal)}: ${run.history.length} ${run.history.length === 1 ? 'Gefecht' : 'Gefechte'}, ${wins} ${wins === 1 ? 'Sieg' : 'Siege'}, ${gold} Gold erbeutet.</p>
     <div class="hist">
       ${run.history.map((h) => html`<span class="h ${h.outcome}" title="Gefecht ${h.n}: ${OUT[h.outcome]}">${h.n}</span>`)}
     </div>

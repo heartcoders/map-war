@@ -2,7 +2,7 @@ import { S, alive, regMembers } from '../state.ts';
 import type { Roll } from '../types.ts';
 import {
   AI_CAPITAL_BIAS, BOSSES, FOE_MODS, LOG_KEEP, MISSIONS, REBEL_ARMIES, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
-  actOf, buildingOf, CLASS_NAMES, generalOf, orderOf, relicOf, SET_BONUS, volkOf,
+  actOf, buildingOf, CLASS_NAMES, generalOf, merkmalOf, orderOf, relicOf, SET_BONUS, volkOf,
 } from './data.ts';
 import { goalTiles, missing } from './battle.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
@@ -40,10 +40,10 @@ export function rep(k: string, m: string, p = -1, d?: Record<string, unknown>) {
 
 /** Kopf anlegen; startBattle ruft das auf, sobald Karte und Gefecht stehen. */
 export function repStart(gseed: number, gold: number): Report {
-  const R = S.run!, G = S.G!, P = S.P!, b = G.battle!, e = eff(R);
+  const R = S.run!, G = S.G!, P = S.P!, b = G.battle!, e = eff(R), mm = merkmalOf(R.merkmal);
   const head: RepHead = {
     version: VERSION, datum: new Date().toISOString(), seed: R.seed, gseed, n: b.n, len: R.length, akt: actOf(b.n, R.length) + 1, elite: b.elite,
-    boss: b.bossId ? BOSSES[b.bossId].name : null, karte: P.name, volk: volkOf(R.volk).name,
+    boss: b.bossId ? BOSSES[b.bossId].name : null, karte: P.name, volk: volkOf(R.volk).name, ...(mm ? { merkmal: `${mm.name} (${mm.staerke}; ${mm.schwaeche})` } : {}),
     werte: { heer: e.heer, nachschub: e.nachschub, angriff: e.angriff, verteidigung: e.verteidigung, beweglichkeit: e.beweglichkeit, glueck: e.glueck, steuern: e.steuern, rerolls: e.rerolls, storms: e.storms },
     gold,
     relikte: R.relics.map((o) => `${relicOf(o.id).name} ${ROMAN[o.tier - 1]}${o.grow ? `, +${o.grow} Gold` : ''}`),
@@ -81,7 +81,7 @@ function headLines(h: RepHead): string[] {
   return [
     `Kronenfeldzug · Gefecht ${h.n} von ${h.len} · Akt ${h.akt}${h.elite ? ' · Elite' : ''}${h.boss ? ` · Boss ${h.boss}` : ''} · ${h.karte}`,
     `Version ${h.version} · ${h.datum} · Run-Seed ${h.seed} · Gefecht-Seed ${h.gseed}`,
-    `Volk: ${h.volk} · Gold vorher ${h.gold}`,
+    `Volk: ${h.volk}${h.merkmal ? ` · Merkmal: ${h.merkmal}` : ''} · Gold vorher ${h.gold}`,
     `Werte: Heer ${w.heer}, Nachschub ${w.nachschub}, Angriff ${w.angriff}, Verteidigung ${w.verteidigung}, Beweglichkeit ${w.beweglichkeit}, Glück ${w.glueck}, Steuern ${w.steuern}, Neuwürfe ${w.rerolls}, Stürme ${w.storms}`,
     `Relikte: ${list(h.relikte)}`,
     `Generäle: ${list(h.generaele)}`,
