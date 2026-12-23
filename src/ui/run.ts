@@ -10,6 +10,7 @@ import {
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { repArchive } from '../run/report.ts';
 import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
+import './minimap.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
 import { S } from '../state.ts';
@@ -405,13 +406,24 @@ function missionScreen(run: Run) {
 /** Beobachtungen zum gerade beendeten Gefecht; nach dem Neuladen aus den gespeicherten Logs */
 const auffiel = (run: Run) => (S.G?.battle?.rep ?? run.logs?.findLast((x) => x.head.n === run.n))?.end?.auffiel ?? [];
 
-/** „Was auffiel“: höchstens zwei Tatsachen nach Teilerfolg oder Niederlage */
+/** Angetippte Beobachtung, deren Gebiete die kleine Karte zeigt */
+let shown = { key: '', i: -1 };
+
+/** „Was auffiel“: höchstens zwei Tatsachen nach Teilerfolg oder Niederlage; Antippen zeigt die Gebiete auf einer kleinen Karte. */
 function reviewBox(run: Run) {
   const L = auffiel(run);
   if (!L.length) return '';
+  const key = choiceKey(run), on = shown.key === key ? shown.i : -1, tap = (i: number) => {
+    shown = { key, i: on === i ? -1 : i };
+    bus.dock();
+  };
   return html`<div class="auffiel">
     <h2>Was auffiel</h2>
-    ${L.map((b) => html`<p>${b.m}</p>`)}
+    ${L.map((b, i) =>
+      b.t.length && S.G?.battle
+        ? html`<button class="fakt" aria-expanded=${on === i} @click=${() => tap(i)}><span>${b.m}</span>${icon('terr')}</button>${on === i ? html`<kk-minimap .marks=${b.t}></kk-minimap>` : ''}`
+        : html`<p>${b.m}</p>`,
+    )}
   </div>`;
 }
 
