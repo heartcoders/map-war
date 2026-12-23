@@ -256,7 +256,29 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Bildschirme auf dem Handy:** alle Run-Bildschirme und Dialoge scrollen auch auf iOS Safari (kein `pointer-events:none` auf dem Scrollbereich, sonst ignoriert iOS das Wischen). Die Hauptaktion klebt in einer Fußleiste und ist immer sichtbar; Mission und Beförderung wählst du erst an und bestätigst dann. Die Fortschrittsleiste zeigt alle 10 Gefechte ab 360 px Breite in einer Zeile.
 - **Gefechtslog:** kurz im Spiel, vollständig im Export (`src/run/report.ts`). „Log kopieren“ und „Log speichern“ enthalten den Kopf (Version, Seeds, Werte, Ausrüstung, Mission, Karte mit Nachbarn), den Stand aller Gebiete zu Beginn jeder Runde, jedes Ereignis mit Zahlen (Nachschub nach Quelle, gesetzte Armeen, Würfel vor und nach Boni samt Quelle, KI-Entscheidungen mit Wertung, Wellen, Unruhe, Gold) und das Ende mit Grund, Missionsauswertung und Auszahlung. Eine Zeile je Ereignis (`R3 · …`); die Datei enthält danach dieselben Daten als JSON. Die Logs der letzten 5 Gefechte (`LOG_KEEP`) bleiben im Run gespeichert, Menü „Logs früherer Gefechte“.
 - **Generäle:** alle 5 aus der Tabelle mit Stufen I–IV und Set-Boni (Ritter +Angriff, Schützen +Verteidigung, Taktiker +Nachschub, Plünderer +Gold, Magier +Sturm).
-- **Völker:** Landvolk und Steinvolk spielbar, die übrigen 6 werden als gesperrt angezeigt.
+- **Völker:** Landvolk und Steinvolk von Anfang an, Aschenhorde nach dem ersten besiegten Boss (Nachschub ×1,5, verteidigt überall mit nur einem Würfel, auch gegen Wellen und in der Hauptstadt). Die übrigen 5 stehen im Kodex als „noch nicht verfügbar“.
+- **Merkmale:** Vor dem Run wählst du eins von drei Paaren aus Volk und Merkmal, z. B. „Berittenes Steinvolk“ oder „Tollkühne Aschenhorde“ (`MERKMALE`, `paarName` in `data.ts`). Es gilt für den ganzen Run. Die drei Paare haben drei verschiedene Merkmale und mindestens zwei Völker, bestehen nur aus Freigeschaltetem und liegen im Run, Neuladen würfelt sie also nicht neu (`rollPaare`). Steinvolk + Verschanzt gibt es nicht, weil der Nachteil dort wirkungslos wäre (`PAAR_NIE`).
+  - Beritten: eine Verschiebung mehr pro Zug, −2 Heeresgröße
+  - Plündernd: doppelte Beute je Eroberung, dafür kein Gebietsgold am Gefechtsende, auch nicht mit Grundbuch; der Besatzungssold bleibt
+  - Tollkühn: in Unterzahl +1 auf den höchsten Würfel, −1 Verteidigung
+  - Wachsam: Unruhe bricht nie aus, −1 Nachschub
+  - Verschanzt: Gebiete, die in deinem Zug nicht angegriffen haben, bekommen +1 Verteidigung bis zu deinem nächsten Zug, auch gegen Wellen; −1 Beweglichkeit
+  - Baumeisterlich: beginnt mit einem zufälligen Bau (steht schon auf der Karte bei der Wahl), +1 Platz für Bauten, 1 Platz weniger für Relikte
+- **Freischaltungen:** Ein Profil neben dem Run (`src/run/profil.ts`, eigener Speicherplatz `kk-profil`) zählt Lebenszeit-Werte und schaltet Inhalte frei, nie dauerhafte Stärke. Ein beschädigtes Profil wird beiseitegelegt, dann beginnt ein neues. Alle Bedingungen stehen in `UNLOCKS` in `data.ts`:
+
+  | Bedingung | Schaltet frei |
+  | --- | --- |
+  | ersten Feldzug beenden, egal wie | Relikt Alte Karte |
+  | 5 / 10 Eroberungen in Unterzahl | Merkmal Tollkühn / Relikt Davids Krone |
+  | 25 Eroberungen | Relikt Blutbanner |
+  | 5 Missionen erfüllt | Relikt Banner der Krone |
+  | 10 Gefechte überstanden | Merkmal Verschanzt |
+  | Gefecht 5 erreicht | Bau Festung, Merkmal Baumeisterlich |
+  | Elitegegner besiegt | Relikt Blutpakt |
+  | ersten Boss besiegt | Volk Aschenhorde |
+
+  Freischaltungen gelten sofort, auch im laufenden Run. Gesperrtes kommt nie in Shop, Belohnung oder Wahl; ist eine Seltenheit leer, rückt die nächstniedrigere nach. Ein neues Profil hat 12 gewöhnliche, 8 seltene und 2 epische Angebote. Der Endbildschirm zeigt, was neu ist, und die nächsten 2 Ziele mit Fortschritt. „Feldzug aufgeben“ zählt nicht als beendeter Run. Beim Laden gilt alles als freigeschaltet, was ein gespeicherter Run schon enthält.
+- **Kodex:** auf dem Titelbild und bei der Wahl vor dem Run. Alle Völker, Merkmale, Relikte, Bauten und Generäle; Gesperrtes mit Name, Bedingung und Fortschritt.
 - **Boss:** Der Kriegsherr in Gefecht 10 und 20 (Stapel von 20 + 2·n Armeen, also 40 bzw. 60, ein Schritt pro Zug auf dem kürzesten Weg zur Hauptstadt). Pflichtmission: den Stapel bis zum Zuglimit vernichten.
 - **Speichern:** der Run wird mit Karte und Gefecht im Browser gespeichert und lässt sich vom Titelbild fortsetzen; alte Spielstände bekommen fehlende Felder beim Laden ergänzt.
 
@@ -340,13 +362,60 @@ Weniger Gold kommt aus kleineren Missionsboni und `SOLD_PER_N` (0,5 → 0,2). Zu
 
 Der Bot `region` (`--bot region --mission region`) liest die Ansagen und spielt gezielt auf die Zielregion. Er gewinnt die Mission in Gefecht 1 / 2 / 3 / 7 in 15 / 14 / 2 / 1 % der Fälle; Landnahme schafft er vor dem Nachjustieren in 88 / 88 / 50 / 22 %. Die Wahl nach wenigsten fehlenden Gebieten hilft kaum (alte Regel: 14 / 11 / 1 / 1 %), denn meist fehlen trotzdem 3 bis 5 Gebiete. **Die Mission Region ist damit vermutlich noch zu schwer.**
 
+**Freischaltungen** (`--run`, Landvolk ohne Merkmal; `halter` 2400 Seeds: 1–300, 1001–1300, 2001–2600, 3001–3600, 4001–4600; `ki` 600 Seeds; nichts nachjustiert). „Neu“ beginnt jeden Run mit leerem Profil (`--profil neu`), „alles“ hat alles freigeschaltet.
+
+| Meilenstein | Ziel | halter neu | halter alles | ki neu | ki alles |
+| --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 96 % | 96 % | 58 % | 58 % |
+| Gefecht 5 erreicht | 60–75 % | 71 % | 71 % | 2 % | 3 % |
+| Elite 5 überstanden | 35–50 % | 39 % | 39 % | 0 % | 0 % |
+| Boss 10 überstanden | 10–20 % | 12 % | 12 % | 0 % | 0 % |
+| Run gewonnen | < 5 % | 3 % | 3 % | 0 % | 0 % |
+| Gold je überstandenem Gefecht, Akt 1 | 12–18 | 17,7 | 17,4 | 24,0 | 24,0 |
+| Käufe bis Gefecht 5 | – | 5,2 | 5,2 | – | – |
+| Hauptstadt fällt in Runde 1 / 2 | 0 % / < 5 % | 0 % / 0,7 % | 0 % / 0,7 % | – | – |
+
+Die Ziele gelten für `halter`; `ki` schützt seine Hauptstadt nicht und lag schon vorher weit darunter.
+
+**Volk und Merkmal** (`--paare`, 200 Seeds je Paar, alles freigeschaltet, nichts nachjustiert). Die Zeilen ohne Merkmal sind der Vergleich mit `--run`.
+
+| Paar | halter: Gefecht 5 erreicht | Boss 10 besiegt | Gold Akt 1 | ki: Gefecht 5 erreicht | Boss 10 besiegt |
+| --- | --- | --- | --- | --- | --- |
+| *Landvolk ohne Merkmal* | 71 % | 12 % | 17,4 | 3 % | 0 % |
+| Berittenes Landvolk | 62,0 % | 11,5 % ▼ | 16,2 | 1,5 % ▼ | 0,0 % ▼ |
+| Plünderndes Landvolk | 66,5 % | 14,5 % ▼ | 19,4 | 2,5 % ▼ | 0,0 % ▼ |
+| Tollkühnes Landvolk | 47,0 % ▼ | 5,0 % ▼ | 16,2 | 1,0 % ▼ | 0,0 % ▼ |
+| Wachsames Landvolk | 46,5 % ▼ | 6,0 % ▼ | 14,0 | 2,5 % ▼ | 0,0 % ▼ |
+| Verschanztes Landvolk | 89,5 % | 27,0 % | 20,4 | 3,5 % ▼ | 0,5 % |
+| Baumeisterliches Landvolk | 80,5 % | 16,0 % ▼ | 17,7 | 4,0 % ▼ | 1,0 % |
+| *Steinvolk ohne Merkmal* | 97 % | 45 % | 31,3 | – | – |
+| Berittenes Steinvolk | 98,0 % | 37,0 % | 26,7 | 33,5 % ▲ | 10,0 % ▲ |
+| Plünderndes Steinvolk | 97,0 % | 45,0 % ▲ | 32,2 | 33,5 % ▲ | 11,5 % ▲ |
+| Tollkühnes Steinvolk | 90,5 % | 33,0 % | 25,2 | 15,0 % | 3,0 % |
+| Wachsames Steinvolk | 94,5 % | 37,5 % | 24,7 | 32,0 % ▲ | 11,5 % ▲ |
+| Baumeisterliches Steinvolk | 99,0 % | 42,0 % | 31,6 | 53,5 % ▲ | 27,0 % ▲ |
+| *Aschenhorde ohne Merkmal* | 90 % | 43 % | 39,4 | – | – |
+| Berittene Aschenhorde | 87,0 % | 37,5 % | 34,8 | 6,0 % ▼ | 1,5 % |
+| Plündernde Aschenhorde | 90,5 % | 41,5 % | 45,5 | 8,5 % | 1,0 % |
+| Tollkühne Aschenhorde | 71,0 % | 23,5 % | 33,2 | 3,5 % ▼ | 0,0 % ▼ |
+| Wachsame Aschenhorde | 75,0 % | 26,5 % | 27,5 | 2,5 % ▼ | 0,5 % |
+| Verschanzte Aschenhorde | 96,0 % | 50,5 % ▲ | 43,7 | 19,0 % | 5,5 % |
+| Baumeisterliche Aschenhorde | 95,5 % | 43,0 % | 38,2 | 18,0 % | 4,0 % |
+
+▲/▼ markiert Paare, die mindestens um die Hälfte über oder unter dem Durchschnitt aller 17 Paare desselben Bots liegen, weiter als drei Standardfehler.
+
+- **Der große Unterschied kommt vom Volk, nicht vom Merkmal.** Steinvolk und Aschenhorde liegen auch ohne Merkmal weit über den Zielen (Boss 10 bei 45 und 43 %, Ziel 10–20 %; Run gewonnen bei 25 und 24 %, Ziel unter 5 %). Die Ziele wurden bisher nur am Landvolk eingestellt.
+- **Tollkühn und Wachsam sind für den Bot vor allem Nachteil.** Mit dem Landvolk sinkt Gefecht 5 von 71 auf 47 %. Tollkühn wird dabei unterschätzt, weil der Bot kaum in Unterzahl angreift, und Wachsam, weil er seine Truppen nicht dünner aufstellt.
+- **Verschanzt ist das stärkste Merkmal** und hebt das Landvolk auf 90 % bei Gefecht 5 und 27 % bei Boss 10.
+- Der Bot `ki` nutzt die zweite Verschiebung von Beritten nicht.
+
 ### Noch nicht umgesetzt
 
-- Völker Steppenreiter, Aschenhorde, Hainhüter, Silberbund, Totenschwur, Küstenfahrer (Söldner fehlen noch ganz)
+- Völker Steppenreiter, Hainhüter, Silberbund, Totenschwur, Küstenfahrer (Söldner fehlen noch ganz)
 - Missionen Königsmord, Belagerung, Karawane, Ausbruch und Nebenziele (Paket 2)
 - Weitere Relikte und Bauten (Paket 3); im Prototyp gibt es die Unterzahl-Richtung als Vorlage
 - Bosse Brutmutter, Nebelkönig, Drache, Usurpator, Zwillingskönige
-- Meta-Fortschritt: Freischaltungen, Kodex, Gefahrenstufen, Endlos-Modus
+- Meta-Fortschritt: Gefahrenstufen, Endlos-Modus
 - Die mitgelieferte Karte „Mittelerde“ bleibt vorerst in der freien Partie und muss vor einer Veröffentlichung ersetzt werden.
 
 ### Zum Testen
