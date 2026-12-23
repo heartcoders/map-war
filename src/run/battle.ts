@@ -375,6 +375,9 @@ export function ambushed(a: number, d: number) {
   return false;
 }
 
+/** Höchstzahl der Würfel, mit denen Gebiet t verteidigt (Aschenhorde: nur einer) */
+export const defDice = (t: number) => (B() && S.G!.owner[t] === ME ? (volkOf(run().volk).defDice ?? 2) : 2);
+
 /** +k auf die k höchsten Würfel (1 bis 6), negativ entsprechend. */
 export function bump(dice: number[], k: number) {
   const out = dice.slice();
@@ -489,6 +492,7 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
   if (G.owner[d] === ME) {
     dB += e.verteidigung;
     for (const [q, n] of statParts(R, 'verteidigung')) note('d', q, n);
+    if (defDice(d) < 2) note('d', `${v.name} (nur ein Würfel)`);
     if (v.bergDef && b.terrain[d] === 'berg') {
       dB += v.bergDef;
       note('d', `Berge (${v.name})`, v.bergDef);
@@ -542,13 +546,13 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
   const b = B(), G = S.G!;
   if (!b) return false;
   rep('erobert', `${who(me)} ${me === ME ? 'eroberst' : 'erobert'} ${S.P!.T[d]!.name}${from >= 0 ? ` von ${who(from)}` : ''}`, me, { a, d, von: from });
+  if (me === ME) b.erob = (b.erob || 0) + 1;
   if (me === ME && b.uz && b.uzAt === `${a}-${d}`) {
+    b.erobUz = (b.erobUz || 0) + 1;
     const R = run(), lied = R.relics.find((o) => o.id === 'heldenlied'), mut = relicTier(R, 'todesmut');
     if (lied && (lied.grow || 0) < HELDENLIED_CAP[lied.tier - 1]!) {
       lied.grow = (lied.grow || 0) + 1;
-  if (me === ME) b.erob = (b.erob || 0) + 1;
       trigger('heldenlied', d, `Heldenlied +1 (${lied.grow})`);
-    b.erobUz = (b.erobUz || 0) + 1;
       rep('ausloeser', `Heldenlied wächst auf +${lied.grow} Gold je Gefecht`, ME);
     }
     if (mut) b.mut = mut;
@@ -760,6 +764,7 @@ function landWave(t: number, size: number): boolean {
   let dB = e ? e.verteidigung + (volkOf(run().volk).bergDef && b.terrain[t] === 'berg' ? 1 : 0) : 0;
   if (e) for (const [q, v] of statParts(run(), 'verteidigung')) mods.push({ s: 'd', q, v });
   if (e && dB > e.verteidigung) mods.push({ s: 'd', q: `Berge (${volkOf(run().volk).name})`, v: dB - e.verteidigung });
+  if (defDice(t) < 2) mods.push({ s: 'd', q: `${volkOf(run().volk).name} (nur ein Würfel)` });
   if (e && buildingAt(t, 'festung')) {
     mods.push({ s: 'd', q: 'Festung', v: FESTUNG_DEF });
     dB += FESTUNG_DEF;
@@ -770,7 +775,7 @@ function landWave(t: number, size: number): boolean {
     mods.push({ s: 'd', q: 'Belagerungstürme', v: -1 });
   }
   while (a > 0 && d > 0) {
-    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(2, d) }, d6).sort((x, y) => y - x), dd = bump(raw, dB), r = resolve(ad, dd);
+    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(defDice(t), d) }, d6).sort((x, y) => y - x), dd = bump(raw, dB), r = resolve(ad, dd);
     fights.push({ ad, raw, dd, la: r.la, ld: r.ld });
     a -= r.la;
     d -= r.ld;
@@ -883,12 +888,12 @@ export function finishBattle(outcome: Outcome) {
     }
   }
   const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');
+  zaehleGefecht(run(), outcome, b);
   res.progress = progress;
   if (missing().length) res.missing = missingText();
   if (b.pay) res.parts = { ...b.pay };
   repEnd(res);
   if (outcome === 'niederlage') res.reason = G.owner[b.capital] === ME ? 'pflicht' : 'hauptstadt';
-  zaehleGefecht(run(), outcome, b);
   bus.hideDice(0);
   redraw();
   bus.save();

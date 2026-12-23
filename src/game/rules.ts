@@ -4,7 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
+import { ambushed, battleIncome, defDice, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
 import { repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
@@ -233,7 +233,7 @@ export function endTurn() {
 /** Würfelzahl von Angreifer und Verteidiger. */
 export function diceCount(a: number, d: number): [number, number] {
   const G = g(), an = ambushed(a, d) ? 1 : Math.min(3, G.armies[a]! - 1);
-  return [an, Math.min(2, G.armies[d]!)];
+  return [an, Math.min(defDice(d), G.armies[d]!)];
 }
 
 export function rollDice(a: number, d: number): Roll {

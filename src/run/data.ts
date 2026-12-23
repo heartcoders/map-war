@@ -168,7 +168,7 @@ export const VOELKER: Volk[] = [
     playable: true, stats: base({ verteidigung: 2, beweglichkeit: 1 }), bergDef: 1,
   },
   { id: 'steppe', name: 'Steppenreiter', staerke: 'Angriff nach Verschieben erlaubt, +1 Angriff im Flachland', schwaeche: '−1 Verteidigung überall', stil: 'schnelle Vorstöße', playable: false, stats: base() },
-  { id: 'asche', name: 'Aschenhorde', staerke: '+50 % Nachschub', schwaeche: 'Verteidiger würfeln mit nur 1 Würfel', stil: 'Masse, Druck, Verluste egal', playable: false, stats: base() },
+  { id: 'asche', name: 'Aschenhorde', staerke: '+50 % Nachschub', schwaeche: 'Verteidiger würfeln mit nur 1 Würfel', stil: 'Masse, Druck, Verluste egal', playable: true, stats: base(), nachMul: 1.5, defDice: 1 },
   { id: 'hain', name: 'Hainhüter', staerke: 'jede Armee zählt im Wald doppelt', schwaeche: '−50 % Nachschub', stil: 'wenige, starke Stapel', playable: false, stats: base() },
   { id: 'silber', name: 'Silberbund', staerke: '+30 % Gold, Söldner 50 % billiger', schwaeche: '−1 Angriff mit eigenen Armeen', stil: 'Wirtschaft, Söldner-Builds', playable: false, stats: base() },
   { id: 'toten', name: 'Totenschwur', staerke: 'besiegte Gegner werden zu eigenen Armeen', schwaeche: 'kein normaler Nachschub', stil: 'Schneeball innerhalb des Gefechts', playable: false, stats: base() },

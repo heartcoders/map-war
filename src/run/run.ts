@@ -147,7 +147,7 @@ export function eff(run: Run): Eff {
     }
   }
   e.rerolls += Math.floor(Math.max(0, e.glueck) / 3);
-  e.nachschub = Math.max(1, Math.round(e.nachschub * mul.nach));
+  e.nachschub = Math.max(1, Math.round(e.nachschub * mul.nach * (volkOf(run.volk).nachMul ?? 1)));
   e.heer = Math.max(3, Math.round(e.heer * mul.heer));
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
@@ -162,8 +162,10 @@ export function statParts(run: Run, key: 'angriff' | 'verteidigung' | 'nachschub
   for (const o of run.relics) out.push([relicOf(o.id).name, (relicOf(o.id).mods.stats?.[key] || 0) * (relicOf(o.id).fix ? 1 : o.tier)]);
   for (const [c, lv] of Object.entries(e.sets) as [GenClass, number][]) out.push([`Set ${CLASS_NAMES[c]}`, SET_BONUS[c].mods(lv).stats?.[key] || 0]);
   if (key === 'nachschub') out.push(['Quartiermeister', 2 * (e.tiers.quartier || 0)]);
-  // Faktoren und Untergrenzen (z. B. Blutpakt)
-  out.push(['Faktoren', e[key] - out.reduce((s, x) => s + x[1], 0)]);
+  const v = volkOf(run.volk), mal = key === 'nachschub' ? v.nachMul : undefined, vor = mal ? Math.round(e.nachschub / mal) : e[key];
+  // Faktoren und Untergrenzen (z. B. Blutpakt), zuletzt der Faktor des Volks
+  out.push(['Faktoren', vor - out.reduce((s, x) => s + x[1], 0)]);
+  if (mal) out.push([v.name, e[key] - vor]);
   return out.filter(([, v]) => v);
 }
 
