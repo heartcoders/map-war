@@ -10,6 +10,7 @@ import {
 } from './data.ts';
 import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
+import { zaehleGefecht, zaehleStart } from './profil.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Plan, Run } from './types.ts';
 
@@ -122,6 +123,7 @@ export function startBattle() {
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
+  zaehleStart(R);
   battle.rep = repStart(seed, R.gold);
   repRound();
   const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
@@ -544,7 +546,9 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
     const R = run(), lied = R.relics.find((o) => o.id === 'heldenlied'), mut = relicTier(R, 'todesmut');
     if (lied && (lied.grow || 0) < HELDENLIED_CAP[lied.tier - 1]!) {
       lied.grow = (lied.grow || 0) + 1;
+  if (me === ME) b.erob = (b.erob || 0) + 1;
       trigger('heldenlied', d, `Heldenlied +1 (${lied.grow})`);
+    b.erobUz = (b.erobUz || 0) + 1;
       rep('ausloeser', `Heldenlied wächst auf +${lied.grow} Gold je Gefecht`, ME);
     }
     if (mut) b.mut = mut;
@@ -884,6 +888,7 @@ export function finishBattle(outcome: Outcome) {
   if (b.pay) res.parts = { ...b.pay };
   repEnd(res);
   if (outcome === 'niederlage') res.reason = G.owner[b.capital] === ME ? 'pflicht' : 'hauptstadt';
+  zaehleGefecht(run(), outcome, b);
   bus.hideDice(0);
   redraw();
   bus.save();

@@ -14,7 +14,7 @@ export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH):
   return {
     seed, volk: 'land', n: 1, length, stage: 'volk',
     stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], pending: null, buildings: [], orders: [],
-    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [], logs: [],
+    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [], logs: [], neu: [],
   };
 }
 
@@ -34,6 +34,7 @@ export function migrateRun(run: Run) {
   run.buildings = run.buildings || [];
   run.logs = run.logs || [];
   // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
+  run.neu = run.neu || [];
   const old = run.relics as (OwnedRelic | string)[];
   if (old.some((x) => typeof x === 'string')) {
     run.relics = [];
