@@ -6,6 +6,7 @@ import {
 } from './data.ts';
 import { goalTiles, missing } from './battle.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
+import { rueckschau } from './rueckschau.ts';
 import { eff } from './run.ts';
 import type { BattleResult, RepEnd, RepHead, Report } from './types.ts';
 
@@ -54,9 +55,16 @@ export function repStart(gseed: number, gold: number): Report {
     spieler: G.players.map((_, p) => who(p)), hauptstadt: b.capital,
     gebiete: alive().map((t) => ({ id: t, name: nm(t), region: P.T[t]!.region, gelaende: b.terrain[t]!, kueste: b.coast[t]!, nachbarn: P.adj[t]!.slice() })),
     regionen: P.R.map((r, i) => ({ name: r.name, bonus: r.bonus, gebiete: regMembers(i) })).filter((r) => r.gebiete.length),
+    ziel: ziel(),
   };
   return { head, ev: [] };
 }
+
+/** Mission in Zahlen */
+const ziel = (): RepHead['ziel'] => {
+  const m = S.G!.battle!.mission;
+  return { id: m.id, ...(m.id === 'landnahme' ? { anzahl: m.target ?? 0 } : m.id === 'region' ? { gebiete: goalTiles() } : {}) };
+};
 
 /** Mission mit genauem Ziel */
 function missionGoal() {
@@ -213,7 +221,10 @@ export function repEnd(res: BattleResult) {
         ? `alle Gebiete erobert in Runde ${round}`
         : `Zuglimit nach Runde ${round} erreicht, ${res.outcome === 'sieg' ? 'Mission erfüllt' : 'Mission verfehlt'}`;
   const zahlung: [string, number][] = [...(p ? ([[`Gebiete ${p.landN} × ${p.rate}`, p.land], [`Beute aus ${p.lootN} Eroberungen`, p.loot], [`Besatzungssold für ${p.holdN ?? 0} Eroberungen`, p.hold ?? 0], ['Steuern', p.tax], ...(p.extra ?? [])] as [string, number][]) : []), ['Sold', res.sold ?? 0], ['Missionsbonus', res.bonus]];
-  R.end = { runde: round, ausgang: res.outcome, grund: why, mission: missionDetail(res.progress || ''), auszahlung: zahlung, summe: res.earned + res.bonus + (res.sold ?? 0), gold: S.run!.gold, ...(res.relic ? { relikt: relicOf(res.relic).name } : {}) };
+  R.end = { runde: round, ausgang: res.outcome, grund: why, mission: missionDetail(res.progress || ''), auszahlung: zahlung, summe: res.earned + res.bonus + (res.sold ?? 0), gold: S.run!.gold, ...(res.relic ? { relikt: relicOf(res.relic).name } : {}), besitzer: G.owner.slice(), armeen: G.armies.slice() };
+  // Gefechte aus alten Spielständen kennen das Ziel noch nicht
+  R.head.ziel ??= ziel();
+  R.end.auffiel = rueckschau(R);
   repArchive();
 }
 

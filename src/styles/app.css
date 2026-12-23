@@ -352,6 +352,9 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 .hist .sieg{background:#2f6b3a}.hist .teil{background:#6b5a22}.hist .niederlage{background:#7a2a24}
 .tbtn small{display:block;font-size:12px;opacity:.75;letter-spacing:.04em;text-transform:none;font-weight:400}
 .title .tbtn.pri{display:flex;flex-direction:column;justify-content:center}
+.auffiel{width:100%;text-align:left;border:1px solid var(--line);border-left:2px solid var(--line2);background:var(--field);padding:8px 12px 10px;font-size:15px;line-height:1.35}
+.auffiel h2{margin:0 0 4px;font:700 13px var(--head);letter-spacing:.08em;text-transform:uppercase;color:#ecd9a8}
+.auffiel p{margin:6px 0 0}
 .rsheet .miss{color:#ffe08a;margin:4px 0}
 #phase .goal{all:unset;pointer-events:auto;cursor:pointer;position:relative;color:#ffe08a;text-decoration:underline dotted;text-underline-offset:3px}
 #phase .goal::after{content:'';position:absolute;inset:-10px -12px}

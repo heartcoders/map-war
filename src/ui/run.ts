@@ -402,6 +402,19 @@ function missionScreen(run: Run) {
   </div>`;
 }
 
+/** Beobachtungen zum gerade beendeten Gefecht; nach dem Neuladen aus den gespeicherten Logs */
+const auffiel = (run: Run) => (S.G?.battle?.rep ?? run.logs?.findLast((x) => x.head.n === run.n))?.end?.auffiel ?? [];
+
+/** „Was auffiel“: höchstens zwei Tatsachen nach Teilerfolg oder Niederlage */
+function reviewBox(run: Run) {
+  const L = auffiel(run);
+  if (!L.length) return '';
+  return html`<div class="auffiel">
+    <h2>Was auffiel</h2>
+    ${L.map((b) => html`<p>${b.m}</p>`)}
+  </div>`;
+}
+
 const OUT = { sieg: 'Sieg!', teil: 'Teilerfolg', niederlage: 'Niederlage' } as const;
 
 /** Zeilen der Auszahlung: Gebiete, Beute, Sold, Steuern, Missionsbonus, Summe. Alte Spielstände ohne Aufschlüsselung zeigen eine Zeile. */
@@ -438,6 +451,7 @@ function resultScreen(run: Run) {
           ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${PROMO_OPTIONS_TEIL} Beförderungen zur Wahl.`
           : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
     </p>
+    ${reviewBox(run)}
     <div class="gold">
       <kk-payout .lines=${payLines(r)} key=${`${run.seed}:${run.n}:${r.outcome}`}></kk-payout>
       ${r.relic ? html`<div><span>Belohnung</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'relic', id: r.relic! }))}><b>${relicOf(r.relic).name}</b></button></div>` : ''}

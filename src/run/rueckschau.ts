@@ -1,5 +1,5 @@
 import {
-  NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, RUECK_FAKTOR, RUECK_GEWICHT, RUECK_PASSIV, RUECK_PLUS, RUECK_RUHEND, RUECK_RUNDEN, RUECK_SCHWACH,
+  NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, RUECK_FAKTOR, RUECK_GEWICHT, RUECK_MAX, RUECK_PASSIV, RUECK_PLUS, RUECK_RUHEND, RUECK_RUNDEN, RUECK_SCHWACH,
 } from './data.ts';
 import type { BeobArt, Beobachtung, RepEv, Report } from './types.ts';
 
@@ -129,4 +129,13 @@ export function ungenutzteArmeen(R: Report): Beobachtung | null {
   });
   const b = best as Fund | null;
   return b && beob('ruhend', `In Runde ${b.r} standen ${armeen(b.n)} in ${name(R, b.t)} ohne feindlichen Nachbarn. ${name(R, b.d)} fiel mit ${armeen(b.v)} ${b.welle ? 'an die nächste Welle' : 'in derselben Runde'}.`, [b.t, b.d], fehlt(R) ? 1 / fehlt(R) : 1);
+}
+
+/** Die wichtigsten Beobachtungen nach Teilerfolg oder Niederlage, höchstens RUECK_MAX; nach einem Sieg keine. */
+export function rueckschau(R: Report): Beobachtung[] {
+  if (!R.end || R.end.ausgang === 'sieg') return [];
+  return [hauptstadtVerloren, verpassteGebiete, rundenOhneAngriff, staerkerGeworden, ungenutzteArmeen]
+    .flatMap((f) => f(R) ?? [])
+    .sort((a, b) => b.w - a.w)
+    .slice(0, RUECK_MAX);
 }

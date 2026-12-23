@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { NEUTRAL_NAME } from '../src/run/data.ts';
-import { hauptstadtVerloren, liste, rundenOhneAngriff, staerkerGeworden, ungenutzteArmeen, verpassteGebiete } from '../src/run/rueckschau.ts';
+import { hauptstadtVerloren, liste, rueckschau, rundenOhneAngriff, staerkerGeworden, ungenutzteArmeen, verpassteGebiete } from '../src/run/rueckschau.ts';
 import type { Outcome, RepEv, RepHead, Report } from '../src/run/types.ts';
 
 /**
@@ -92,5 +92,32 @@ describe('Rückschau: einzelne Beobachtungen', () => {
     // Nichts verloren, oder die Armeen wurden verlegt
     expect(ungenutzteArmeen(bericht(o))).toBeNull();
     expect(ungenutzteArmeen(bericht({ ...o, stand: [vor, vor, [nach[0], [1, 1, 3, 1, 3, 2]], nach], ev: fall }))).toBeNull();
+  });
+});
+
+describe('Rückschau: Auswahl', () => {
+  // Valan ist schwach und grenzt an, Wenan nicht; in keiner Runde wird angegriffen
+  const lage: Zeile = [[0, 0, 0, 2, 2, 2], [3, 1, 2, 2, 2, 2]];
+
+  test('höchstens zwei, das Gewichtigere zuerst', () => {
+    // Ein Gebiet fehlt: Valan hätte die Lücke geschlossen
+    expect(rueckschau(bericht({ stand: mal(6, lage) })).map((b) => b.art)).toEqual(['verpasst', 'passiv']);
+    // Viele fehlen: ein einzelnes Gebiet erklärt weniger als fünf Runden ohne Angriff
+    expect(rueckschau(bericht({ stand: mal(6, lage), ziel: { id: 'landnahme', anzahl: 6 } })).map((b) => b.art)).toEqual(['passiv', 'verpasst']);
+  });
+
+  test('ohne klare Beobachtung und nach einem Sieg bleibt sie leer', () => {
+    expect(rueckschau(bericht({ stand: mal(6, lage), ziel: { id: 'halten' } }))).toEqual([]);
+    expect(rueckschau(bericht({ stand: mal(6, lage), ausgang: 'sieg' }))).toEqual([]);
+    const R = bericht({ stand: mal(6, [[0, 0, 0, 1, 2, 2], [3, 1, 2, 6, 2, 2]]), ev: [1, 2, 3, 4, 5].map((r) => angriff(r, 2, 3)) });
+    expect(rueckschau(R)).toEqual([]);
+    // Alte Logs ohne Endstand und ohne Ziel
+    delete R.end!.besitzer;
+    delete R.head.ziel;
+    expect(rueckschau(R)).toEqual([]);
+  });
+
+  test('sagt nie, dass ein anderer Zug gewonnen hätte', () => {
+    for (const b of rueckschau(bericht({ stand: mal(6, lage) }))) expect(b.m).not.toMatch(/hätte|wäre|gewonnen|Fehler|leider/);
   });
 });
