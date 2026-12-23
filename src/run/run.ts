@@ -4,6 +4,7 @@ import {
   actOf, buildingOf, generalOf, isBoss, isElite, relicOf, volkOf,
 } from './data.ts';
 import { previewRegion } from './mapgen.ts';
+import { istFrei } from './profil.ts';
 import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedRelic, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
@@ -33,8 +34,8 @@ export function migrateRun(run: Run) {
   run.pending = run.pending ?? null;
   run.buildings = run.buildings || [];
   run.logs = run.logs || [];
-  // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
   run.neu = run.neu || [];
+  // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
   const old = run.relics as (OwnedRelic | string)[];
   if (old.some((x) => typeof x === 'string')) {
     run.relics = [];
@@ -193,9 +194,9 @@ export function settle(run: Run, outcome: Outcome, earned: number, missionDone: 
   return res;
 }
 
-/** Zufälliges Belohnungs-Relikt; Relikte auf höchster Stufe kommen nicht mehr. */
+/** Zufälliges Belohnungs-Relikt aus den freigeschalteten; Relikte auf höchster Stufe kommen nicht mehr. */
 function randomRelic(run: Run, rarity: Rarity, r: Rnd) {
-  const pool = RELICS.filter((x) => x.rarity === rarity && (run.relics.find((o) => o.id === x.id)?.tier ?? 0) < RELIC_MAX_TIER);
+  const pool = RELICS.filter((x) => x.rarity === rarity && istFrei('relic', x.id) && (run.relics.find((o) => o.id === x.id)?.tier ?? 0) < RELIC_MAX_TIER);
   return pool.length ? pool[(r() * pool.length) | 0]!.id : undefined;
 }
 
@@ -286,14 +287,19 @@ export function rollRarity(run: Run, r: Rnd = Math.random): Rarity {
 
 export const priceOf = (n: number, kind: OfferKind, rarity: Rarity) => Math.round(RARITY_PRICE[rarity] * (1 + PRICE_GROWTH * (n - 1)) * (kind === 'order' ? 0.6 : 1));
 
-function rollOffer(run: Run, r: Rnd): Offer {
-  const rar = rollRarity(run, r);
-  const pool: { kind: OfferKind; id: string }[] = [
+/** Alles, was in dieser Seltenheit im Shop liegen kann; Gesperrtes kommt nie vor. */
+export const shopPool = (rar: Rarity): { kind: OfferKind; id: string }[] =>
+  [
     ...GENERALS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'general' as const, id: x.id })),
     ...RELICS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'relic' as const, id: x.id })),
     ...ORDERS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'order' as const, id: x.id })),
     ...BUILDINGS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'building' as const, id: x.id })),
-  ];
+  ].filter((x) => (x.kind !== 'relic' && x.kind !== 'building') || istFrei(x.kind, x.id));
+
+function rollOffer(run: Run, r: Rnd): Offer {
+  let rar = rollRarity(run, r), pool = shopPool(rar);
+  // Noch nichts freigeschaltet in dieser Stufe: eine darunter
+  while (!pool.length && rar > 0) pool = shopPool(--rar as Rarity);
   const p = pool[(r() * pool.length) | 0]!;
   return { ...p, rarity: rar, price: priceOf(run.n, p.kind, rar) };
 }
