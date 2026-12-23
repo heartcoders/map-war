@@ -301,8 +301,8 @@ export function highlightMissing(ms: number) {
   flags.dirty = true;
 }
 
-/** Kronenfeldzug: Umriss der Zielregion, auf Wunsch alle Regionsgrenzen; fehlende Gebiete in Besitzerfarbe. */
-function regionMarks(Sx: (t: number) => [number, number], MK: number, now: number) {
+/** Kronenfeldzug: Umriss der Zielregion, auf Wunsch alle Regionsgrenzen; fehlende Gebiete leuchten nur beim Tipp auf die Mission. */
+function regionMarks(now: number) {
   const C = R.C, G = S.G!, P = S.P!, B = G.battle!, ziel = goalTiles().length ? B.region : -1;
   if (ziel < 0 && !opt.regions) return;
   const { reg, terr } = regionPaths(), miss = missing(), lit = now < showMissing;
@@ -335,17 +335,6 @@ function regionMarks(Sx: (t: number) => [number, number], MK: number, now: numbe
     line(reg[ziel], '#ffe08a', 4.5, [14, 7]);
   }
   C.restore();
-  // Fehlende Gebiete: Ring in der Farbe des Besitzers um das Armee-Abzeichen
-  for (const t of miss) {
-    const [x, y] = Sx(t);
-    for (const [w, col] of [[8, '#ffe08a'], [5, playerColor(G.owner[t]!)]] as const) {
-      C.beginPath();
-      C.arc(x, y, 20 * MK, 0, 7);
-      C.lineWidth = w * MK;
-      C.strokeStyle = col;
-      C.stroke();
-    }
-  }
 }
 
 /** Schalter „Regionen“: Name und Bonus jeder Region. */
@@ -615,7 +604,7 @@ export function draw(now: number) {
   C.textBaseline = 'middle';
   const AR = game ? arrowList() : [];
   if (AR.length) drawArrows(Sx, AR);
-  if (game && G!.battle) regionMarks(Sx, MK, now);
+  if (game && G!.battle) regionMarks(now);
   if (game && G!.battle && !G!.over) planArrows(Sx);
   if (game) {
     const human = !G!.players[G!.cur]!.ai && !G!.over;
