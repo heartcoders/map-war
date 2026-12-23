@@ -6,7 +6,7 @@
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
  *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung] [--missionen]
- *   bun scripts/sim.ts --run [--seeds 200] [--volk land]
+ *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
  *   Mission zufällig, in Elitegefechten Halten, wenn angeboten;
@@ -15,6 +15,8 @@
  *   Bauten setzt der Bot automatisch; bei voller Reliktleiste kauft er keine neuen Relikte.
  *   Am Ende: wie oft Relikte und Bauten ausgelöst haben und in wie vielen Runs sie dabei waren.
  *
+ * --profil alles (Standard): alles freigeschaltet. --profil neu: jeder Run beginnt mit einem leeren Profil wie beim ersten Spielen,
+ *   Freischaltungen gelten ab dem Moment, in dem die Bedingung erfüllt ist.
  * --proc k verteilt die Seeds auf k Prozesse (gleiches Ergebnis, nur schneller); --from s beginnt bei Seed s.
  * „Hauptst. R1/R2“: Anteil der Gefechte, in denen die Hauptstadt in dieser Runde fällt.
  * „Wechsel“: durchschnittliche Besitzerwechsel je Gebiet im Gefecht.
@@ -26,6 +28,7 @@ import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
 import { RUN_LENGTH, UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
+import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
 import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
 import type { MissionId, Outcome, VolkId } from '../src/run/types.ts';
@@ -36,7 +39,7 @@ const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1]! : d;
 };
-const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), MISSION = arg('mission', '') as MissionId | '', PROMO = !process.argv.includes('--ohne-befoerderung');
+const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), PROFIL = arg('profil', 'alles'), MISSION = arg('mission', '') as MissionId | '', PROMO = !process.argv.includes('--ohne-befoerderung');
 
 opt.dice = 'tray';
 
@@ -219,6 +222,7 @@ interface One {
 async function play(n: number, seed: number): Promise<One | null> {
   // Alles Zufällige im Gefecht hängt am Seed, damit Läufe vergleichbar sind
   Math.random = rng(seed * 7919 + n);
+  setProfil(PROFIL === 'neu' ? neuesProfil() : allesFrei());
   const run = (S.run = newRun(seed));
   chooseVolk(run, VOLK, rng(seed));
   run.n = n;
@@ -278,6 +282,7 @@ function owned(run: Run) {
 
 async function playRun(seed: number): Promise<RunOut> {
   Math.random = rng(seed * 7919 + 1);
+  setProfil(PROFIL === 'neu' ? neuesProfil() : allesFrei());
   const r = rng(seed * 104729 + 3), run = (S.run = newRun(seed));
   chooseVolk(run, VOLK, r);
   const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false, fair: [] };
@@ -303,7 +308,7 @@ async function playRun(seed: number): Promise<RunOut> {
 }
 
 if (process.argv.includes('--run')) {
-  if (!RAW) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot ${BOT}, Beförderung zufällig, Shop: billigstes Angebot\n`);
+  if (!RAW) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot ${BOT}, Profil ${PROFIL}, Beförderung zufällig, Shop: billigstes Angebot\n`);
   const runs: RunOut[] = [];
   const add = (to: Record<string, number>, from: Record<string, number>) => Object.entries(from).forEach(([k, v]) => (to[k] = (to[k] || 0) + v));
   const parts = await spread(async () => {
