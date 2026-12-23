@@ -4,7 +4,6 @@ import { demo } from '../core/project.ts';
 import { DSTY, drawFace } from '../dice/faces.ts';
 import { DICE_STYLES, findSet, playerColor, tradeVal, viewer } from '../game/rules.ts';
 import { exportMap, loadPreset } from '../persist.ts';
-import { SK } from '../skins.ts';
 import { S, opt, regMembers } from '../state.ts';
 import * as A from './actions.ts';
 import { pickImage, pickMap } from './files.ts';
@@ -91,7 +90,7 @@ export function openMenu() {
         ${inBattle ? html`<button @click=${act(openOrders)}>Befehle</button><button @click=${act(regList)}>Regionen und Boni</button>` : ''}
         ${G?.battle ? logButtons(act) : ''}
         ${S.run.logs?.length ? html`<button @click=${act(openLogs)}>Logs früherer Gefechte</button>` : ''}
-        ${SK().paint && opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
+        ${opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
         <button @click=${act(A.toggleDiceMode)}>Würfel: ${opt.dice === 'table' ? 'echte 3D-Würfel' : 'kompakt im Kasten'}</button>
         ${S.run.stage !== 'over' && S.run.stage !== 'won' ? html`<button @click=${act(abandonRun)}>Feldzug aufgeben</button>` : ''}
         <button @click=${act(A.toTitle)}>Zum Titelbild</button>
@@ -104,7 +103,7 @@ export function openMenu() {
       ${g && G
         ? html`<button @click=${act(openCards)}>Meine Karten</button><button @click=${act(regList)}>Regionen und Boni</button>`
         : ''}
-      ${SK().paint && opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
+      ${opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
       <button @click=${act(A.toggleDiceMode)}>Würfel: ${opt.dice === 'table' ? 'echte 3D-Würfel' : 'kompakt im Kasten'}</button>
       ${g
         ? html`<button @click=${act(A.toEdit)}>Karte bearbeiten</button>`

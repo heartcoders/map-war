@@ -2,7 +2,7 @@ import { LitElement } from 'lit';
 
 /**
  * Basis aller Komponenten: rendert ins Light DOM, damit die globalen
- * Design-Stile (html[data-skin=…]) unverändert greifen.
+ * Stile aus styles/app.css greifen.
  */
 export class LightElement extends LitElement {
   protected override createRenderRoot() {

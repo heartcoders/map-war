@@ -6,7 +6,7 @@ import { canvas, rng } from '../util.ts';
 export const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 /** Augenzahl je Quaderseite (+x, -x, +y, -y, +z, -z) */
 export const FV = [1, 6, 2, 5, 3, 4];
-export const DSTY: Record<string, string> = { lack: 'Lack und Blattgold', holz: 'Holz', knochen: 'Knochen', feuer: 'Feuer', magie: 'Magie', holo: 'Holo' };
+export const DSTY: Record<string, string> = { lack: 'Lack und Blattgold', holz: 'Holz', knochen: 'Knochen', feuer: 'Feuer', magie: 'Magie' };
 export type Side = 'a' | 'd';
 
 /**
@@ -138,7 +138,7 @@ export function drawFace(sty: string, side: Side, fi: number, S = 256) {
       }
     }
   } else {
-    const L = sty === 'holo' ? (att ? ['#0b6f86', '#eaffff'] : ['#8a2a5e', '#ffe6f3']) : att ? ['#8f1a20', '#e9c46a'] : ['#ece3cb', '#1d140c'];
+    const L = att ? ['#8f1a20', '#e9c46a'] : ['#ece3cb', '#1d140c'];
     g.fillStyle = L[0]!;
     g.fillRect(0, 0, S, S);
     const R = rng(fi + 5);

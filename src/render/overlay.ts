@@ -1,7 +1,6 @@
-import { playerColor, targetSet } from '../game/rules.ts';
-import { SK } from '../skins.ts';
+import { targetSet } from '../game/rules.ts';
 import { S, isGame } from '../state.ts';
-import { canvas, hex, mixc, type RGB } from '../util.ts';
+import { canvas, mixc, type RGB } from '../util.ts';
 import { realmColor, selPair } from './vector.ts';
 
 /* ---------- Pixel-Overlay: Flächenfarben und Grenzen ---------- */
@@ -12,8 +11,6 @@ let ovImg: ImageData | null = null;
 export const tintCv = canvas(1, 1);
 const tix = tintCv.getContext('2d')!;
 let tintImg: ImageData | null = null;
-export const glowCv = canvas(1, 1);
-const glx = glowCv.getContext('2d')!;
 let rdBuf: Uint8Array | null = null, rq: Int32Array | null = null;
 
 function sizeOv(W: number, H: number) {
@@ -24,8 +21,8 @@ function sizeOv(W: number, H: number) {
   }
 }
 
-/** Krone während des Malens: Reichsfarben mit weichem Innenrand. */
-function renderOvPaint() {
+/** Während des Malens, direkt aus der Labelkarte: Reichsfarben mit weichem Innenrand. */
+export function renderOv() {
   const P = S.P!, { W, H, T } = P, lab = P.lab!, N = W * H;
   sizeOv(W, H);
   if (tintCv.width !== W || tintCv.height !== H || !tintImg) {
@@ -108,66 +105,4 @@ function renderOvPaint() {
     }
   ovx.putImageData(ovImg!, 0, 0);
   tix.putImageData(tintImg, 0, 0);
-}
-
-/** live = Grenzen direkt aus der Labelkarte (während des Malens). */
-export function renderOv(live: boolean) {
-  const sk = SK();
-  if (sk.paint) return renderOvPaint();
-  const P = S.P!, { W, H, T } = P, lab = P.lab!;
-  sizeOv(W, H);
-  const d = ovImg!.data, tg = targetSet(), cols: number[][] = [], A = sk.fillA, holo = sk.glow, G = S.G, game = isGame(), [s1, s2] = selPair(), dist = P.dist;
-  live = live || !dist || dist.length !== lab.length;
-  for (let t = 0; t < T.length; t++) {
-    let rgb: RGB, a = A[0];
-    if (game) {
-      rgb = hex(playerColor(G!.owner[t]!));
-      a = A[0] + 14;
-      if (tg.has(t)) a = A[1];
-    } else {
-      const r = T[t]!.region;
-      rgb = r >= 0 && P.R[r] ? hex(P.R[r]!.color) : [150, 150, 150];
-    }
-    let b = sk.brd(rgb);
-    if (t === s1 || t === s2) {
-      a = A[2];
-      b = sk.selB;
-    }
-    cols[t] = [rgb[0], rgb[1], rgb[2], a, b[0], b[1], b[2]];
-  }
-  for (let y = 0, i = 0; y < H; y++)
-    for (let x = 0; x < W; x++, i++) {
-      const l = lab[i]!, j = i * 4;
-      if (l < 0) {
-        d[j + 3] = 0;
-        continue;
-      }
-      const c = cols[l]!, hot = l === s1 || l === s2;
-      const dd = live ? ((x > 0 && lab[i - 1] !== l) || (x < W - 1 && lab[i + 1] !== l) || (y > 0 && lab[i - W] !== l) || (y < H - 1 && lab[i + W] !== l) ? 1 : 99) : dist![i]!;
-      if (dd <= 1 || (hot && dd <= 3)) {
-        d[j] = c[4]!;
-        d[j + 1] = c[5]!;
-        d[j + 2] = c[6]!;
-        d[j + 3] = hot ? 255 : sk.brdA;
-      } else {
-        let a = c[3]!;
-        if (holo) a = dd < 6 ? a + (6 - dd) * 24 : (y & 3) === 0 ? a + 40 : a * 0.5;
-        else if (dd < 10) a += ((10 - dd) * (215 - a)) / 9;
-        d[j] = c[0]!;
-        d[j + 1] = c[1]!;
-        d[j + 2] = c[2]!;
-        d[j + 3] = a > 255 ? 255 : a;
-      }
-    }
-  ovx.putImageData(ovImg!, 0, 0);
-  if (holo) {
-    const gw = Math.ceil(W / 6), gh = Math.ceil(H / 6);
-    if (glowCv.width !== gw || glowCv.height !== gh) {
-      glowCv.width = gw;
-      glowCv.height = gh;
-    }
-    glx.clearRect(0, 0, gw, gh);
-    glx.imageSmoothingEnabled = true;
-    glx.drawImage(ov, 0, 0, gw, gh);
-  }
 }

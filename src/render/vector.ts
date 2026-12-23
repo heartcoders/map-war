@@ -3,7 +3,7 @@ import { S, flags, isGame, regionView, view } from '../state.ts';
 import { hex, mixc, type RGB } from '../util.ts';
 import { R } from './ctx.ts';
 
-/* ---------- Vektorgrenzen (Krone-Design) ---------- */
+/* ---------- Vektorgrenzen ---------- */
 
 type Loops = Map<number, number[][]>;
 

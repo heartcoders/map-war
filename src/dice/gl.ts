@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { DICE_STYLES, diceCount } from '../game/rules.ts';
-import { SK } from '../skins.ts';
 import { S, opt } from '../state.ts';
 import type { Roll } from '../types.ts';
 import { $, sleep } from '../util.ts';
@@ -166,9 +165,8 @@ function glRender() {
 
 function styleOf(p: number) {
   const G = S.G!;
-  if (SK().glow) return 'holo';
   if (!G.dsty) G.dsty = G.players.map((pl) => (pl.ai ? DICE_STYLES[(Math.random() * 5) | 0]! : null));
-  return G.dsty[p] || (DSTY[opt.dstyle] && opt.dstyle !== 'holo' ? opt.dstyle : 'lack');
+  return G.dsty[p] || (DSTY[opt.dstyle] ? opt.dstyle : 'lack');
 }
 
 /** Würfel physikalisch simulieren; Bahn wird aufgezeichnet und später abgespielt. */
@@ -255,7 +253,7 @@ export async function roll3D(a: number, d: number, dur: number, v: Vis): Promise
   const hx = Math.min(4.6, v.w / ppu / 2 - 0.8), hz = Math.min(3.3, (v.h / ppu / 2) * 0.8 - 0.8);
   let sim = simDice(n, an, hx, hz);
   for (let k = 1; k < 8 && !sim.ok; k++) sim = simDice(n, an, hx, hz);
-  const { rec, vals } = sim, holo = SK().glow, stA = styleOf(G.owner[a]!), stD = styleOf(G.owner[d]!);
+  const { rec, vals } = sim, stA = styleOf(G.owner[a]!), stD = styleOf(G.owner[d]!);
   gl.meshes.forEach((m) => {
     scene.remove(m);
     mats(m).forEach((x) => x.dispose());
@@ -327,13 +325,12 @@ export async function roll3D(a: number, d: number, dur: number, v: Vis): Promise
       step(t0);
     });
   }
-  const glow = holo ? 0x5ef2ff : 0xffc44d;
   meshes.forEach((m, i) => {
     const v = volOf(m);
     if (v && !win.has(i)) v.material.uniforms.uGain!.value = m.userData.gain * (lose.has(i) ? 0.18 : 0.5);
     mats(m).forEach((x) => {
       if (win.has(i)) {
-        x.emissive.setHex(glow);
+        x.emissive.setHex(0xffc44d);
         x.emissiveMap = x.map;
       } else x.opacity = lose.has(i) ? 0.3 : 0.6;
       x.needsUpdate = true;

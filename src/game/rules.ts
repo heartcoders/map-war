@@ -1,5 +1,5 @@
 import { bus, redraw } from '../bus.ts';
-import { PCOL } from '../skins.ts';
+import { PCOL } from '../look.ts';
 import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
@@ -495,4 +495,4 @@ export function arrowList(): Ev[] {
   return [];
 }
 
-export const playerColor = (p: number) => PCOL()[p] || '#888888';
+export const playerColor = (p: number) => PCOL[p] || '#888888';

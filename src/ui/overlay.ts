@@ -2,7 +2,7 @@ import { html, nothing } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { DEMO_NAME } from '../core/project.ts';
 import { loadPreset } from '../persist.ts';
-import { PCOL } from '../skins.ts';
+import { PCOL } from '../look.ts';
 import { S, opt, setup } from '../state.ts';
 import * as A from './actions.ts';
 import { DockedElement } from './base.ts';
@@ -44,7 +44,7 @@ export class KkOverlay extends DockedElement {
       <p class="mute">Tippe ein Wappen an, um zwischen Mensch und Computer zu wechseln.</p>
       <div class="seats">
         ${setup.players.map(
-          (p, i) => html`<div class="seat" style=${styleMap({ '--pc': PCOL()[i]! })}>
+          (p, i) => html`<div class="seat" style=${styleMap({ '--pc': PCOL[i]! })}>
             <button class="crest" aria-label="Spieler ${i + 1} umschalten" @click=${() => A.togglePlayer(i)}>${icon(p.ai ? 'cpu' : 'human')}</button>
             <input .value=${p.name} maxlength="24" aria-label="Name von Spieler ${i + 1}" @input=${(e: Event) => (p.name = (e.target as HTMLInputElement).value)} />
             <button class="kind ${p.ai ? '' : 'on'}" @click=${() => A.togglePlayer(i)}>${p.ai ? 'Computer' : 'Mensch'}</button>
