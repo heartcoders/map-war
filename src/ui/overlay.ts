@@ -9,6 +9,7 @@ import { DockedElement } from './base.ts';
 import { screen } from './dock.ts';
 import { pickImage, pickMap } from './files.ts';
 import { icon } from './icons.ts';
+import { openKodex } from './kodex.ts';
 import { openModal } from './modal.ts';
 import { resumeRun, startRun } from './run.ts';
 
@@ -31,6 +32,7 @@ export class KkOverlay extends DockedElement {
           ? html`<button class="tbtn pri" @click=${resumeRun}>Kronenfeldzug fortsetzen<small>Gefecht ${run.n} von ${run.length}</small></button>
               <button class="tbtn" @click=${confirmNewRun}>Neuer Kronenfeldzug</button>`
           : html`<button class="tbtn pri" @click=${startRun}>Kronenfeldzug starten<small>Roguelite: 20 kurze Gefechte</small></button>`}
+        <button class="tbtn" @click=${openKodex}>Kodex</button>
         <button class="tbtn" @click=${pickImage}>Eigene Karte hochladen</button>
         ${S.G?.battle ? '' : html`<button class="tbtn" @click=${A.playFromTitle}>${demoMap ? 'Beispielwelt spielen' : 'Weiter auf ' + P.name}</button>`}
         <button class="tbtn" @click=${loadPreset}>Mittelerde spielen</button>

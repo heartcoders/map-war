@@ -350,6 +350,19 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 .hist{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:6px 0}
 .hist .h{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-size:12px;border:1px solid var(--line2)}
 .hist .sieg{background:#2f6b3a}.hist .teil{background:#6b5a22}.hist .niederlage{background:#7a2a24}
+.neu,.ziele{width:100%;max-width:420px;text-align:left;border:1px solid var(--line);background:var(--field);padding:10px 14px}
+.neu{border-color:#b8975a;animation:trayIn .5s cubic-bezier(.2,1.2,.4,1)}
+.neu h2,.ziele h2{margin:0 0 4px;font:700 13px var(--head);letter-spacing:.08em;text-transform:uppercase;color:#ecd9a8}
+.neu p{margin:0;padding:6px 0;display:flex;align-items:baseline;gap:10px}.neu p+p,.ziele div+div{border-top:1px solid var(--line)}
+.neu p small{flex:none;width:52px;color:var(--mute);font-size:13px}.neu p b{font:700 17px var(--head);color:#f6e8bd}
+.ziele div{display:flex;flex-direction:column;gap:3px;padding:7px 0;font-size:15px}
+.ziel{display:flex;flex-direction:column;gap:4px;width:100%}.ziel small{color:var(--mute);font-size:13px}
+.ziel i{display:block;height:5px;background:linear-gradient(#cfb06e,#cfb06e) 0/calc(var(--v)*100%) 100% no-repeat,#2b3242}
+.kx{display:flex;gap:10px;align-items:flex-start;width:100%;min-height:0;padding:9px 0;text-align:left;font-size:14px;line-height:1.35;border:0;border-bottom:1px solid var(--line);background:none!important}
+:root .kx{border-color:var(--line)}
+.kx>div{flex:1;display:flex;flex-direction:column;gap:2px}.kx b{font:700 15px var(--head)}.kx small{color:var(--mute);font-size:12.5px}
+.kx .plus{color:#9fe6a0}.kx .minus{color:#ff9a8a}
+.kx.zu>svg{flex:none;width:18px;height:18px;margin-top:2px;color:#b8975a}.kx.zu b,.kx.zu span{color:var(--mute)}
 .tbtn small{display:block;font-size:12px;opacity:.75;letter-spacing:.04em;text-transform:none;font-weight:400}
 .title .tbtn.pri{display:flex;flex-direction:column;justify-content:center}
 .auffiel{width:100%;text-align:left;border:1px solid var(--line);border-left:2px solid var(--line2);background:var(--field);padding:8px 12px 10px;font-size:15px;line-height:1.35}
