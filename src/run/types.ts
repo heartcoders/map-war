@@ -258,6 +258,20 @@ export interface RepHead {
   hauptstadt: number;
   gebiete: { id: number; name: string; region: number; gelaende: Terrain; kueste: boolean; nachbarn: number[] }[];
   regionen: { name: string; bonus: number; gebiete: number[] }[];
+  /** Mission in Zahlen: geforderte Gebiete oder Zielgebiete (fehlt in alten Logs) */
+  ziel?: { id: MissionId; anzahl?: number; gebiete?: number[] };
+}
+
+/** Beobachtungen der Rückschau „Was auffiel“ */
+export type BeobArt = 'hauptstadt' | 'verpasst' | 'passiv' | 'gewachsen' | 'ruhend';
+export interface Beobachtung {
+  art: BeobArt;
+  /** Satz für das Ergebnis und das Log */
+  m: string;
+  /** Gebiete, die die kleine Karte hervorhebt */
+  t: number[];
+  /** Gewicht für die Auswahl */
+  w: number;
 }
 
 /** Ein Ereignis: Runde, Spieler (-1 = keiner), Art, Text und Zahlen */
@@ -278,6 +292,11 @@ export interface RepEnd {
   summe: number;
   gold: number;
   relikt?: string;
+  /** Endstand: Besitzer und Armeen je Gebiet (fehlt in alten Logs) */
+  besitzer?: number[];
+  armeen?: number[];
+  /** Was nach Teilerfolg oder Niederlage auffiel (fehlt in alten Logs) */
+  auffiel?: Beobachtung[];
 }
 
 export interface Report {

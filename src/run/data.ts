@@ -1,4 +1,4 @@
-import type { BossId, BuildingDef, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
+import type { BeobArt, BossId, BuildingDef, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Inhalte ---------- */
 
@@ -51,6 +51,24 @@ export const PRICE_GROWTH = 0.18;
 
 /** So viele Analyse-Logs vergangener Gefechte bleiben im Run gespeichert */
 export const LOG_KEEP = 5;
+
+/* ---------- Rückschau „Was auffiel“ nach Teilerfolg oder Niederlage ---------- */
+
+/** So viele Beobachtungen zeigt das Ergebnis höchstens */
+export const RUECK_MAX = 2;
+/** So viele Runden muss ein schwaches Freies Land an deins gegrenzt haben */
+export const RUECK_RUNDEN = 3;
+/** So viele Runden ohne Angriff sind erwähnenswert */
+export const RUECK_PASSIV = 2;
+/** Zielgebiet: schwach mit höchstens so vielen Armeen … */
+export const RUECK_SCHWACH = 3;
+/** … und später stark mit mindestens so vielen mehr und dem Mehrfachen davon */
+export const RUECK_PLUS = 4;
+export const RUECK_FAKTOR = 2;
+/** So viele Armeen ohne feindlichen Nachbarn gelten als ungenutzt */
+export const RUECK_RUHEND = 5;
+/** Wie viel eine Beobachtung zählt, malgenommen mit dem Anteil an der Lücke, den sie erklärt */
+export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verpasst: 80, passiv: 60, gewachsen: 50, ruhend: 40 };
 
 /* ---------- Gegner ---------- */
 
