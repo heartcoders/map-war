@@ -331,8 +331,10 @@ function regionMarks(now: number) {
       line(reg[i], r.color, 3.5);
     });
   if (ziel >= 0) {
-    line(reg[ziel], SK().ink, 8);
-    line(reg[ziel], '#ffe08a', 4.5, [14, 7]);
+    C.globalAlpha = 0.35;
+    line(reg[ziel], SK().ink, 3.5);
+    C.globalAlpha = 1;
+    line(reg[ziel], '#ffe08a', 1.75, [8, 5]);
   }
   C.restore();
 }
