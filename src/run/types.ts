@@ -28,6 +28,10 @@ export interface Volk {
   promoExtra?: number;
   /** Zusätzliche Verteidigung in Bergen */
   bergDef?: number;
+  /** Faktor auf den Nachschub (ohne Regionen) */
+  nachMul?: number;
+  /** Höchstzahl der Verteidigungswürfel (sonst 2) */
+  defDice?: number;
 }
 
 /** Wirkung eines Relikts oder Set-Bonus auf die Werte. */
@@ -185,6 +189,33 @@ export interface Pay {
   extra?: [string, number][];
 }
 
+/* ---------- Profil: Fortschritt über Runs, nur Freischaltungen ---------- */
+
+/** Lebenszeit-Werte: Runs beendet, Gefechte überstanden, Missionen erfüllt, Eroberungen (auch in Unterzahl), Elite und Bosse besiegt, weitestes Gefecht */
+export type ProfilKey = 'runs' | 'gefechte' | 'missionen' | 'eroberungen' | 'unterzahl' | 'elite' | 'boss' | 'weit';
+/** Was eine Freischaltung bringt */
+export interface Lohn {
+  art: 'relic' | 'building' | 'volk';
+  id: string;
+}
+export interface Unlock {
+  key: ProfilKey;
+  /** Ab diesem Wert freigeschaltet */
+  n: number;
+  /** Bedingung in Worten */
+  text: string;
+  lohn: Lohn[];
+}
+/** Eigener Spielstand neben dem Run (localStorage) */
+export interface Profil {
+  v: number;
+  werte: Record<ProfilKey, number>;
+  /** Freigeschaltet, als „art:id“; einmal frei bleibt frei */
+  frei: string[];
+  /** Zuletzt gezähltes Gefecht „seed:n“: zählt nach dem Neuladen nicht doppelt */
+  zuletzt: string;
+}
+
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
 
 export interface Run {
@@ -217,6 +248,8 @@ export interface Run {
   bosses: BossId[];
   /** Analyse-Logs der letzten Gefechte (fehlt in alten Spielständen) */
   logs?: Report[];
+  /** In diesem Run freigeschaltet, als „art:id“ (fehlt in alten Spielständen) */
+  neu?: string[];
 }
 
 export interface Unrest {
@@ -374,6 +407,9 @@ export interface Battle {
   /** Gebiet je Bau (Index wie run.buildings, -1 = noch nicht gesetzt) und ob er gefallen ist */
   place?: number[];
   razed?: boolean[];
+  /** Deine Eroberungen in diesem Gefecht, davon in Unterzahl (fürs Profil) */
+  erob?: number;
+  erobUz?: number;
   /** Wie oft Relikte und Bauten ausgelöst haben (Anzeige und Simulation) */
   trig?: Record<string, number>;
   /** Ergebnis, sobald das Gefecht vorbei ist */

@@ -1,4 +1,4 @@
-import type { BeobArt, BossId, BuildingDef, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
+import type { BeobArt, BossId, BuildingDef, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, ProfilKey, RelicDef, StatKey, Stats, Unlock, Volk, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Inhalte ---------- */
 
@@ -322,3 +322,23 @@ export const PFLICHT_TEXT = 'Pflichtmission: Wer sie verfehlt, verliert den Run.
 /** Muss die Mission in diesem Gefecht gelingen? */
 export const isPflicht = (n: number, len: number) => isBoss(n, len) || isElite(n, len);
 
+
+/* ---------- Freischaltungen über Runs: nur Abwechslung, nie dauerhafte Stärke ---------- */
+
+/** Beschriftung der Fortschritte, z. B. „Eroberungen 18/25“ */
+export const PROFIL_NAMES: Record<ProfilKey, string> = {
+  runs: 'Feldzüge beendet', gefechte: 'Gefechte überstanden', missionen: 'Missionen erfüllt', eroberungen: 'Eroberungen',
+  unterzahl: 'Eroberungen in Unterzahl', elite: 'Elitegegner besiegt', boss: 'Bosse besiegt', weit: 'Weitestes Gefecht',
+};
+/** Alles, was hier nicht steht, ist von Anfang an verfügbar. */
+export const UNLOCKS: Unlock[] = [
+  { key: 'runs', n: 1, text: 'Beende deinen ersten Feldzug, egal wie', lohn: [{ art: 'relic', id: 'altekarte' }] },
+  { key: 'unterzahl', n: 10, text: 'Erobere insgesamt 10 Gebiete in Unterzahl', lohn: [{ art: 'relic', id: 'davidskrone' }] },
+  { key: 'eroberungen', n: 25, text: 'Erobere insgesamt 25 Gebiete', lohn: [{ art: 'relic', id: 'blutbanner' }] },
+  { key: 'missionen', n: 5, text: 'Erfülle insgesamt 5 Missionen', lohn: [{ art: 'relic', id: 'kronbanner' }] },
+  { key: 'weit', n: 5, text: 'Erreiche Gefecht 5', lohn: [{ art: 'building', id: 'festung' }] },
+  { key: 'elite', n: 1, text: 'Besiege einen Elitegegner', lohn: [{ art: 'relic', id: 'blutpakt' }] },
+  { key: 'boss', n: 1, text: 'Besiege den ersten Boss', lohn: [{ art: 'volk', id: 'asche' }] },
+];
+/** So viele nächste Ziele nennt der Endbildschirm */
+export const ZIELE_MAX = 2;
