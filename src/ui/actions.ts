@@ -7,7 +7,6 @@ import { hideDice } from '../dice/index.ts';
 import { applyMove, armiesOf, endTurn, fortify, gTap, newGame, terrOf, trade } from '../game/rules.ts';
 import { fit } from '../render/camera.ts';
 import { markNames } from '../render/renderer.ts';
-import { applySkin, type SkinKey } from '../skins.ts';
 import { S, opt, setup } from '../state.ts';
 import type { Mode, Tool } from '../types.ts';
 import { AINAMES, clamp, lsSet } from '../util.ts';
@@ -20,13 +19,6 @@ const refresh = () => {
   redraw();
   bus.dock();
 };
-
-export function setSkin(k: SkinKey) {
-  if (!applySkin(k)) return;
-  refresh();
-  markNames();
-  requestAnimationFrame(() => fit(S.fitWhole));
-}
 
 export function setMode(m: Mode) {
   const was = S.titleOn;
