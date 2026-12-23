@@ -43,7 +43,7 @@ export const opt = {
   speed: 1,
   dice: ((lsGet('kk-dice') as DiceMode) || 'table') as DiceMode,
   dstyle: lsGet('kk-dstyle') || 'lack',
-  /** Kronenfeldzug: alle Regionen mit Grenzen, Namen und Bonus zeigen */
+  /** Kronenfeldzug: Karte nach Regionen statt nach Besitzern färben */
   regions: false,
 };
 
@@ -83,6 +83,8 @@ export function newTerr(name: string, region: number, dead = false): Territory {
 export const alive = (): number[] => (S.P ? S.P.T.map((t, i) => (t.dead ? -1 : i)).filter((i) => i >= 0) : []);
 export const regMembers = (i: number) => alive().filter((t) => S.P!.T[t]!.region === i);
 export const isGame = () => S.mode === 'game' && !!S.G;
+/** Kartenansicht „Regionen“ aktiv? Nur im Kronenfeldzug. */
+export const regionView = () => opt.regions && isGame() && !!S.G!.battle;
 /** Eine laufende Partie sperrt die Werkstatt. */
 export const locked = () => S.mode === 'edit' && !!S.G && !S.G.over;
 export type { Region };

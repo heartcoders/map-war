@@ -4,7 +4,7 @@ import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { SK, type Skin } from '../skins.ts';
-import { INS, S, alive, flags, isGame, opt, regMembers, view } from '../state.ts';
+import { INS, S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
 import type { Ev } from '../types.ts';
 import { clamp, hex, mixc, reduced, type RGB } from '../util.ts';
 import { stepCam, vis } from './camera.ts';
@@ -330,10 +330,10 @@ export function highlightMissing(ms: number) {
   flags.dirty = true;
 }
 
-/** Kronenfeldzug: Umriss der Zielregion, auf Wunsch alle Regionsgrenzen; fehlende Gebiete leuchten nur beim Tipp auf die Mission. */
+/** Kronenfeldzug: Umriss und Schraffur der Zielregion; fehlende Gebiete leuchten nur beim Tipp auf die Mission. */
 function regionMarks(now: number) {
-  const C = R.C, G = S.G!, P = S.P!, B = G.battle!, ziel = goalTiles().length ? B.region : -1;
-  if (ziel < 0 && !opt.regions) return;
+  const C = R.C, B = S.G!.battle!, ziel = goalTiles().length ? B.region : -1;
+  if (ziel < 0) return;
   const { reg, terr } = regionPaths(), miss = missing(), lit = now < showMissing;
   const line = (p: Path2D | undefined, col: string, w: number, dash: number[] = []) => {
     if (!p) return;
@@ -353,31 +353,68 @@ function regionMarks(now: number) {
     for (const t of miss) if (terr[t]) C.fill(terr[t]);
     C.globalAlpha = 1;
   }
-  if (opt.regions)
-    P.R.forEach((r, i) => {
-      if (i === ziel) return;
-      line(reg[i], SK().ink, 6);
-      line(reg[i], r.color, 3.5);
-    });
-  if (ziel >= 0) {
-    if (reg[ziel]) hatch(reg[ziel], now);
-    C.globalAlpha = 0.35;
-    line(reg[ziel], SK().ink, 3.5);
-    C.globalAlpha = 1;
-    line(reg[ziel], '#ffe08a', 1.75, [8, 5]);
-  }
+  if (reg[ziel]) hatch(reg[ziel], now);
+  C.globalAlpha = 0.35;
+  line(reg[ziel], SK().ink, 3.5);
+  C.globalAlpha = 1;
+  line(reg[ziel], '#ffe08a', 1.75, [8, 5]);
   C.restore();
 }
 
-/** Schalter „Regionen“: Name und Bonus jeder Region. */
+type Box = [number, number, number, number];
+/** Gemerkte Plätze der Regionsnamen in Kartenkoordinaten, damit sie beim Schieben nicht springen */
+let namePos: ([number, number] | null)[] = [], namePosFor: unknown = null, namePosS = 0;
+
+/** Ansicht „Regionen“: Name, Bonus und dein Anteil je Region, auf freier Fläche zwischen Abzeichen und Beschriftungen. */
 function regionNames(Sx: (t: number) => [number, number], MK: number) {
-  const P = S.P!, B = S.G!.battle!;
+  const C = R.C, P = S.P!, G = S.G!, B = G.battle!, v = vis(), z = zoomBox, k = MK * 1.15, fs = Math.round(13 * k + 3), lab = P.lab!, goal = goalTiles().length > 0;
+  // Neue Karte oder anderer Maßstab: Plätze neu suchen
+  if (namePosFor !== lab || Math.abs(view.s / namePosS - 1) > 0.15) {
+    namePosFor = lab;
+    namePosS = view.s;
+    namePos = [];
+  }
+  // Belegt: Abzeichen (mit Krone und Bau) und alles, was schon beschriftet ist
+  const used: Box[] = [...LBL as Box[], ...alive().map((t): Box => {
+    const [x, y] = Sx(t);
+    return [x - 15 * MK, y - (t === B.capital ? 34 : 17) * MK, 41 * MK, (t === B.capital ? 53 : 36) * MK];
+  })];
+  if (z) used.push([z.left, z.top, 200, z.bottom - z.top]);
   P.R.forEach((r, i) => {
     const m = regMembers(i);
     if (!m.length) return;
-    // Zwischen den Abzeichen: Mitte aller Gebiete der Region
-    const at = m.map(Sx), x = at.reduce((s, p) => s + p[0], 0) / at.length, y = at.reduce((s, p) => s + p[1], 0) / at.length;
-    label(`${r.name} +${r.bonus}`, x, y, MK * 1.25, goalTiles().length && i === B.region ? '#ffe08a' : '#ffffff');
+    const l1 = r.name, l2 = `+${r.bonus} · ${m.filter((t) => G.owner[t] === ME).length}/${m.length}`;
+    C.font = `700 ${fs}px ${SK().font}`;
+    const hw = Math.max(C.measureText(l1).width, C.measureText(l2).width) / 2 + 4, hh = fs * 1.2;
+    /** Abstand zum nächsten belegten Feld; negativ bei Überdeckung */
+    const gap = (x: number, y: number) => Math.min(...used.map(([a, b, w, h]) => Math.max(a - x - hw, x - hw - a - w, b - y - hh, y - hh - b - h)));
+    const inView = (x: number, y: number) => x - hw >= v.x && x + hw <= v.x + v.w && y - hh >= v.y && y + hh <= v.y + v.h;
+    const at = (x: number, y: number) => P.T[lab[Math.round(y) * P.W + Math.round(x)] ?? -1]?.region === i;
+    let pos = namePos[i];
+    const sx = (p: [number, number]): [number, number] => [view.x + p[0] * view.s, view.y + p[1] * view.s];
+    if (!pos || !inView(...sx(pos)) || gap(...sx(pos)) < 0) {
+      pos = null;
+      let best = -1e9;
+      for (let y = 8; y < P.H; y += 16)
+        for (let x = 8; x < P.W; x += 16) {
+          if (!at(x, y)) continue;
+          const [X, Y] = sx([x, y]);
+          if (!inView(X, Y)) continue;
+          // Möglichst frei und mit allen vier Ecken in der eigenen Region
+          const dx = hw / view.s, dy = hh / view.s, ends = [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]].filter(([a, b]) => at(clamp(x + a!, 0, P.W - 1), clamp(y + b!, 0, P.H - 1))).length;
+          const s = Math.min(40, gap(X, Y)) + 12 * ends;
+          if (s > best) {
+            best = s;
+            pos = [x, y];
+          }
+        }
+      namePos[i] = pos;
+    }
+    if (!pos) return;
+    const [X, Y] = sx(pos), col = goal && i === B.region ? '#ffe08a' : '#ffffff';
+    label(l1, X, Y - fs * 0.55, k, col);
+    label(l2, X, Y + fs * 0.6, k, col);
+    used.push([X - hw, Y - hh, hw * 2, hh * 2]);
   });
 }
 
@@ -525,7 +562,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     }
     C.globalAlpha = 1;
   });
-  if (opt.regions) regionNames(Sx, MK);
+  if (regionView()) regionNames(Sx, MK);
   if (G.owner[B.capital] === 0) {
     const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;
     C.beginPath();
@@ -595,6 +632,9 @@ export function draw(now: number) {
   }
   C.restore();
   if (flags.namesDirty) buildNames();
+  // Ansicht „Regionen“ zeigt Regionsnamen statt Gebietsnamen
+  const byReg = regionView();
+  R.names.style.visibility = byReg ? 'hidden' : '';
   {
     const ng = R.names.querySelector('#ng');
     if (ng) {
@@ -670,7 +710,7 @@ export function draw(now: number) {
         C.globalAlpha = 1;
       }
     // Namen zuerst, Abzeichen darüber: die Zahlen bleiben immer lesbar
-    if (!sk.paint && !P.raw)
+    if (!sk.paint && !P.raw && !byReg)
       for (const t of alive()) {
         if (P.T[t]!.r * view.s <= 34) continue;
         const [x, y] = Sx(t);
