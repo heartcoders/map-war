@@ -4,13 +4,13 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, BUILDING_SLOTS, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, RELIC_SLOTS, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, VOELKER,
-  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, orderOf, relicOf, relicText, volkOf,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED,
+  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
 } from '../run/data.ts';
-import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
-import { LOHN_ARTEN, istFrei, lohnKey, lohnName, naechste, unlockOf } from '../run/profil.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionGold, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { LOHN_ARTEN, istFrei, lohnKey, lohnName, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
-import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
+import type { BattleResult, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
 import './minimap.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
@@ -20,7 +20,7 @@ import { screen } from './dock.ts';
 import { openDetail } from './detail.ts';
 import { logButtons } from './logexport.ts';
 import { icon } from './icons.ts';
-import { zielBalken } from './kodex.ts';
+import { openKodex, zielBalken } from './kodex.ts';
 import { act, openModal } from './modal.ts';
 
 /* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
@@ -75,8 +75,8 @@ export function runToTitle() {
   upd();
 }
 
-function pickVolk(id: (typeof VOELKER)[number]['id']) {
-  chooseVolk(R(), id);
+function pickPaar(p: Paar) {
+  choosePaar(R(), p);
   upd();
 }
 
@@ -153,8 +153,8 @@ const ROMAN = ['I', 'II', 'III', 'IV'];
 
 /** Reliktleiste: belegte und freie Plätze, Tipp öffnet die Detailansicht. */
 export function relicBar(run: Run, back?: () => void): TemplateResult {
-  const free = Math.max(0, RELIC_SLOTS - run.relics.length);
-  return html`<div class="relbar" aria-label="Reliktleiste ${run.relics.length} von ${RELIC_SLOTS}">
+  const free = Math.max(0, relicSlots(run) - run.relics.length);
+  return html`<div class="relbar" aria-label="Reliktleiste ${run.relics.length} von ${relicSlots(run)}">
     ${run.relics.map(
       (r) => html`<button class="tag rel ${RARITY_CLS[relicOf(r.id).rarity]}" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, back))}>
         ${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small>${r.grow ? html` <small>+${r.grow}</small>` : ''}
@@ -281,7 +281,7 @@ export function openArmy() {
       ${Object.keys(e.sets).length
         ? html`<p class="mute">Set-Boni: ${Object.entries(e.sets).map(([c, lv]) => `${CLASS_NAMES[c as keyof typeof CLASS_NAMES]} ${lv} (${SET_BONUS[c as keyof typeof SET_BONUS].text})`).join(', ')}</p>`
         : ''}
-      <h4>Relikte ${run.relics.length}/${RELIC_SLOTS}</h4>
+      <h4>Relikte ${run.relics.length}/${relicSlots(run)}</h4>
       ${run.relics.length
         ? run.relics.map(
             (r, i) => html`<div class="gen">
@@ -297,7 +297,7 @@ export function openArmy() {
             </div>`,
           )
         : html`<p class="mute">Noch keine Relikte.</p>`}
-      <h4>Bauten ${run.buildings.length}/${BUILDING_SLOTS}</h4>
+      <h4>Bauten ${run.buildings.length}/${buildingSlots(run)}</h4>
       ${run.buildings.length
         ? run.buildings.map(
             (id, i) => html`<div class="gen">
@@ -323,7 +323,7 @@ export function openArmy() {
 export function openRelics() {
   const run = S.run;
   if (!run) return;
-  void openModal(html`<h3>Relikte ${run.relics.length}/${RELIC_SLOTS}</h3>${relicBar(run, openRelics)}<p class="mute small">Tippe ein Relikt für Wirkung und Nachteil an.</p>`, ['Schließen']);
+  void openModal(html`<h3>Relikte ${run.relics.length}/${relicSlots(run)}</h3>${relicBar(run, openRelics)}<p class="mute small">Tippe ein Relikt für Wirkung und Nachteil an.</p>`, ['Schließen']);
 }
 
 /** Befehlskarten und Sturmrufer im Gefecht. */
@@ -351,21 +351,28 @@ export function openOrders() {
 
 /* ---------- Bildschirme ---------- */
 
-function volkScreen() {
+/** Wirkung von Volk oder Merkmal: Stärke und Schwäche */
+const wirkung = (name: string, x: { staerke: string; schwaeche: string }) =>
+  html`<div class="wirk"><small>${name}</small><span class="plus">${x.staerke}</span><span class="minus">${x.schwaeche}</span></div>`;
+
+/** Wahl vor dem Run: eins von drei Paaren aus Volk und Merkmal */
+function volkScreen(run: Run) {
+  const sel = chosen(run), L = run.wahl ?? [], p = L[sel];
   return html`<div class="rsheet">
-    <h1>Wähle dein Volk</h1>
-    <p class="mute">Jedes Volk kann etwas sehr gut und etwas sehr schlecht.</p>
-    <div class="cards">
-      ${VOELKER.map((v) => {
-        const u = unlockOf('volk', v.id), offen = v.playable && istFrei('volk', v.id);
-        return html`<button class="rcard ${offen ? '' : 'off'}" ?disabled=${!offen} @click=${() => pickVolk(v.id)}>
-          <b>${v.name}</b>
-          <span class="plus">${v.staerke}</span>
-          <span class="minus">${v.schwaeche}</span>
-          <small>${offen ? v.stil : v.playable && u ? u.text : 'noch nicht verfügbar'}</small>
+    <h1>Wähle dein Heer</h1>
+    <p class="mute">Volk und Merkmal gelten für den ganzen Feldzug. <button class="linkb" @click=${openKodex}>Kodex</button></p>
+    <div class="cards paare">
+      ${L.map((x, i) => {
+        const v = volkOf(x.volk), m = merkmalOf(x.merkmal)!;
+        return html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
+          <b>${paarName(x.volk, x.merkmal)}</b>
+          ${wirkung(v.name, v)}${wirkung(m.name, m)}
+          ${x.bau ? html`<span>Dein Bau: ${buildingOf(x.bau).name}, ${buildingOf(x.bau).text}</span>` : ''}
+          <small class="stil">${v.stil}; ${m.stil}</small>
         </button>`;
       })}
     </div>
+    ${foot(html`<button class="tbtn pri" ?disabled=${!p} @click=${() => p && pickPaar(p)}>${p ? 'Feldzug beginnen' : 'Heer wählen'}</button>`)}
   </div>`;
 }
 
@@ -596,7 +603,7 @@ export class KkRun extends DockedElement {
     document.body.dataset.rstage = run.stage;
     switch (run.stage) {
       case 'volk':
-        return volkScreen();
+        return volkScreen(run);
       case 'mission':
         return missionScreen(run);
       case 'result':
