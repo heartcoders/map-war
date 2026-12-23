@@ -375,10 +375,12 @@ export const PROFIL_NAMES: Record<ProfilKey, string> = {
 /** Alles, was hier nicht steht, ist von Anfang an verfügbar. */
 export const UNLOCKS: Unlock[] = [
   { key: 'runs', n: 1, text: 'Beende deinen ersten Feldzug, egal wie', lohn: [{ art: 'relic', id: 'altekarte' }] },
+  { key: 'unterzahl', n: 5, text: 'Erobere insgesamt 5 Gebiete in Unterzahl', lohn: [{ art: 'merkmal', id: 'tollkuehn' }] },
   { key: 'unterzahl', n: 10, text: 'Erobere insgesamt 10 Gebiete in Unterzahl', lohn: [{ art: 'relic', id: 'davidskrone' }] },
   { key: 'eroberungen', n: 25, text: 'Erobere insgesamt 25 Gebiete', lohn: [{ art: 'relic', id: 'blutbanner' }] },
   { key: 'missionen', n: 5, text: 'Erfülle insgesamt 5 Missionen', lohn: [{ art: 'relic', id: 'kronbanner' }] },
-  { key: 'weit', n: 5, text: 'Erreiche Gefecht 5', lohn: [{ art: 'building', id: 'festung' }] },
+  { key: 'gefechte', n: 10, text: 'Überstehe insgesamt 10 Gefechte', lohn: [{ art: 'merkmal', id: 'verschanzt' }] },
+  { key: 'weit', n: 5, text: 'Erreiche Gefecht 5', lohn: [{ art: 'building', id: 'festung' }, { art: 'merkmal', id: 'baumeisterlich' }] },
   { key: 'elite', n: 1, text: 'Besiege einen Elitegegner', lohn: [{ art: 'relic', id: 'blutpakt' }] },
   { key: 'boss', n: 1, text: 'Besiege den ersten Boss', lohn: [{ art: 'volk', id: 'asche' }] },
 ];
