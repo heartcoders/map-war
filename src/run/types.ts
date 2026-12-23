@@ -7,6 +7,7 @@ export type Stats = Record<StatKey, number>;
 export type Rarity = 0 | 1 | 2 | 3;
 export type Terrain = 'flach' | 'wald' | 'berg';
 export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' | 'toten' | 'kueste';
+export type MerkmalId = 'beritten' | 'pluendernd' | 'tollkuehn' | 'wachsam' | 'verschanzt' | 'baumeisterlich';
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
 export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
 export type BossId = 'kriegsherr';
@@ -18,6 +19,8 @@ export type Outcome = 'sieg' | 'teil' | 'niederlage';
 export interface Volk {
   id: VolkId;
   name: string;
+  /** Grammatik für zusammengesetzte Namen: der, die, das oder Mehrzahl */
+  genus: 'm' | 'f' | 'n' | 'pl';
   staerke: string;
   schwaeche: string;
   stil: string;
@@ -28,6 +31,45 @@ export interface Volk {
   promoExtra?: number;
   /** Zusätzliche Verteidigung in Bergen */
   bergDef?: number;
+  /** Faktor auf den Nachschub (ohne Regionen) */
+  nachMul?: number;
+  /** Höchstzahl der Verteidigungswürfel (sonst 2) */
+  defDice?: number;
+}
+
+/** Zweite Hälfte der Wahl vor dem Run: gilt mit jedem Volk */
+export interface Merkmal {
+  id: MerkmalId;
+  /** Eigenschaftswort ohne Endung, z. B. „Tollkühn“ */
+  name: string;
+  staerke: string;
+  schwaeche: string;
+  stil: string;
+  mods?: Mods;
+  /** Zusätzliche Verschiebungen je Zug */
+  moves?: number;
+  /** Faktor auf die ganze Beute je Eroberung */
+  beute?: number;
+  /** Kein Gebietsgold am Gefechtsende, auch nicht durch Relikte */
+  ohneLand?: boolean;
+  /** In Unterzahl: Bonus auf den höchsten Angriffswürfel */
+  uzTop?: number;
+  /** Unruhe bricht nie aus */
+  ruhig?: boolean;
+  /** Verteidigung für Gebiete, die in diesem Zug nicht angegriffen haben, bis zu deinem nächsten Zug */
+  standDef?: number;
+  /** Zufälliger Bau zum Start */
+  startBau?: boolean;
+  /** Zusätzliche Plätze (negativ: weniger) */
+  bauPlatz?: number;
+  reliktPlatz?: number;
+}
+
+/** Angebot vor dem Run: Volk und Merkmal, bei „Baumeisterlich“ mit dem ausgelosten Bau */
+export interface Paar {
+  volk: VolkId;
+  merkmal: MerkmalId;
+  bau?: string;
 }
 
 /** Wirkung eines Relikts oder Set-Bonus auf die Werte. */
@@ -185,11 +227,42 @@ export interface Pay {
   extra?: [string, number][];
 }
 
+/* ---------- Profil: Fortschritt über Runs, nur Freischaltungen ---------- */
+
+/** Lebenszeit-Werte: Runs beendet, Gefechte überstanden, Missionen erfüllt, Eroberungen (auch in Unterzahl), Elite und Bosse besiegt, weitestes Gefecht */
+export type ProfilKey = 'runs' | 'gefechte' | 'missionen' | 'eroberungen' | 'unterzahl' | 'elite' | 'boss' | 'weit';
+/** Was eine Freischaltung bringt */
+export interface Lohn {
+  art: 'relic' | 'building' | 'volk' | 'merkmal';
+  id: string;
+}
+export interface Unlock {
+  key: ProfilKey;
+  /** Ab diesem Wert freigeschaltet */
+  n: number;
+  /** Bedingung in Worten */
+  text: string;
+  lohn: Lohn[];
+}
+/** Eigener Spielstand neben dem Run (localStorage) */
+export interface Profil {
+  v: number;
+  werte: Record<ProfilKey, number>;
+  /** Freigeschaltet, als „art:id“; einmal frei bleibt frei */
+  frei: string[];
+  /** Zuletzt gezähltes Gefecht „seed:n“: zählt nach dem Neuladen nicht doppelt */
+  zuletzt: string;
+}
+
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
 
 export interface Run {
   seed: number;
   volk: VolkId;
+  /** Fehlt in alten Spielständen: Run ohne Merkmal */
+  merkmal?: MerkmalId;
+  /** Drei Paare zur Wahl vor dem Run, damit Neuladen nicht neu würfelt */
+  wahl?: Paar[];
   /** Nummer des aktuellen oder nächsten Gefechts (ab 1) */
   n: number;
   length: number;
@@ -217,6 +290,8 @@ export interface Run {
   bosses: BossId[];
   /** Analyse-Logs der letzten Gefechte (fehlt in alten Spielständen) */
   logs?: Report[];
+  /** In diesem Run freigeschaltet, als „art:id“ (fehlt in alten Spielständen) */
+  neu?: string[];
 }
 
 export interface Unrest {
@@ -241,6 +316,8 @@ export interface RepHead {
   boss: string | null;
   karte: string;
   volk: string;
+  /** Merkmal mit Wirkung (fehlt in alten Logs) */
+  merkmal?: string;
   /** Wirksame Werte zu Beginn */
   werte: Record<StatKey | 'rerolls' | 'storms', number>;
   gold: number;
@@ -258,6 +335,20 @@ export interface RepHead {
   hauptstadt: number;
   gebiete: { id: number; name: string; region: number; gelaende: Terrain; kueste: boolean; nachbarn: number[] }[];
   regionen: { name: string; bonus: number; gebiete: number[] }[];
+  /** Mission in Zahlen: geforderte Gebiete oder Zielgebiete (fehlt in alten Logs) */
+  ziel?: { id: MissionId; anzahl?: number; gebiete?: number[] };
+}
+
+/** Beobachtungen der Rückschau „Was auffiel“ */
+export type BeobArt = 'hauptstadt' | 'verpasst' | 'passiv' | 'gewachsen' | 'ruhend';
+export interface Beobachtung {
+  art: BeobArt;
+  /** Satz für das Ergebnis und das Log */
+  m: string;
+  /** Gebiete, die die kleine Karte hervorhebt */
+  t: number[];
+  /** Gewicht für die Auswahl */
+  w: number;
 }
 
 /** Ein Ereignis: Runde, Spieler (-1 = keiner), Art, Text und Zahlen */
@@ -278,6 +369,11 @@ export interface RepEnd {
   summe: number;
   gold: number;
   relikt?: string;
+  /** Endstand: Besitzer und Armeen je Gebiet (fehlt in alten Logs) */
+  besitzer?: number[];
+  armeen?: number[];
+  /** Was nach Teilerfolg oder Niederlage auffiel (fehlt in alten Logs) */
+  auffiel?: Beobachtung[];
 }
 
 export interface Report {
@@ -333,6 +429,8 @@ export interface Battle {
   rep?: Report;
   /** Schwierigkeitsfaktor für den Nachschub der KI */
   diff: number;
+  /** Gebiete, die in deinem letzten Zug angegriffen haben (Verschanzt) */
+  angriffe?: number[];
   /** Verbleibende Verschiebungen in diesem Zug */
   moves: number;
   /** Neuwürfe in diesem Zug übrig */
@@ -355,6 +453,9 @@ export interface Battle {
   /** Gebiet je Bau (Index wie run.buildings, -1 = noch nicht gesetzt) und ob er gefallen ist */
   place?: number[];
   razed?: boolean[];
+  /** Deine Eroberungen in diesem Gefecht, davon in Unterzahl (fürs Profil) */
+  erob?: number;
+  erobUz?: number;
   /** Wie oft Relikte und Bauten ausgelöst haben (Anzeige und Simulation) */
   trig?: Record<string, number>;
   /** Ergebnis, sobald das Gefecht vorbei ist */

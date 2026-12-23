@@ -1,5 +1,5 @@
 import { bus, redraw } from '../bus.ts';
-import { PCOL } from '../skins.ts';
+import { PCOL } from '../look.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
@@ -211,7 +211,7 @@ export async function aiTurn() {
     if (fac) hold = P.adj[t]!.some((e) => G.owner[e] === ME) ? t : -1;
     bus.follow(t);
     rec({ type: 'rein', t, n: G.left });
-    bus.fx({ type: 'txt', t, tx: '+' + G.left, col: PCOL()[p]!, dur: 1300 });
+    bus.fx({ type: 'txt', t, tx: '+' + G.left, col: PCOL[p]!, dur: 1300 });
     bus.pop(t);
     G.armies[t]! += G.left;
     if (G.battle) repPlace(p, t, G.left);

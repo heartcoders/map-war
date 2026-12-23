@@ -8,7 +8,7 @@ und dann mit 3D-Würfeln gegen Computer-Gegner erobert.
 
 **Spielen:** https://heartcoders.github.io/map-war/
 
-![Kartenkrieg im Design „Krone“](public/screenshot.png)
+![Kartenkrieg: Karte mit Wappenschilden](public/screenshot.png)
 
 ## Funktionen
 
@@ -17,7 +17,6 @@ und dann mit 3D-Würfeln gegen Computer-Gegner erobert.
 - Werkstatt: Pinsel, Teilen, Vereinen, Seewege setzen, Regionen und Boni
 - Partie für 2–6 Spieler, Menschen und Computer gemischt, Kartentausch, Rückblick
 - Echte 3D-Würfel mit Physik (oder kompakte Würfel)
-- Zwei Designs: **Holo** (Neon-Hologramm) und **Krone** (Wachssiegel, Banner, Wappenschilde)
 - Spielstand bleibt im Browser gespeichert; Karten lassen sich als Datei speichern und öffnen
 - Mitgelieferte Karte „Mittelerde“
 

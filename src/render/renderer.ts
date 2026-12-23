@@ -3,14 +3,14 @@ import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
-import { SK, type Skin } from '../skins.ts';
-import { INS, S, alive, flags, isGame, opt, regMembers, view } from '../state.ts';
+import { LOOK } from '../look.ts';
+import { INS, S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
 import type { Ev } from '../types.ts';
 import { clamp, hex, mixc, reduced, type RGB } from '../util.ts';
 import { stepCam, vis } from './camera.ts';
 import { R } from './ctx.ts';
 import { gest } from './gesture.ts';
-import { glowCv, ov, renderOv, tintCv } from './overlay.ts';
+import { ov, renderOv, tintCv } from './overlay.ts';
 import { buildTerrain, drawDetail } from './terrain.ts';
 import { drawVec, regionPaths } from './vector.ts';
 
@@ -33,45 +33,23 @@ export function pop(t: number) {
 }
 
 /* Grundbild: Originalkarte, eingefärbt oder gemaltes Gelände */
-let baseCv: HTMLCanvasElement | null = null, baseFor: unknown = null, baseSkin: Skin | null = null;
+let baseCv: HTMLCanvasElement | null = null, baseFor: unknown = null;
 function buildBase() {
-  const P = S.P!, sk = SK(), img = S.imgEl!;
+  const P = S.P!, img = S.imgEl!;
   baseCv = baseCv || document.createElement('canvas');
-  if (sk.paint && !P.raw) {
+  if (!P.raw) {
     buildTerrain(P, baseCv);
   } else {
     const w = (img as HTMLImageElement).naturalWidth || img.width, h = (img as HTMLImageElement).naturalHeight || img.height;
     baseCv.width = w;
     baseCv.height = h;
-    const g = baseCv.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(img, 0, 0, w, h);
-    if (!sk.paint)
-      try {
-        const im = g.getImageData(0, 0, w, h), d = im.data, holo = sk.glow;
-        for (let i = 0; i < d.length; i += 4) {
-          const r = d[i]!, gg = d[i + 1]!, b = d[i + 2]!, l = 0.3 * r + 0.59 * gg + 0.11 * b;
-          if (holo) {
-            const k = Math.max(0, (l - 128) * 1.3 + 112);
-            d[i] = k * 0.14;
-            d[i + 1] = k * 0.44 + 5;
-            d[i + 2] = k * 0.58 + 12;
-          } else {
-            d[i] = (l + (r - l) * 1.2) * 0.9;
-            d[i + 1] = (l + (gg - l) * 1.2) * 0.9;
-            d[i + 2] = (l + (b - l) * 1.2) * 0.9;
-          }
-        }
-        g.putImageData(im, 0, 0);
-      } catch {
-        /* Bild aus fremder Quelle */
-      }
+    baseCv.getContext('2d')!.drawImage(img, 0, 0, w, h);
   }
   baseFor = img;
-  baseSkin = sk;
   flags.baseStale = false;
 }
 
-/* Geschwungene Gebietsnamen als SVG (nur Krone) */
+/* Geschwungene Gebietsnamen als SVG */
 let nameFs: number[] = [], nameEls: SVGTextElement[] = [], lastNS = 0, holes: SVGCircleElement[] = [], lholes: SVGGElement | null = null, lastL = '';
 /** Zoom-Knöpfe in Zeichenflächen-Koordinaten (für Beschriftungen), je Bild neu gemessen */
 let zoomBox: { left: number; top: number; bottom: number } | null = null;
@@ -85,7 +63,7 @@ function buildNames() {
   lastNS = 0;
   nameEls = [];
   nameFs = [];
-  if (!SK().paint || !P || !P.lab || P.raw || S.titleOn || (S.mode === 'game' && !G)) {
+  if (!P || !P.lab || P.raw || S.titleOn || (S.mode === 'game' && !G)) {
     render(svg``, el);
     return;
   }
@@ -117,114 +95,88 @@ export const markNames = () => {
   flags.dirty = true;
 };
 
-/* Armee-Marker: Wappenschild (Krone) oder Chip (Holo) */
+/* Armee-Marker: Wappenschild */
 function marker(X: number, Y: number, n: number, col: string, st: '' | 'sel' | 'tgt', sc: number, own: number) {
-  const C = R.C, sk = SK(), tx = String(n);
+  const C = R.C, tx = String(n);
   C.save();
   C.translate(X, Y);
   C.scale(R.MK * sc, R.MK * sc);
-  if (sk.marker === 'crest') {
-    const w = 19, h = 23, t = -h / 2, sh = () => {
-      C.beginPath();
-      C.moveTo(-w / 2, t);
-      C.lineTo(w / 2, t);
-      C.lineTo(w / 2, t + h * 0.5);
-      C.quadraticCurveTo(w / 2, t + h * 0.86, 0, t + h);
-      C.quadraticCurveTo(-w / 2, t + h * 0.86, -w / 2, t + h * 0.5);
-      C.closePath();
-    };
-    C.shadowColor = 'rgba(0,0,0,.6)';
-    C.shadowBlur = 5;
-    C.shadowOffsetY = 2;
-    sh();
-    C.fillStyle = col;
-    C.fill();
-    C.shadowColor = 'transparent';
-    C.shadowBlur = 0;
-    C.shadowOffsetY = 0;
-    C.save();
-    sh();
-    C.clip();
-    C.fillStyle = '#f1e4c0';
-    C.strokeStyle = '#f1e4c0';
-    C.lineWidth = 4;
-    const k = (own || 0) % 6;
-    if (k === 0) C.fillRect(-2.6, t, 5.2, h);
-    else if (k === 1) C.fillRect(-w / 2, t + 6, w, 5.2);
-    else if (k === 2) {
-      C.beginPath();
-      C.moveTo(-w / 2 - 1, t + h * 0.72);
-      C.lineTo(0, t + h * 0.3);
-      C.lineTo(w / 2 + 1, t + h * 0.72);
-      C.stroke();
-    } else if (k === 3) {
-      C.fillRect(-2, t, 4, h);
-      C.fillRect(-w / 2, t + 6.5, w, 4);
-    } else if (k === 4) {
-      C.beginPath();
-      C.moveTo(-w / 2 - 2, t - 1);
-      C.lineTo(w / 2 + 2, t + h);
-      C.stroke();
-    } else {
-      C.lineWidth = 3.2;
-      C.beginPath();
-      C.moveTo(-w / 2, t);
-      C.lineTo(w / 2, t + h * 0.86);
-      C.moveTo(w / 2, t);
-      C.lineTo(-w / 2, t + h * 0.86);
-      C.stroke();
-    }
-    const g = C.createLinearGradient(0, t, 0, t + h);
-    g.addColorStop(0, 'rgba(255,255,255,.22)');
-    g.addColorStop(0.5, 'rgba(255,255,255,0)');
-    g.addColorStop(1, 'rgba(0,0,0,.3)');
-    C.fillStyle = g;
-    C.fillRect(-w / 2, t, w, h);
-    C.restore();
-    sh();
-    C.lineJoin = 'round';
-    C.lineWidth = st ? 4.5 : 3.2;
-    C.strokeStyle = '#120d07';
-    C.stroke();
-    C.lineWidth = st ? 2.4 : 1.3;
-    C.strokeStyle = st === 'tgt' ? '#fff' : st === 'sel' ? '#fff3c4' : '#b8975a';
-    C.stroke();
-    C.font = '700 12px ' + sk.font;
-    const r = Math.max(8.5, C.measureText(tx).width / 2 + 4.5), bx = w / 2 + 2, by = h / 2 - 5;
+  const w = 19, h = 23, t = -h / 2, sh = () => {
     C.beginPath();
-    C.arc(bx, by, r, 0, 7);
-    C.fillStyle = '#151a24';
-    C.fill();
-    C.lineWidth = 1.2;
-    C.strokeStyle = '#b8975a';
-    C.stroke();
-    C.fillStyle = '#f3ead2';
-    C.fillText(tx, bx, by + 0.5);
-    C.restore();
-    return;
-  }
-  C.font = '700 13px ' + sk.font;
-  const w = Math.max(14, C.measureText(tx).width + 4), h = 10;
-  C.beginPath();
-  C.moveTo(-w / 2 - 6, 0);
-  C.lineTo(-w / 2, -h);
-  C.lineTo(w / 2, -h);
-  C.lineTo(w / 2 + 6, 0);
-  C.lineTo(w / 2, h);
-  C.lineTo(-w / 2, h);
-  C.closePath();
-  C.fillStyle = 'rgba(2,10,16,.88)';
+    C.moveTo(-w / 2, t);
+    C.lineTo(w / 2, t);
+    C.lineTo(w / 2, t + h * 0.5);
+    C.quadraticCurveTo(w / 2, t + h * 0.86, 0, t + h);
+    C.quadraticCurveTo(-w / 2, t + h * 0.86, -w / 2, t + h * 0.5);
+    C.closePath();
+  };
+  C.shadowColor = 'rgba(0,0,0,.6)';
+  C.shadowBlur = 5;
+  C.shadowOffsetY = 2;
+  sh();
+  C.fillStyle = col;
   C.fill();
-  C.lineWidth = st ? 2.5 : 1.5;
-  C.strokeStyle = st === 'tgt' ? '#fff' : col;
-  if (st) {
-    C.shadowColor = col;
-    C.shadowBlur = 12;
-  }
-  C.stroke();
+  C.shadowColor = 'transparent';
   C.shadowBlur = 0;
-  C.fillStyle = st ? '#fff' : col;
-  C.fillText(tx, 0, 1);
+  C.shadowOffsetY = 0;
+  C.save();
+  sh();
+  C.clip();
+  C.fillStyle = '#f1e4c0';
+  C.strokeStyle = '#f1e4c0';
+  C.lineWidth = 4;
+  const k = (own || 0) % 6;
+  if (k === 0) C.fillRect(-2.6, t, 5.2, h);
+  else if (k === 1) C.fillRect(-w / 2, t + 6, w, 5.2);
+  else if (k === 2) {
+    C.beginPath();
+    C.moveTo(-w / 2 - 1, t + h * 0.72);
+    C.lineTo(0, t + h * 0.3);
+    C.lineTo(w / 2 + 1, t + h * 0.72);
+    C.stroke();
+  } else if (k === 3) {
+    C.fillRect(-2, t, 4, h);
+    C.fillRect(-w / 2, t + 6.5, w, 4);
+  } else if (k === 4) {
+    C.beginPath();
+    C.moveTo(-w / 2 - 2, t - 1);
+    C.lineTo(w / 2 + 2, t + h);
+    C.stroke();
+  } else {
+    C.lineWidth = 3.2;
+    C.beginPath();
+    C.moveTo(-w / 2, t);
+    C.lineTo(w / 2, t + h * 0.86);
+    C.moveTo(w / 2, t);
+    C.lineTo(-w / 2, t + h * 0.86);
+    C.stroke();
+  }
+  const g = C.createLinearGradient(0, t, 0, t + h);
+  g.addColorStop(0, 'rgba(255,255,255,.22)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0)');
+  g.addColorStop(1, 'rgba(0,0,0,.3)');
+  C.fillStyle = g;
+  C.fillRect(-w / 2, t, w, h);
+  C.restore();
+  sh();
+  C.lineJoin = 'round';
+  C.lineWidth = st ? 4.5 : 3.2;
+  C.strokeStyle = '#120d07';
+  C.stroke();
+  C.lineWidth = st ? 2.4 : 1.3;
+  C.strokeStyle = st === 'tgt' ? '#fff' : st === 'sel' ? '#fff3c4' : '#b8975a';
+  C.stroke();
+  C.font = '700 12px ' + LOOK.font;
+  const r = Math.max(8.5, C.measureText(tx).width / 2 + 4.5), bx = w / 2 + 2, by = h / 2 - 5;
+  C.beginPath();
+  C.arc(bx, by, r, 0, 7);
+  C.fillStyle = '#151a24';
+  C.fill();
+  C.lineWidth = 1.2;
+  C.strokeStyle = '#b8975a';
+  C.stroke();
+  C.fillStyle = '#f3ead2';
+  C.fillText(tx, bx, by + 0.5);
   C.restore();
 }
 
@@ -294,6 +246,35 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
+/** Abstand der Bilder für ruhige Daueranimationen in ms (etwa 12 Bilder pro Sekunde, schont den Akku) */
+const AMBIENT_MS = 80;
+/** Schraffur der Zielregion: Linienabstand und -breite in Bildschirmpunkten, Deckkraft von/bis, Dauer eines Schimmers in Sekunden */
+const HATCH = { gap: 11, w: 4, lo: 0.08, hi: 0.12, dur: 7 };
+
+/** Leichte goldene Schraffur in der Zielregion mit langsam wanderndem Schimmer. Liegt fest auf der Karte, erwartet Kartenkoordinaten. */
+function hatch(p: Path2D, now: number) {
+  const C = R.C, { W, H } = S.P!, L = W + H, gap = HATCH.gap / view.s, col = (a: number) => `rgba(255,224,138,${a})`;
+  C.save();
+  C.clip(p);
+  // Der Schimmer läuft quer zu den Linien über die ganze Karte
+  const g = C.createLinearGradient(0, 0, L / 2, L / 2), q = reduced ? 0.5 : (now / 1000 / HATCH.dur) % 1;
+  for (let i = 0; i <= 12; i++) {
+    const x = i / 12, d = Math.abs(((x * 2 - q + 1.5) % 1) - 0.5);
+    g.addColorStop(x, col(reduced ? (HATCH.lo + HATCH.hi) / 2 : HATCH.lo + (HATCH.hi - HATCH.lo) * Math.max(0, 1 - d * 4)));
+  }
+  C.beginPath();
+  for (let k = gap; k < L; k += gap) {
+    C.moveTo(k, 0);
+    C.lineTo(k - H, H);
+  }
+  C.setLineDash([]);
+  C.lineWidth = HATCH.w / view.s;
+  C.strokeStyle = g;
+  C.stroke();
+  C.restore();
+  if (!reduced && !S.G!.over) flags.ambient = true;
+}
+
 /** Bis wann (performance.now) die fehlenden Gebiete der Zielregion hervorgehoben werden */
 let showMissing = 0;
 export function highlightMissing(ms: number) {
@@ -301,10 +282,10 @@ export function highlightMissing(ms: number) {
   flags.dirty = true;
 }
 
-/** Kronenfeldzug: Umriss der Zielregion, auf Wunsch alle Regionsgrenzen; fehlende Gebiete in Besitzerfarbe. */
-function regionMarks(Sx: (t: number) => [number, number], MK: number, now: number) {
-  const C = R.C, G = S.G!, P = S.P!, B = G.battle!, ziel = goalTiles().length ? B.region : -1;
-  if (ziel < 0 && !opt.regions) return;
+/** Kronenfeldzug: Umriss und Schraffur der Zielregion; fehlende Gebiete leuchten nur beim Tipp auf die Mission. */
+function regionMarks(now: number) {
+  const C = R.C, B = S.G!.battle!, ziel = goalTiles().length ? B.region : -1;
+  if (ziel < 0) return;
   const { reg, terr } = regionPaths(), miss = missing(), lit = now < showMissing;
   const line = (p: Path2D | undefined, col: string, w: number, dash: number[] = []) => {
     if (!p) return;
@@ -324,39 +305,68 @@ function regionMarks(Sx: (t: number) => [number, number], MK: number, now: numbe
     for (const t of miss) if (terr[t]) C.fill(terr[t]);
     C.globalAlpha = 1;
   }
-  if (opt.regions)
-    P.R.forEach((r, i) => {
-      if (i === ziel) return;
-      line(reg[i], SK().ink, 6);
-      line(reg[i], r.color, 3.5);
-    });
-  if (ziel >= 0) {
-    line(reg[ziel], SK().ink, 8);
-    line(reg[ziel], '#ffe08a', 4.5, [14, 7]);
-  }
+  if (reg[ziel]) hatch(reg[ziel], now);
+  C.globalAlpha = 0.35;
+  line(reg[ziel], LOOK.ink, 3.5);
+  C.globalAlpha = 1;
+  line(reg[ziel], '#ffe08a', 1.75, [8, 5]);
   C.restore();
-  // Fehlende Gebiete: Ring in der Farbe des Besitzers um das Armee-Abzeichen
-  for (const t of miss) {
-    const [x, y] = Sx(t);
-    for (const [w, col] of [[8, '#ffe08a'], [5, playerColor(G.owner[t]!)]] as const) {
-      C.beginPath();
-      C.arc(x, y, 20 * MK, 0, 7);
-      C.lineWidth = w * MK;
-      C.strokeStyle = col;
-      C.stroke();
-    }
-  }
 }
 
-/** Schalter „Regionen“: Name und Bonus jeder Region. */
+type Box = [number, number, number, number];
+/** Gemerkte Plätze der Regionsnamen in Kartenkoordinaten, damit sie beim Schieben nicht springen */
+let namePos: ([number, number] | null)[] = [], namePosFor: unknown = null, namePosS = 0;
+
+/** Ansicht „Regionen“: Name, Bonus und dein Anteil je Region, auf freier Fläche zwischen Abzeichen und Beschriftungen. */
 function regionNames(Sx: (t: number) => [number, number], MK: number) {
-  const P = S.P!, B = S.G!.battle!;
+  const C = R.C, P = S.P!, G = S.G!, B = G.battle!, v = vis(), z = zoomBox, k = MK * 1.15, fs = Math.round(13 * k + 3), lab = P.lab!, goal = goalTiles().length > 0;
+  // Neue Karte oder anderer Maßstab: Plätze neu suchen
+  if (namePosFor !== lab || Math.abs(view.s / namePosS - 1) > 0.15) {
+    namePosFor = lab;
+    namePosS = view.s;
+    namePos = [];
+  }
+  // Belegt: Abzeichen (mit Krone und Bau) und alles, was schon beschriftet ist
+  const used: Box[] = [...LBL as Box[], ...alive().map((t): Box => {
+    const [x, y] = Sx(t);
+    return [x - 15 * MK, y - (t === B.capital ? 34 : 17) * MK, 41 * MK, (t === B.capital ? 53 : 36) * MK];
+  })];
+  if (z) used.push([z.left, z.top, 200, z.bottom - z.top]);
   P.R.forEach((r, i) => {
     const m = regMembers(i);
     if (!m.length) return;
-    // Zwischen den Abzeichen: Mitte aller Gebiete der Region
-    const at = m.map(Sx), x = at.reduce((s, p) => s + p[0], 0) / at.length, y = at.reduce((s, p) => s + p[1], 0) / at.length;
-    label(`${r.name} +${r.bonus}`, x, y, MK * 1.25, goalTiles().length && i === B.region ? '#ffe08a' : '#ffffff');
+    const l1 = r.name, l2 = `+${r.bonus} · ${m.filter((t) => G.owner[t] === ME).length}/${m.length}`;
+    C.font = `700 ${fs}px ${LOOK.font}`;
+    const hw = Math.max(C.measureText(l1).width, C.measureText(l2).width) / 2 + 4, hh = fs * 1.2;
+    /** Abstand zum nächsten belegten Feld; negativ bei Überdeckung */
+    const gap = (x: number, y: number) => Math.min(...used.map(([a, b, w, h]) => Math.max(a - x - hw, x - hw - a - w, b - y - hh, y - hh - b - h)));
+    const inView = (x: number, y: number) => x - hw >= v.x && x + hw <= v.x + v.w && y - hh >= v.y && y + hh <= v.y + v.h;
+    const at = (x: number, y: number) => P.T[lab[Math.round(y) * P.W + Math.round(x)] ?? -1]?.region === i;
+    let pos = namePos[i];
+    const sx = (p: [number, number]): [number, number] => [view.x + p[0] * view.s, view.y + p[1] * view.s];
+    if (!pos || !inView(...sx(pos)) || gap(...sx(pos)) < 0) {
+      pos = null;
+      let best = -1e9;
+      for (let y = 8; y < P.H; y += 16)
+        for (let x = 8; x < P.W; x += 16) {
+          if (!at(x, y)) continue;
+          const [X, Y] = sx([x, y]);
+          if (!inView(X, Y)) continue;
+          // Möglichst frei und mit allen vier Ecken in der eigenen Region
+          const dx = hw / view.s, dy = hh / view.s, ends = [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]].filter(([a, b]) => at(clamp(x + a!, 0, P.W - 1), clamp(y + b!, 0, P.H - 1))).length;
+          const s = Math.min(40, gap(X, Y)) + 12 * ends;
+          if (s > best) {
+            best = s;
+            pos = [x, y];
+          }
+        }
+      namePos[i] = pos;
+    }
+    if (!pos) return;
+    const [X, Y] = sx(pos), col = goal && i === B.region ? '#ffe08a' : '#ffffff';
+    label(l1, X, Y - fs * 0.55, k, col);
+    label(l2, X, Y + fs * 0.6, k, col);
+    used.push([X - hw, Y - hh, hw * 2, hh * 2]);
   });
 }
 
@@ -374,14 +384,14 @@ function planArrows(Sx: (t: number) => [number, number]) {
 /** Beschriftung einer Markierung, mit Kontur und innerhalb des sichtbaren Bereichs; pad = Platz links (Fackel). Gibt die linke Kante zurück. */
 function label(tx: string, x: number, y: number, MK: number, col: string, pad = 0) {
   const C = R.C, v = vis(), fs = Math.round(13 * MK + 3);
-  C.font = `700 ${fs}px ${SK().font}`;
+  C.font = `700 ${fs}px ${LOOK.font}`;
   const hw = C.measureText(tx).width / 2, m = 4;
   y = clamp(y, v.y + fs, Math.max(v.y + fs, v.y + v.h - fs));
   // Rechts nicht unter die Zoom-Knöpfe, wenn die Zeile auf ihrer Höhe liegt
   const z = zoomBox, right = z && y + fs > z.top && y - fs < z.bottom ? Math.min(v.x + v.w, z.left) : v.x + v.w;
   x = clamp(x, v.x + hw + pad + m, Math.max(v.x + hw + pad + m, right - hw - m));
   C.lineWidth = 3;
-  C.strokeStyle = SK().ink;
+  C.strokeStyle = LOOK.ink;
   C.strokeText(tx, x, y);
   C.fillStyle = col;
   C.fillText(tx, x, y);
@@ -392,7 +402,7 @@ function label(tx: string, x: number, y: number, MK: number, col: string, pad = 
 /** Kleine Fackel als Zeichen für Unruhe. */
 function torch(x: number, y: number, MK: number, k: number) {
   const C = R.C, s = 5 * MK;
-  C.strokeStyle = SK().ink;
+  C.strokeStyle = LOOK.ink;
   C.lineWidth = 1.4;
   C.fillStyle = '#8a5a2b';
   C.fillRect(x - s * 0.18, y, s * 0.36, s * 1.4);
@@ -411,15 +421,13 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
   const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('zoom')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
   LBL.length = 0;
   zoomBox = zr && zr.width ? { left: zr.left - cr.left, top: zr.top - cr.top, bottom: zr.bottom - cr.top } : null;
-  if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.dirty = true;
+  if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.ambient = true;
   C.save();
   // Kleine Bildschirme: kurze Beschriftungen
   const small = R.cv.clientWidth < 480, ws = B.waves.length && !G.over ? nextWaveSize() : 0;
   const wave = small ? `Welle ${ws}` : `Welle ${ws} · nächste Runde`;
   // Beschriftungen stehen unter dem Armee-Abzeichen, mehrere Zeilen je Gebiet untereinander
-  // Im Holo-Stil steht der Gebietsname auf der Karte direkt unter dem Abzeichen: dann erst darunter beginnen
-  const sk = SK(), P = S.P!, named = (t: number) => !sk.paint && !P.raw && P.T[t]!.r * view.s > 34;
-  const row: Record<number, number> = {}, below = (t: number, y: number) => y + ((named(t) ? 44 : 31) + 16 * (row[t] = (row[t] ?? -1) + 1)) * MK;
+  const row: Record<number, number> = {}, below = (t: number, y: number) => y + (31 + 16 * (row[t] = (row[t] ?? -1) + 1)) * MK;
   if (!G.over)
     for (const u of B.unrest) {
       const [x, y] = Sx(u.t), k = reduced ? 0 : Math.sin(tm * 4 + u.t) * 0.5 + 0.5;
@@ -492,7 +500,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     C.strokeStyle = gone ? '#888' : '#9fd8ff';
     C.stroke();
     C.fillStyle = gone ? '#aaa' : '#e8f6ff';
-    C.font = `700 ${11 * MK}px ${SK().font}`;
+    C.font = `700 ${11 * MK}px ${LOOK.font}`;
     C.textAlign = 'center';
     C.textBaseline = 'middle';
     C.fillText(buildingOf(id).mark, x, y + 0.5 * MK);
@@ -504,7 +512,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     }
     C.globalAlpha = 1;
   });
-  if (opt.regions) regionNames(Sx, MK);
+  if (regionView()) regionNames(Sx, MK);
   if (G.owner[B.capital] === 0) {
     const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;
     C.beginPath();
@@ -527,7 +535,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
 }
 
 export function draw(now: number) {
-  flags.dirty = false;
+  flags.dirty = flags.ambient = false;
   const cv = R.cv, C = R.C, dpr = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
@@ -536,44 +544,36 @@ export function draw(now: number) {
   }
   C.setTransform(dpr, 0, 0, dpr, 0, 0);
   C.clearRect(0, 0, w, h);
-  const P = S.P, G = S.G, sk = SK(), g0 = gest.g0;
+  const P = S.P, G = S.G, g0 = gest.g0;
   if (!P || !P.lab || !S.imgEl) return;
-  if (baseFor !== S.imgEl || baseSkin !== sk || flags.baseStale) buildBase();
+  if (baseFor !== S.imgEl || flags.baseStale) buildBase();
   const painting = !!(g0 && g0.stroke && S.tool === 'paint');
   C.save();
   C.translate(view.x, view.y);
   C.scale(view.s, view.s);
   C.imageSmoothingEnabled = true;
   C.drawImage(baseCv!, 0, 0, P.W, P.H);
-  const vec = sk.paint && !painting;
   C.imageSmoothingQuality = 'high';
-  if (vec) {
+  if (!painting) {
     if (!P.raw) drawDetail(P);
     drawVec();
   } else {
     if (flags.ovDirty) {
-      renderOv(painting);
+      renderOv();
       flags.ovDirty = false;
     }
-    if (sk.glow) {
-      C.globalCompositeOperation = 'lighter';
-      C.globalAlpha = 0.75;
-      C.drawImage(glowCv, 0, 0, P.W, P.H);
-      C.globalAlpha = 1;
-      C.globalCompositeOperation = 'source-over';
-    }
-    if (sk.paint) {
-      C.globalCompositeOperation = 'multiply';
-      C.globalAlpha = 0.45;
-      C.drawImage(tintCv, 0, 0);
-      C.globalAlpha = 1;
-      C.globalCompositeOperation = 'source-over';
-    }
-    C.imageSmoothingEnabled = !!sk.paint || view.s < 2.5;
+    C.globalCompositeOperation = 'multiply';
+    C.globalAlpha = 0.45;
+    C.drawImage(tintCv, 0, 0);
+    C.globalAlpha = 1;
+    C.globalCompositeOperation = 'source-over';
     C.drawImage(ov, 0, 0);
   }
   C.restore();
   if (flags.namesDirty) buildNames();
+  // Ansicht „Regionen“ zeigt Regionsnamen statt Gebietsnamen
+  const byReg = regionView();
+  R.names.style.visibility = byReg ? 'hidden' : '';
   {
     const ng = R.names.querySelector('#ng');
     if (ng) {
@@ -594,15 +594,15 @@ export function draw(now: number) {
     const [ax, ay] = Sx(l.a), [bx, by] = Sx(l.b), inv = l.a === focus || l.b === focus;
     if (game) {
       if (l.t !== 'land') {
-        C.setLineDash(sk.paint ? [1.5, 5] : [5, 6]);
-        C.strokeStyle = sk.paint ? 'rgba(245,236,210,.5)' : sk.sea;
-        C.lineWidth = sk.paint ? 1.4 : 1.6;
+        C.setLineDash([1.5, 5]);
+        C.strokeStyle = 'rgba(245,236,210,.5)';
+        C.lineWidth = 1.4;
       } else continue;
     } else {
       const all = S.tool === 'link';
       if (l.t === 'land' && !all && !inv) continue;
       C.setLineDash(l.t === 'land' ? [] : [6, 6]);
-      C.strokeStyle = l.t === 'man' ? sk.man : l.t === 'sea' ? sk.sea : sk.land;
+      C.strokeStyle = l.t === 'man' ? LOOK.man : l.t === 'sea' ? LOOK.sea : LOOK.land;
       C.lineWidth = inv ? 3 : 1.8;
     }
     C.beginPath();
@@ -615,53 +615,13 @@ export function draw(now: number) {
   C.textBaseline = 'middle';
   const AR = game ? arrowList() : [];
   if (AR.length) drawArrows(Sx, AR);
-  if (game && G!.battle) regionMarks(Sx, MK, now);
+  if (game && G!.battle) regionMarks(now);
   if (game && G!.battle && !G!.over) planArrows(Sx);
   if (game) {
-    const human = !G!.players[G!.cur]!.ai && !G!.over;
-    if (!sk.paint && human && G!.phase !== 'reinforce' && G!.sel >= 0 && G!.tgt < 0)
-      for (const t of tg) {
-        const [x, y] = Sx(t), k = reduced ? 0.4 : (tm * 1.3 + t * 0.37) % 1;
-        C.beginPath();
-        C.arc(x, y, (13 + k * 13) * MK, 0, 7);
-        C.strokeStyle = sk.hi;
-        C.globalAlpha = (1 - k) * 0.85;
-        C.lineWidth = 2;
-        C.stroke();
-        C.globalAlpha = 1;
-      }
     if (G!.sel >= 0 && G!.tgt >= 0 && !G!.move) {
       const [ax, ay] = Sx(G!.sel), [bx, by] = Sx(G!.tgt);
-      taper(ax, ay, bx, by, sk.paint ? [236, 206, 130] : [94, 242, 255], true, 12);
+      taper(ax, ay, bx, by, [236, 206, 130], true, 12);
     }
-    if (sk.glow)
-      for (const t of alive()) {
-        const [x, y] = Sx(t), hg = Math.min(58, 8 + G!.armies[t]! * 4) * MK, gr = C.createLinearGradient(0, y, 0, y - hg);
-        gr.addColorStop(0, playerColor(G!.owner[t]!));
-        gr.addColorStop(1, 'rgba(255,255,255,0)');
-        C.strokeStyle = gr;
-        C.lineWidth = 5 * MK;
-        C.globalAlpha = 0.8;
-        C.beginPath();
-        C.moveTo(x, y);
-        C.lineTo(x, y - hg);
-        C.stroke();
-        C.globalAlpha = 1;
-      }
-    // Namen zuerst, Abzeichen darüber: die Zahlen bleiben immer lesbar
-    if (!sk.paint && !P.raw)
-      for (const t of alive()) {
-        if (P.T[t]!.r * view.s <= 34) continue;
-        const [x, y] = Sx(t);
-        C.font = `${sk.labW} 12px ${sk.mapFont}`;
-        const nm = P.T[t]!.name.toUpperCase(), yy = y + 24 * MK;
-        C.lineWidth = 3;
-        C.lineJoin = 'round';
-        C.strokeStyle = sk.halo;
-        C.strokeText(nm, x, yy);
-        C.fillStyle = sk.lab;
-        C.fillText(nm, x, yy);
-      }
     for (const t of alive()) {
       const [x, y] = Sx(t);
       let sc = 1;
@@ -674,27 +634,6 @@ export function draw(now: number) {
         } else delete POP[t];
       }
       marker(x, y, G!.armies[t]!, playerColor(G!.owner[t]!), t === G!.sel ? 'sel' : t === G!.tgt ? 'tgt' : '', sc, G!.owner[t]!);
-    }
-    if (G!.sel >= 0 && human && !sk.paint) {
-      const [x, y] = Sx(G!.sel);
-      C.strokeStyle = sk.hi;
-      if (sk.glow) {
-        C.lineWidth = 2;
-        const r = 22 * MK;
-        for (let k = 0; k < 3; k++) {
-          const a0 = tm * 1.6 + k * 2.094;
-          C.beginPath();
-          C.arc(x, y, r, a0, a0 + 1.25);
-          C.stroke();
-        }
-      } else {
-        C.lineWidth = 2.5;
-        C.globalAlpha = 0.55 + 0.45 * Math.sin(tm * 4);
-        C.beginPath();
-        C.arc(x, y, (21 + 1.5 * Math.sin(tm * 4)) * MK, 0, 7);
-        C.stroke();
-        C.globalAlpha = 1;
-      }
     }
     if (G!.battle) battleMarks(Sx, MK, tm);
     // Mehrere Texte auf demselben Gebiet stapeln, statt sie übereinander zu zeichnen
@@ -714,12 +653,12 @@ export function draw(now: number) {
         C.lineWidth = 5 * (1 - q) + 1;
         C.stroke();
       } else {
-        C.font = '700 19px ' + sk.font;
+        C.font = '700 19px ' + LOOK.font;
         C.globalAlpha = q < 0.65 ? 1 : (1 - q) / 0.35;
         const yy = y - 20 * MK - q * 30 - row[i]! * 22;
         C.lineWidth = 4;
         C.lineJoin = 'round';
-        C.strokeStyle = sk.ink;
+        C.strokeStyle = LOOK.ink;
         C.strokeText(f.tx!, x, yy);
         C.fillStyle = f.col;
         C.fillText(f.tx!, x, yy);
@@ -727,36 +666,9 @@ export function draw(now: number) {
       C.globalAlpha = 1;
       flags.dirty = true;
     }
-    if (!reduced && human && G!.sel >= 0) flags.dirty = true;
-  } else if (S.mode === 'edit' && !S.titleOn && !sk.paint && !P.raw) {
-    C.lineJoin = 'round';
-    for (const t of alive()) {
-      const T = P.T[t]!, [x, y] = Sx(t), rs = T.r * view.s;
-      const nm = T.name.toUpperCase();
-      let fs = Math.min(rs * 0.44, 26);
-      C.font = `${sk.labW} ${fs}px ${sk.mapFont}`;
-      const tw = C.measureText(nm).width * 1.12;
-      if (tw > rs * 3.1) fs *= (rs * 3.1) / tw;
-      if (fs >= 9 || t === S.sel) {
-        fs = Math.max(fs, 11);
-        C.font = `${sk.labW} ${fs}px ${sk.mapFont}`;
-        C.letterSpacing = (fs * 0.07).toFixed(1) + 'px';
-        C.lineWidth = fs * 0.26;
-        C.strokeStyle = sk.halo;
-        C.strokeText(nm, x, y);
-        C.fillStyle = sk.lab;
-        C.fillText(nm, x, y);
-      } else {
-        C.beginPath();
-        C.arc(x, y, 2.5, 0, 7);
-        C.fillStyle = sk.lab;
-        C.fill();
-      }
-    }
-    C.letterSpacing = '0px';
   }
   if (g0 && g0.stroke && S.tool === 'split') {
-    C.strokeStyle = sk.hi;
+    C.strokeStyle = LOOK.hi;
     C.lineWidth = 2.5;
     C.setLineDash([8, 5]);
     C.beginPath();
@@ -778,7 +690,7 @@ export function draw(now: number) {
   holeLabels();
 }
 
-/** Krone: Gebietsnamen (SVG über der Karte) unter den Markierungs-Beschriftungen ausblenden. */
+/** Gebietsnamen (SVG über der Karte) unter den Markierungs-Beschriftungen ausblenden. */
 function holeLabels() {
   if (!lholes) return;
   const k = (v: number) => v.toFixed(1), rs = S.G?.battle ? LBL.map(([x, y, w, h]) => [(x - view.x) / view.s, (y - view.y) / view.s, w / view.s, h / view.s]) : [];
@@ -805,9 +717,13 @@ let looping = false;
 export function startLoop() {
   if (looping) return;
   looping = true;
+  let last = 0;
   const loop = (now: number) => {
     stepCam(now);
-    if (flags.dirty) draw(now);
+    if (flags.dirty || (flags.ambient && now - last >= AMBIENT_MS)) {
+      last = now;
+      draw(now);
+    }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

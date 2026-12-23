@@ -4,7 +4,7 @@ import { canvas } from '../util.ts';
 import { R } from './ctx.ts';
 import { NP, fb, nh, sst, vno } from './noise.ts';
 
-/* ---------- Gemaltes Gelände für das Krone-Design ---------- */
+/* ---------- Gemaltes Gelände ---------- */
 
 export function buildTerrain(P: Project, out: HTMLCanvasElement) {
   const { W, H } = P, lab = P.lab!, px = P.px!, N = W * H, gen = !!P.gen || P.name === DEMO_NAME;

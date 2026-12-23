@@ -6,10 +6,11 @@ import type { Game, Roll } from '../types.ts';
 import { reduced, shuffle } from '../util.ts';
 import {
   AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
-  FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, orderOf, volkOf,
+  FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
+import { zaehleGefecht, zaehleStart } from './profil.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Plan, Run } from './types.ts';
 
@@ -122,6 +123,7 @@ export function startBattle() {
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
+  zaehleStart(R);
   battle.rep = repStart(seed, R.gold);
   repRound();
   const tax = Math.round(e.steuern * TAX_GOLD * e.goldMul);
@@ -373,6 +375,15 @@ export function ambushed(a: number, d: number) {
   return false;
 }
 
+/** Höchstzahl der Würfel, mit denen Gebiet t verteidigt (Aschenhorde: nur einer) */
+export const defDice = (t: number) => (B() && S.G!.owner[t] === ME ? (volkOf(run().volk).defDice ?? 2) : 2);
+
+/** Merkmal des laufenden Runs, undefined ohne Merkmal */
+const merkmal = () => merkmalOf(run().merkmal);
+
+/** Verschanzt: Bonus für ein eigenes Gebiet, das seit deinem letzten Zugbeginn nicht angegriffen hat */
+export const standDef = (t: number) => (B() && S.G!.owner[t] === ME && !B()!.angriffe?.includes(t) ? (merkmal()?.standDef ?? 0) : 0);
+
 /** +k auf die k höchsten Würfel (1 bis 6), negativ entsprechend. */
 export function bump(dice: number[], k: number) {
   const out = dice.slice();
@@ -443,8 +454,14 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
   if (G.owner[a] === ME) {
     aB += e.angriff;
     for (const [q, n] of statParts(R, 'angriff')) note('a', q, n);
-    const uz = underdog(a, d), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
+    if (!(b.angriffe ||= []).includes(a)) b.angriffe.push(a);
+    const uz = underdog(a, d), mm = merkmal(), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
     if (uz) {
+      if (mm?.uzTop) {
+        top += mm.uzTop;
+        trigger(mm.id, a, `${mm.name} +${mm.uzTop}`);
+        note('a', mm.name, mm.uzTop);
+      }
       // Schleuder: Stufe I +1 auf den höchsten Würfel, ab Stufe II auf alle
       if (sl === 1) top++;
       else all += Math.max(0, sl - 1);
@@ -487,6 +504,7 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
   if (G.owner[d] === ME) {
     dB += e.verteidigung;
     for (const [q, n] of statParts(R, 'verteidigung')) note('d', q, n);
+    if (defDice(d) < 2) note('d', `${v.name} (nur ein Würfel)`);
     if (v.bergDef && b.terrain[d] === 'berg') {
       dB += v.bergDef;
       note('d', `Berge (${v.name})`, v.bergDef);
@@ -500,6 +518,12 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
       dB += FESTUNG_DEF;
       trigger('festung', d, `Festung +${FESTUNG_DEF}`);
       note('d', 'Festung', FESTUNG_DEF);
+    }
+    const sd = standDef(d);
+    if (sd) {
+      dB += sd;
+      trigger('verschanzt', d, `${merkmal()!.name} +${sd}`);
+      note('d', merkmal()!.name, sd);
     }
     // Belagerungstürme: deine Verteidigungsboni zählen 1 weniger
     if (b.foe.includes('tuerme') && dB > 0) {
@@ -540,7 +564,9 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
   const b = B(), G = S.G!;
   if (!b) return false;
   rep('erobert', `${who(me)} ${me === ME ? 'eroberst' : 'erobert'} ${S.P!.T[d]!.name}${from >= 0 ? ` von ${who(from)}` : ''}`, me, { a, d, von: from });
+  if (me === ME) b.erob = (b.erob || 0) + 1;
   if (me === ME && b.uz && b.uzAt === `${a}-${d}`) {
+    b.erobUz = (b.erobUz || 0) + 1;
     const R = run(), lied = R.relics.find((o) => o.id === 'heldenlied'), mut = relicTier(R, 'todesmut');
     if (lied && (lied.grow || 0) < HELDENLIED_CAP[lied.tier - 1]!) {
       lied.grow = (lied.grow || 0) + 1;
@@ -611,7 +637,8 @@ export function onBeginTurn(p: number) {
   if (b) repIncome(p, incomeParts(p));
   if (!b || p !== ME) return;
   payOccupation();
-  b.moves = 1;
+  b.moves = 1 + (merkmal()?.moves ?? 0);
+  b.angriffe = [];
   b.rerolls = eff(run()).rerolls;
   b.uzAt = undefined;
   b.mut = 0;
@@ -624,7 +651,7 @@ export function onEndTurn(p: number) {
   if (!b || p !== ME) return;
   bus.info(-1, null);
   const n = terrOf(ME).length;
-  log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
+  if (!merkmal()?.ohneLand) log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
 }
 
 /** Neue Runde: Wellen landen, Zuglimit prüfen. true, wenn das Gefecht vorbei ist. */
@@ -653,7 +680,7 @@ export const unrestMax = (n: number) => 1 + UNREST_MAX_FROM.filter((f) => n >= f
 /** Neue Unruhe ankündigen: eigene schwach besetzte Gebiete, Hinterland zuerst, nie die Hauptstadt. Nicht im ersten Gefecht und nicht in der ersten Runde. */
 export function announceUnrest(r: () => number = Math.random) {
   const b = B()!, G = S.G!, P = S.P!;
-  if (G.turn >= b.limit || b.n < UNREST_FROM_BATTLE || G.turn < UNREST_FROM_ROUND) return;
+  if (merkmal()?.ruhig || G.turn >= b.limit || b.n < UNREST_FROM_BATTLE || G.turn < UNREST_FROM_ROUND) return;
   const free = unrestMax(b.n) - b.unrest.length;
   if (free <= 0) return;
   const cand = terrOf(ME).filter((t) => t !== b.capital && G.armies[t]! <= UNREST_ARMIES && !b.unrest.some((u) => u.t === t));
@@ -756,17 +783,24 @@ function landWave(t: number, size: number): boolean {
   let dB = e ? e.verteidigung + (volkOf(run().volk).bergDef && b.terrain[t] === 'berg' ? 1 : 0) : 0;
   if (e) for (const [q, v] of statParts(run(), 'verteidigung')) mods.push({ s: 'd', q, v });
   if (e && dB > e.verteidigung) mods.push({ s: 'd', q: `Berge (${volkOf(run().volk).name})`, v: dB - e.verteidigung });
+  if (defDice(t) < 2) mods.push({ s: 'd', q: `${volkOf(run().volk).name} (nur ein Würfel)` });
   if (e && buildingAt(t, 'festung')) {
     mods.push({ s: 'd', q: 'Festung', v: FESTUNG_DEF });
     dB += FESTUNG_DEF;
     trigger('festung', t, `Festung +${FESTUNG_DEF}`);
+  }
+  const sd = standDef(t);
+  if (sd) {
+    mods.push({ s: 'd', q: merkmal()!.name, v: sd });
+    dB += sd;
+    trigger('verschanzt', t, `${merkmal()!.name} +${sd}`);
   }
   if (e && b.foe.includes('tuerme') && dB > 0) {
     dB--;
     mods.push({ s: 'd', q: 'Belagerungstürme', v: -1 });
   }
   while (a > 0 && d > 0) {
-    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(2, d) }, d6).sort((x, y) => y - x), dd = bump(raw, dB), r = resolve(ad, dd);
+    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(defDice(t), d) }, d6).sort((x, y) => y - x), dd = bump(raw, dB), r = resolve(ad, dd);
     fights.push({ ad, raw, dd, la: r.la, ld: r.ld });
     a -= r.la;
     d -= r.ld;
@@ -879,6 +913,7 @@ export function finishBattle(outcome: Outcome) {
     }
   }
   const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');
+  zaehleGefecht(run(), outcome, b);
   res.progress = progress;
   if (missing().length) res.missing = missingText();
   if (b.pay) res.parts = { ...b.pay };

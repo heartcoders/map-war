@@ -1,7 +1,6 @@
 import { applyInsets, fit } from '../render/camera.ts';
 import { R } from '../render/ctx.ts';
 import { markNames } from '../render/renderer.ts';
-import { skin } from '../skins.ts';
 import { S } from '../state.ts';
 import { updateDocked } from './base.ts';
 
@@ -27,9 +26,8 @@ export function dock() {
   if (!S.P || !S.P.lab) return;
   const scr = screen();
   document.body.dataset.scr = scr;
-  const k = skin.SK.name + scr;
-  if (k !== namesKey) {
-    namesKey = k;
+  if (scr !== namesKey) {
+    namesKey = scr;
     markNames();
   }
   if (scr !== 'game') R.callT = -1;

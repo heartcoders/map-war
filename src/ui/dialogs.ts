@@ -4,7 +4,6 @@ import { demo } from '../core/project.ts';
 import { DSTY, drawFace } from '../dice/faces.ts';
 import { DICE_STYLES, findSet, playerColor, tradeVal, viewer } from '../game/rules.ts';
 import { exportMap, loadPreset } from '../persist.ts';
-import { SK, skin } from '../skins.ts';
 import { S, opt, regMembers } from '../state.ts';
 import * as A from './actions.ts';
 import { pickImage, pickMap } from './files.ts';
@@ -14,20 +13,6 @@ import { abandonRun, openArmy, openOrders } from './run.ts';
 import { logButtons, openLogs } from './logexport.ts';
 
 /* ---------- Dialoge ---------- */
-
-export function openSkins() {
-  const cur = skin.key;
-  void openModal(html`<h3>Design wählen</h3>
-    <p class="mute">Du kannst es jederzeit oben über „Design“ wechseln.</p>
-    <div class="skins">
-      <button class="skinopt ${cur === 'modern' ? 'cur' : ''}" @click=${act(() => A.setSkin('modern'))}>
-        <span class="pv pv-m"><em>Holo</em><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></span><b>Holo</b><small>Hologramm-Lagekarte aus Glas und Neonlicht</small>
-      </button>
-      <button class="skinopt ${cur === 'medieval' ? 'cur' : ''}" @click=${act(() => A.setSkin('medieval'))}>
-        <span class="pv pv-k"><em>Krone</em><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></span><b>Krone</b><small>Nachtblaue Tafeln, Gold und Wappenschilde</small>
-      </button>
-    </div>`);
-}
 
 const facePreview = new Map<string, string>();
 const preview = (k: string, side: 'a' | 'd', fi: number) => {
@@ -105,8 +90,7 @@ export function openMenu() {
         ${inBattle ? html`<button @click=${act(openOrders)}>Befehle</button><button @click=${act(regList)}>Regionen und Boni</button>` : ''}
         ${G?.battle ? logButtons(act) : ''}
         ${S.run.logs?.length ? html`<button @click=${act(openLogs)}>Logs früherer Gefechte</button>` : ''}
-        <button @click=${act(openSkins)}>Design wechseln</button>
-        ${SK().paint && opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
+        ${opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
         <button @click=${act(A.toggleDiceMode)}>Würfel: ${opt.dice === 'table' ? 'echte 3D-Würfel' : 'kompakt im Kasten'}</button>
         ${S.run.stage !== 'over' && S.run.stage !== 'won' ? html`<button @click=${act(abandonRun)}>Feldzug aufgeben</button>` : ''}
         <button @click=${act(A.toTitle)}>Zum Titelbild</button>
@@ -119,8 +103,7 @@ export function openMenu() {
       ${g && G
         ? html`<button @click=${act(openCards)}>Meine Karten</button><button @click=${act(regList)}>Regionen und Boni</button>`
         : ''}
-      <button @click=${act(openSkins)}>Design wechseln</button>
-      ${SK().paint && opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
+      ${opt.dice === 'table' ? html`<button @click=${act(openDiceStyles)}>Deine Würfel: ${DSTY[opt.dstyle] || DSTY.lack}</button>` : ''}
       <button @click=${act(A.toggleDiceMode)}>Würfel: ${opt.dice === 'table' ? 'echte 3D-Würfel' : 'kompakt im Kasten'}</button>
       ${g
         ? html`<button @click=${act(A.toEdit)}>Karte bearbeiten</button>`

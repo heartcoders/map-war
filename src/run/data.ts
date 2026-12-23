@@ -1,4 +1,4 @@
-import type { BossId, BuildingDef, FoeModId, GenClass, GeneralDef, MissionId, Mods, OrderDef, Rarity, RelicDef, StatKey, Stats, Volk, VolkId } from './types.ts';
+import type { BeobArt, BossId, BuildingDef, FoeModId, GenClass, GeneralDef, Merkmal, MerkmalId, MissionId, Mods, OrderDef, Paar, Rarity, ProfilKey, RelicDef, StatKey, Stats, Unlock, Volk, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Inhalte ---------- */
 
@@ -51,6 +51,24 @@ export const PRICE_GROWTH = 0.18;
 
 /** So viele Analyse-Logs vergangener Gefechte bleiben im Run gespeichert */
 export const LOG_KEEP = 5;
+
+/* ---------- Rückschau „Was auffiel“ nach Teilerfolg oder Niederlage ---------- */
+
+/** So viele Beobachtungen zeigt das Ergebnis höchstens */
+export const RUECK_MAX = 2;
+/** So viele Runden muss ein schwaches Freies Land an deins gegrenzt haben */
+export const RUECK_RUNDEN = 3;
+/** So viele Runden ohne Angriff sind erwähnenswert */
+export const RUECK_PASSIV = 2;
+/** Zielgebiet: schwach mit höchstens so vielen Armeen … */
+export const RUECK_SCHWACH = 3;
+/** … und später stark mit mindestens so vielen mehr und dem Mehrfachen davon */
+export const RUECK_PLUS = 4;
+export const RUECK_FAKTOR = 2;
+/** So viele Armeen ohne feindlichen Nachbarn gelten als ungenutzt */
+export const RUECK_RUHEND = 5;
+/** Wie viel eine Beobachtung zählt, malgenommen mit dem Anteil an der Lücke, den sie erklärt */
+export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verpasst: 80, passiv: 60, gewachsen: 50, ruhend: 40 };
 
 /* ---------- Gegner ---------- */
 
@@ -142,21 +160,63 @@ const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angrif
 
 export const VOELKER: Volk[] = [
   {
-    id: 'land', name: 'Landvolk', staerke: '+1 Auswahl bei jeder Beförderung', schwaeche: 'alle Werte leicht unter Durchschnitt', stil: 'Allrounder, Einstieg',
+    id: 'land', name: 'Landvolk', genus: 'n', staerke: '+1 Auswahl bei jeder Beförderung', schwaeche: 'alle Werte leicht unter Durchschnitt', stil: 'Allrounder, Einstieg',
     playable: true, stats: base({ heer: 8, steuern: 0 }), promoExtra: 1,
   },
   {
-    id: 'stein', name: 'Steinvolk', staerke: '+2 Verteidigung, Festungen in Bergen', schwaeche: 'Verschieben nur 1 Gebiet weit', stil: 'Igel: halten, kontern',
+    id: 'stein', name: 'Steinvolk', genus: 'n', staerke: '+2 Verteidigung, Festungen in Bergen', schwaeche: 'Verschieben nur 1 Gebiet weit', stil: 'Igel: halten, kontern',
     playable: true, stats: base({ verteidigung: 2, beweglichkeit: 1 }), bergDef: 1,
   },
-  { id: 'steppe', name: 'Steppenreiter', staerke: 'Angriff nach Verschieben erlaubt, +1 Angriff im Flachland', schwaeche: '−1 Verteidigung überall', stil: 'schnelle Vorstöße', playable: false, stats: base() },
-  { id: 'asche', name: 'Aschenhorde', staerke: '+50 % Nachschub', schwaeche: 'Verteidiger würfeln mit nur 1 Würfel', stil: 'Masse, Druck, Verluste egal', playable: false, stats: base() },
-  { id: 'hain', name: 'Hainhüter', staerke: 'jede Armee zählt im Wald doppelt', schwaeche: '−50 % Nachschub', stil: 'wenige, starke Stapel', playable: false, stats: base() },
-  { id: 'silber', name: 'Silberbund', staerke: '+30 % Gold, Söldner 50 % billiger', schwaeche: '−1 Angriff mit eigenen Armeen', stil: 'Wirtschaft, Söldner-Builds', playable: false, stats: base() },
-  { id: 'toten', name: 'Totenschwur', staerke: 'besiegte Gegner werden zu eigenen Armeen', schwaeche: 'kein normaler Nachschub', stil: 'Schneeball innerhalb des Gefechts', playable: false, stats: base() },
-  { id: 'kueste', name: 'Küstenfahrer', staerke: 'Angriffe über Seewege, Küste +1 Verteidigung', schwaeche: 'Binnengebiete −1 Verteidigung', stil: 'Inselspringen, Flanken', playable: false, stats: base() },
+  { id: 'steppe', name: 'Steppenreiter', genus: 'pl', staerke: 'Angriff nach Verschieben erlaubt, +1 Angriff im Flachland', schwaeche: '−1 Verteidigung überall', stil: 'schnelle Vorstöße', playable: false, stats: base() },
+  { id: 'asche', name: 'Aschenhorde', genus: 'f', staerke: '+50 % Nachschub', schwaeche: 'Verteidiger würfeln mit nur 1 Würfel', stil: 'Masse, Druck, Verluste egal', playable: true, stats: base(), nachMul: 1.5, defDice: 1 },
+  { id: 'hain', name: 'Hainhüter', genus: 'pl', staerke: 'jede Armee zählt im Wald doppelt', schwaeche: '−50 % Nachschub', stil: 'wenige, starke Stapel', playable: false, stats: base() },
+  { id: 'silber', name: 'Silberbund', genus: 'm', staerke: '+30 % Gold, Söldner 50 % billiger', schwaeche: '−1 Angriff mit eigenen Armeen', stil: 'Wirtschaft, Söldner-Builds', playable: false, stats: base() },
+  { id: 'toten', name: 'Totenschwur', genus: 'm', staerke: 'besiegte Gegner werden zu eigenen Armeen', schwaeche: 'kein normaler Nachschub', stil: 'Schneeball innerhalb des Gefechts', playable: false, stats: base() },
+  { id: 'kueste', name: 'Küstenfahrer', genus: 'pl', staerke: 'Angriffe über Seewege, Küste +1 Verteidigung', schwaeche: 'Binnengebiete −1 Verteidigung', stil: 'Inselspringen, Flanken', playable: false, stats: base() },
 ];
 export const volkOf = (id: VolkId) => VOELKER.find((v) => v.id === id)!;
+
+/* ---------- Merkmale: werden vor dem Run mit einem Volk zum Paar ---------- */
+
+/** So viele Paare stehen vor einem Run zur Wahl */
+export const PAARE = 3;
+/** Beritten: zusätzliche Verschiebungen je Zug und Nachteil Heeresgröße */
+export const BERITTEN_MOVES = 1;
+export const BERITTEN_HEER = -2;
+/** Plündernd: Faktor auf die Beute je Eroberung */
+export const PLUENDERND_BEUTE = 2;
+/** Tollkühn: Bonus auf den höchsten Angriffswürfel in Unterzahl und Nachteil Verteidigung */
+export const TOLLKUEHN_TOP = 1;
+export const TOLLKUEHN_DEF = -1;
+/** Wachsam: Nachteil Nachschub */
+export const WACHSAM_NACH = -1;
+/** Verschanzt: Verteidigung für Gebiete, die nicht angegriffen haben, und Nachteil Beweglichkeit */
+export const VERSCHANZT_DEF = 1;
+export const VERSCHANZT_BEWEG = -1;
+/** Baumeisterlich: zusätzliche Plätze für Bauten und Relikte */
+export const BAUMEISTER_BAU = 1;
+export const BAUMEISTER_RELIKT = -1;
+
+export const MERKMALE: Merkmal[] = [
+  { id: 'beritten', name: 'Beritten', staerke: 'eine Verschiebung mehr pro Zug', schwaeche: '−2 Heeresgröße', stil: 'schnell umgruppieren', moves: BERITTEN_MOVES, mods: { stats: { heer: BERITTEN_HEER } } },
+  { id: 'pluendernd', name: 'Plündernd', staerke: 'doppelte Beute je Eroberung', schwaeche: 'kein Gold für gehaltene Gebiete am Gefechtsende', stil: 'viel erobern, wenig halten', beute: PLUENDERND_BEUTE, ohneLand: true },
+  { id: 'tollkuehn', name: 'Tollkühn', staerke: 'in Unterzahl +1 auf den höchsten Würfel', schwaeche: '−1 Verteidigung', stil: 'starke Gegner angreifen', uzTop: TOLLKUEHN_TOP, mods: { stats: { verteidigung: TOLLKUEHN_DEF } } },
+  { id: 'wachsam', name: 'Wachsam', staerke: 'Unruhe bricht nie aus', schwaeche: '−1 Nachschub', stil: 'Hinterland dünn besetzen', ruhig: true, mods: { stats: { nachschub: WACHSAM_NACH } } },
+  { id: 'verschanzt', name: 'Verschanzt', staerke: '+1 Verteidigung bis zu deinem nächsten Zug für Gebiete, die nicht angegriffen haben', schwaeche: '−1 Beweglichkeit', stil: 'Grenzen halten', standDef: VERSCHANZT_DEF, mods: { stats: { beweglichkeit: VERSCHANZT_BEWEG } } },
+  { id: 'baumeisterlich', name: 'Baumeisterlich', staerke: 'beginnt mit einem zufälligen Bau, +1 Platz für Bauten', schwaeche: '1 Platz weniger für Relikte', stil: 'auf Bauten setzen', startBau: true, bauPlatz: BAUMEISTER_BAU, reliktPlatz: BAUMEISTER_RELIKT },
+];
+export const merkmalOf = (id?: MerkmalId) => MERKMALE.find((m) => m.id === id);
+
+/** Nie im Angebot: Das Steinvolk hat schon Beweglichkeit 1, der Nachteil von „Verschanzt“ bliebe wirkungslos. */
+export const PAAR_NIE: Pick<Paar, 'volk' | 'merkmal'>[] = [{ volk: 'stein', merkmal: 'verschanzt' }];
+export const paarErlaubt = (volk: VolkId, merkmal: MerkmalId) => !PAAR_NIE.some((p) => p.volk === volk && p.merkmal === merkmal);
+
+const ENDUNG = { m: 'er', f: 'e', n: 'es', pl: 'e' } as const;
+/** Name aus Merkmal und Volk mit richtiger Endung, z. B. „Berittenes Steinvolk“; ohne Merkmal nur das Volk */
+export function paarName(volk: VolkId, merkmal?: MerkmalId) {
+  const v = volkOf(volk), m = merkmalOf(merkmal);
+  return m ? `${m.name}${ENDUNG[v.genus]} ${v.name}` : v.name;
+}
 
 export const CLASS_NAMES: Record<GenClass, string> = { ritter: 'Ritter', schuetzen: 'Schützen', taktiker: 'Taktiker', pluenderer: 'Plünderer', magier: 'Magier' };
 
@@ -304,3 +364,25 @@ export const PFLICHT_TEXT = 'Pflichtmission: Wer sie verfehlt, verliert den Run.
 /** Muss die Mission in diesem Gefecht gelingen? */
 export const isPflicht = (n: number, len: number) => isBoss(n, len) || isElite(n, len);
 
+
+/* ---------- Freischaltungen über Runs: nur Abwechslung, nie dauerhafte Stärke ---------- */
+
+/** Beschriftung der Fortschritte, z. B. „Eroberungen 18/25“ */
+export const PROFIL_NAMES: Record<ProfilKey, string> = {
+  runs: 'Feldzüge beendet', gefechte: 'Gefechte überstanden', missionen: 'Missionen erfüllt', eroberungen: 'Eroberungen',
+  unterzahl: 'Eroberungen in Unterzahl', elite: 'Elitegegner besiegt', boss: 'Bosse besiegt', weit: 'Weitestes Gefecht',
+};
+/** Alles, was hier nicht steht, ist von Anfang an verfügbar. */
+export const UNLOCKS: Unlock[] = [
+  { key: 'runs', n: 1, text: 'Beende deinen ersten Feldzug, egal wie', lohn: [{ art: 'relic', id: 'altekarte' }] },
+  { key: 'unterzahl', n: 5, text: 'Erobere insgesamt 5 Gebiete in Unterzahl', lohn: [{ art: 'merkmal', id: 'tollkuehn' }] },
+  { key: 'unterzahl', n: 10, text: 'Erobere insgesamt 10 Gebiete in Unterzahl', lohn: [{ art: 'relic', id: 'davidskrone' }] },
+  { key: 'eroberungen', n: 25, text: 'Erobere insgesamt 25 Gebiete', lohn: [{ art: 'relic', id: 'blutbanner' }] },
+  { key: 'missionen', n: 5, text: 'Erfülle insgesamt 5 Missionen', lohn: [{ art: 'relic', id: 'kronbanner' }] },
+  { key: 'gefechte', n: 10, text: 'Überstehe insgesamt 10 Gefechte', lohn: [{ art: 'merkmal', id: 'verschanzt' }] },
+  { key: 'weit', n: 5, text: 'Erreiche Gefecht 5', lohn: [{ art: 'building', id: 'festung' }, { art: 'merkmal', id: 'baumeisterlich' }] },
+  { key: 'elite', n: 1, text: 'Besiege einen Elitegegner', lohn: [{ art: 'relic', id: 'blutpakt' }] },
+  { key: 'boss', n: 1, text: 'Besiege den ersten Boss', lohn: [{ art: 'volk', id: 'asche' }] },
+];
+/** So viele nächste Ziele nennt der Endbildschirm */
+export const ZIELE_MAX = 2;

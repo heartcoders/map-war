@@ -1,9 +1,9 @@
 import { playerColor, targetSet } from '../game/rules.ts';
-import { S, flags, isGame, view } from '../state.ts';
+import { S, flags, isGame, regionView, view } from '../state.ts';
 import { hex, mixc, type RGB } from '../util.ts';
 import { R } from './ctx.ts';
 
-/* ---------- Vektorgrenzen (Krone-Design) ---------- */
+/* ---------- Vektorgrenzen ---------- */
 
 type Loops = Map<number, number[][]>;
 
@@ -90,6 +90,9 @@ export function addLoops(path: Path2D, loops: number[][]) {
   }
 }
 
+/** Farben der Ansicht „Regionen“: untereinander und von den meisten Wappenfarben klar verschieden */
+const REGION_COLS: RGB[] = [[38, 170, 165], [205, 80, 150], [235, 150, 60], [125, 120, 215], [150, 190, 70]];
+
 let VEC: { terr: Path2D[]; prov: Path2D; coast: Path2D } | null = null;
 let realmP = new Map<number, Path2D>(), realmKey = '';
 
@@ -111,7 +114,7 @@ function ensureVec() {
     VEC = { terr, prov, coast };
     realmKey = '';
   }
-  const G = S.G, game = isGame(), key = game ? 'g' + G!.owner.join() : 'e' + T.map((t) => t.region).join();
+  const G = S.G, byReg = regionView(), game = isGame() && !byReg, key = byReg ? 'r' + T.map((t) => t.region).join() : game ? 'g' + G!.owner.join() : 'e' + T.map((t) => t.region).join();
   if (key !== realmKey) {
     realmKey = key;
     const realm = new Int16Array(T.length);
@@ -156,15 +159,16 @@ export function selPair(): [number, number] {
   return [S.sel, S.pick >= 0 ? S.pick : S.paintT];
 }
 
-/** Farbe eines Reichs: Spieler in der Partie, Region in der Werkstatt. */
+/** Farbe eines Reichs: Spieler in der Partie, Region in der Werkstatt und in der Ansicht „Regionen“. */
 export function realmColor(r: number): RGB {
   const P = S.P!;
+  if (regionView()) return REGION_COLS[r % REGION_COLS.length] ?? [150, 150, 150];
   if (isGame()) return hex(playerColor(r));
   return r >= 0 && P.R[r] ? hex(P.R[r]!.color) : [150, 150, 150];
 }
 
 export function drawVec() {
-  const C = R.C, V = ensureVec(), s = view.s, tg = targetSet(), [s1, s2] = selPair(), css = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const C = R.C, V = ensureVec(), byReg = regionView(), s = view.s, tg = targetSet(), [s1, s2] = selPair(), css = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   C.lineJoin = 'round';
   C.globalCompositeOperation = 'multiply';
   C.globalAlpha = 0.45;
@@ -174,6 +178,12 @@ export function drawVec() {
   }
   C.globalAlpha = 1;
   C.globalCompositeOperation = 'source-over';
+  // Ansicht „Regionen“: kräftiger färben, damit das Gelände die Farben nicht verfälscht
+  if (byReg)
+    for (const [r, p] of realmP) {
+      C.fillStyle = css(realmColor(r), 0.34);
+      C.fill(p);
+    }
   for (const t of tg)
     if (V.terr[t]) {
       C.fillStyle = 'rgba(255,246,214,.2)';
@@ -184,10 +194,10 @@ export function drawVec() {
       C.fillStyle = 'rgba(255,246,214,.3)';
       C.fill(V.terr[t]!);
     }
-  C.strokeStyle = 'rgba(22,15,8,.24)';
+  C.strokeStyle = byReg ? 'rgba(22,15,8,.5)' : 'rgba(22,15,8,.24)';
   C.lineWidth = 1.1 / s;
   C.stroke(V.prov);
-  const band = Math.max(2.2, Math.min(5, 2.4 * s + 1.4)) / s;
+  const band = (Math.max(2.2, Math.min(5, 2.4 * s + 1.4)) * (byReg ? 1.25 : 1)) / s;
   for (const [r, p] of realmP) {
     const c = realmColor(r), li = mixc(c, 0.35, 255), dk = mixc(c, 0.18, 0);
     C.save();

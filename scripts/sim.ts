@@ -6,7 +6,8 @@
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
  *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung] [--missionen]
- *   bun scripts/sim.ts --run [--seeds 200] [--volk land]
+ *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu] [--merkmal beritten]
+ *   bun scripts/sim.ts --paare [--seeds 200]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
  *   Mission zufällig, in Elitegefechten Halten, wenn angeboten;
@@ -15,6 +16,10 @@
  *   Bauten setzt der Bot automatisch; bei voller Reliktleiste kauft er keine neuen Relikte.
  *   Am Ende: wie oft Relikte und Bauten ausgelöst haben und in wie vielen Runs sie dabei waren.
  *
+ * --profil alles (Standard): alles freigeschaltet. --profil neu: jeder Run beginnt mit einem leeren Profil wie beim ersten Spielen,
+ *   Freischaltungen gelten ab dem Moment, in dem die Bedingung erfüllt ist.
+ * --merkmal gibt dem Volk ein Merkmal (Standard: keins), auch ohne --run. --paare spielt ganze Runs mit allen erlaubten Paaren aus Volk und Merkmal
+ *   bis zum Boss von Akt 1 und markiert starke Ausreißer gegenüber dem Durchschnitt aller Paare.
  * --proc k verteilt die Seeds auf k Prozesse (gleiches Ergebnis, nur schneller); --from s beginnt bei Seed s.
  * „Hauptst. R1/R2“: Anteil der Gefechte, in denen die Hauptstadt in dieser Runde fällt.
  * „Wechsel“: durchschnittliche Besitzerwechsel je Gebiet im Gefecht.
@@ -24,11 +29,12 @@
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
-import { RUN_LENGTH, UNREST_NEED, actRange, isPflicht } from '../src/run/data.ts';
+import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, actRange, isPflicht, merkmalOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
-import { afterResult, buy, canBuy, chooseMission, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
+import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
+import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
-import type { MissionId, Outcome, VolkId } from '../src/run/types.ts';
+import type { MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
@@ -36,7 +42,16 @@ const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1]! : d;
 };
-const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), VOLK = arg('volk', 'land') as VolkId, BOT = arg('bot', 'halter'), MISSION = arg('mission', '') as MissionId | '', PROMO = !process.argv.includes('--ohne-befoerderung');
+const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), BOT = arg('bot', 'halter'), PROFIL = arg('profil', 'alles'), MISSION = arg('mission', '') as MissionId | '', PROMO = !process.argv.includes('--ohne-befoerderung');
+
+let VOLK = arg('volk', 'land') as VolkId, MERKMAL = arg('merkmal', '') as MerkmalId | '';
+if (MERKMAL && !merkmalOf(MERKMAL)) throw new Error(`Merkmal ${MERKMAL} gibt es nicht`);
+
+/** Volk und Merkmal festlegen; ohne --merkmal wie ein alter Run */
+function start(run: Run, r: () => number) {
+  if (!MERKMAL) return chooseVolk(run, VOLK, r);
+  choosePaar(run, { volk: VOLK, merkmal: MERKMAL, ...(merkmalOf(MERKMAL)!.startBau ? { bau: BUILDINGS[(r() * BUILDINGS.length) | 0]!.id } : {}) }, r);
+}
 
 opt.dice = 'tray';
 
@@ -173,7 +188,7 @@ async function botTurn() {
     const v = G.armies[t]! - 1;
     G.armies[t] = 1;
     G.armies[R[0]!]! += v;
-    break;
+    if (--B.moves <= 0) break;
   }
   endTurn();
 }
@@ -219,8 +234,9 @@ interface One {
 async function play(n: number, seed: number): Promise<One | null> {
   // Alles Zufällige im Gefecht hängt am Seed, damit Läufe vergleichbar sind
   Math.random = rng(seed * 7919 + n);
+  setProfil(PROFIL === 'neu' ? neuesProfil() : allesFrei());
   const run = (S.run = newRun(seed));
-  chooseVolk(run, VOLK, rng(seed));
+  start(run, rng(seed));
   run.n = n;
   // Beförderungen der bisherigen Gefechte, zufällig gewählt
   if (PROMO)
@@ -276,10 +292,11 @@ function owned(run: Run) {
   for (const id of new Set([...run.relics.map((r) => r.id), ...run.buildings])) OWNED[id] = (OWNED[id] || 0) + 1;
 }
 
-async function playRun(seed: number): Promise<RunOut> {
+async function playRun(seed: number, bis = Infinity): Promise<RunOut> {
   Math.random = rng(seed * 7919 + 1);
+  setProfil(PROFIL === 'neu' ? neuesProfil() : allesFrei());
   const r = rng(seed * 104729 + 3), run = (S.run = newRun(seed));
-  chooseVolk(run, VOLK, r);
+  start(run, r);
   const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false, fair: [] };
   for (;;) {
     out.reached = run.n;
@@ -299,11 +316,48 @@ async function playRun(seed: number): Promise<RunOut> {
     const k = shopBot(run);
     if (run.n < 5) out.bought5 += k;
     leaveShop(run, r);
+    if (run.n > bis) return { ...out, reached: run.n };
   }
 }
 
+/* ---------- Alle Paare aus Volk und Merkmal (--paare) ---------- */
+
+if (process.argv.includes('--paare')) {
+  const paare = VOELKER.filter((v) => v.playable).flatMap((v) => MERKMALE.filter((m) => paarErlaubt(v.id, m.id)).map((m) => ({ v: v.id, m: m.id })));
+  const parts = await spread(async () => {
+    const out: RunOut[][] = [];
+    for (const { v, m } of paare) {
+      VOLK = v;
+      MERKMAL = m;
+      const L: RunOut[] = [];
+      for (let s = FROM; s < FROM + SEEDS; s++) L.push(await playRun(s, actRange(0, RUN_LENGTH)[1]));
+      out.push(L);
+    }
+    return out;
+  });
+  if (RAW) await raw(parts[0]);
+  const rows = paare.map(({ v, m }, i) => {
+    const ok = parts.flatMap((p) => p[i]!).filter((x) => !x.stuck), N = ok.length, gold = ok.flatMap((x) => x.gold).filter((g) => g.n <= actRange(0, RUN_LENGTH)[1]);
+    return {
+      name: paarName(v, m), N, g5: ok.filter((x) => x.reached >= 5).length / N, boss: ok.filter((x) => x.reached > 10).length / N,
+      gold: gold.reduce((a, g) => a + g.g, 0) / Math.max(1, gold.length),
+    };
+  });
+  // Ausreißer: weiter als AUS Standardabweichungen des Stichprobenfehlers und mindestens um die Hälfte über oder unter dem Durchschnitt
+  const AUS = 3, mark = (k: 'g5' | 'boss') => {
+    const mw = rows.reduce((a, r) => a + r[k], 0) / rows.length;
+    return (r: (typeof rows)[number]) => (Math.abs(r[k] - mw) > AUS * Math.sqrt((mw * (1 - mw)) / r.N) && (r[k] > mw * 1.5 || r[k] < mw / 1.5) ? (r[k] > mw ? ' ▲' : ' ▼') : '  ');
+  };
+  const m5 = mark('g5'), mB = mark('boss');
+  console.log(`Alle Paare, Bot ${BOT}, Profil ${PROFIL}: ${SEEDS} Seeds je Paar (▲/▼ starker Ausreißer)\n`);
+  console.log(`${'Paar'.padEnd(34)} | Gefecht 5 erreicht | Boss 10 besiegt | Gold Akt 1`);
+  for (const r of rows) console.log(`${r.name.padEnd(34)} | ${(pct1(r.g5, 1) + m5(r)).padStart(18)} | ${(pct1(r.boss, 1) + mB(r)).padStart(15)} | ${num(r.gold)}`);
+  Math.random = realRandom;
+  process.exit(0);
+}
+
 if (process.argv.includes('--run')) {
-  if (!RAW) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}, Bot ${BOT}, Beförderung zufällig, Shop: billigstes Angebot\n`);
+  if (!RAW) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}${MERKMAL ? `, Merkmal ${MERKMAL}` : ''}, Bot ${BOT}, Profil ${PROFIL}, Beförderung zufällig, Shop: billigstes Angebot\n`);
   const runs: RunOut[] = [];
   const add = (to: Record<string, number>, from: Record<string, number>) => Object.entries(from).forEach(([k, v]) => (to[k] = (to[k] || 0) + v));
   const parts = await spread(async () => {
@@ -354,7 +408,7 @@ const parts = await spread(async () => {
   return out;
 });
 if (RAW) await raw(parts[0]);
-console.log(`Kronenfeldzug-Simulation: ${SEEDS} Seeds je Gefecht, Volk ${VOLK}, Bot ${BOT}, ohne Shop, ${PROMO ? 'mit n−1 zufälligen Beförderungen' : 'ohne Beförderung'}\n`);
+console.log(`Kronenfeldzug-Simulation: ${SEEDS} Seeds je Gefecht, Volk ${VOLK}${MERKMAL ? `, Merkmal ${MERKMAL}` : ''}, Bot ${BOT}, ohne Shop, ${PROMO ? 'mit n−1 zufälligen Beförderungen' : 'ohne Beförderung'}\n`);
 console.log('Gefecht |   Sieg |   Teil | Niederl. | Überstanden | Gold Gefecht | Missionsbonus | Gold gesamt | Gold im Sieg | Hauptst. R1 | Hauptst. R2 | Wechsel | Abbrüche');
 console.log('------- | ------ | ------ | -------- | ----------- | ------------ | ------------- | ----------- | ------------ | ----------- | ----------- | ------- | --------');
 const all: One[] = [];

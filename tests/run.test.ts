@@ -1031,6 +1031,18 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
 });
 
 describe('Kronenfeldzug: Analyse-Log', () => {
+  test('Rückschau steht im Ergebnis, im Text und in den Daten', () => {
+    const { G, B } = battleFor(7, 1, 'land', { id: 'landnahme', target: 9 });
+    G.turn = TURN_LIMIT;
+    // Zwei Runden Stand ohne einen Angriff
+    B.rep!.ev.push({ ...B.rep!.ev.find((e) => e.k === 'stand')!, r: 2 });
+    finishBattle('teil');
+    const L = B.rep!.end!.auffiel!;
+    expect(L[0]!.m).toBe('Du hast in 2 von 2 Runden nicht angegriffen.');
+    for (const b of L) expect(reportText(B.rep!)).toContain(`Was auffiel: ${b.m}`);
+    expect(JSON.parse(reportFile(B.rep!).split(JSON_MARK)[1]!).end.auffiel).toEqual(L);
+  });
+
   /** Gefecht n mit festem Seed von der KI zu Ende spielen lassen */
   const playSeeded = async (n: number, seed = 1) => {
     const real = Math.random;
