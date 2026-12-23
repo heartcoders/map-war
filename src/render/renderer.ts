@@ -294,6 +294,35 @@ function drawArrows(Sx: (t: number) => [number, number], L: Ev[]) {
   }
 }
 
+/** Abstand der Bilder für ruhige Daueranimationen in ms (etwa 12 Bilder pro Sekunde, schont den Akku) */
+const AMBIENT_MS = 80;
+/** Schraffur der Zielregion: Linienabstand und -breite in Bildschirmpunkten, Deckkraft von/bis, Dauer eines Schimmers in Sekunden */
+const HATCH = { gap: 11, w: 4, lo: 0.08, hi: 0.12, dur: 7 };
+
+/** Leichte goldene Schraffur in der Zielregion mit langsam wanderndem Schimmer. Liegt fest auf der Karte, erwartet Kartenkoordinaten. */
+function hatch(p: Path2D, now: number) {
+  const C = R.C, { W, H } = S.P!, L = W + H, gap = HATCH.gap / view.s, col = (a: number) => `rgba(255,224,138,${a})`;
+  C.save();
+  C.clip(p);
+  // Der Schimmer läuft quer zu den Linien über die ganze Karte
+  const g = C.createLinearGradient(0, 0, L / 2, L / 2), q = reduced ? 0.5 : (now / 1000 / HATCH.dur) % 1;
+  for (let i = 0; i <= 12; i++) {
+    const x = i / 12, d = Math.abs(((x * 2 - q + 1.5) % 1) - 0.5);
+    g.addColorStop(x, col(reduced ? (HATCH.lo + HATCH.hi) / 2 : HATCH.lo + (HATCH.hi - HATCH.lo) * Math.max(0, 1 - d * 4)));
+  }
+  C.beginPath();
+  for (let k = gap; k < L; k += gap) {
+    C.moveTo(k, 0);
+    C.lineTo(k - H, H);
+  }
+  C.setLineDash([]);
+  C.lineWidth = HATCH.w / view.s;
+  C.strokeStyle = g;
+  C.stroke();
+  C.restore();
+  if (!reduced && !S.G!.over) flags.ambient = true;
+}
+
 /** Bis wann (performance.now) die fehlenden Gebiete der Zielregion hervorgehoben werden */
 let showMissing = 0;
 export function highlightMissing(ms: number) {
@@ -331,6 +360,7 @@ function regionMarks(now: number) {
       line(reg[i], r.color, 3.5);
     });
   if (ziel >= 0) {
+    if (reg[ziel]) hatch(reg[ziel], now);
     C.globalAlpha = 0.35;
     line(reg[ziel], SK().ink, 3.5);
     C.globalAlpha = 1;
@@ -402,7 +432,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
   const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('zoom')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
   LBL.length = 0;
   zoomBox = zr && zr.width ? { left: zr.left - cr.left, top: zr.top - cr.top, bottom: zr.bottom - cr.top } : null;
-  if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.dirty = true;
+  if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.ambient = true;
   C.save();
   // Kleine Bildschirme: kurze Beschriftungen
   const small = R.cv.clientWidth < 480, ws = B.waves.length && !G.over ? nextWaveSize() : 0;
@@ -518,7 +548,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
 }
 
 export function draw(now: number) {
-  flags.dirty = false;
+  flags.dirty = flags.ambient = false;
   const cv = R.cv, C = R.C, dpr = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
@@ -718,7 +748,7 @@ export function draw(now: number) {
       C.globalAlpha = 1;
       flags.dirty = true;
     }
-    if (!reduced && human && G!.sel >= 0) flags.dirty = true;
+    if (!reduced && human && G!.sel >= 0 && !sk.paint) flags.dirty = true;
   } else if (S.mode === 'edit' && !S.titleOn && !sk.paint && !P.raw) {
     C.lineJoin = 'round';
     for (const t of alive()) {
@@ -796,9 +826,13 @@ let looping = false;
 export function startLoop() {
   if (looping) return;
   looping = true;
+  let last = 0;
   const loop = (now: number) => {
     stepCam(now);
-    if (flags.dirty) draw(now);
+    if (flags.dirty || (flags.ambient && now - last >= AMBIENT_MS)) {
+      last = now;
+      draw(now);
+    }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

@@ -64,6 +64,8 @@ export const INS = { il: 0, ir: 0, ib: 0, it: 44 };
 /** Neuzeichnen-Markierungen für den Renderer. */
 export const flags = {
   dirty: true,
+  /** Ruhige Daueranimation (Schimmer, Wellen, Unruhe): wird nur alle AMBIENT_MS neu gezeichnet */
+  ambient: false,
   ovDirty: true,
   namesDirty: true,
   vecDirty: true,
