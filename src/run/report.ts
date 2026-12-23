@@ -242,6 +242,7 @@ const endLines = (e: RepEnd) => [
   `Mission: ${e.mission}`,
   `Auszahlung: ${e.auszahlung.map(([l, v]) => `${l} ${sg(v)}`).join(', ')} = ${e.summe} Gold${e.relikt ? `, Relikt ${e.relikt}` : ''}`,
   `Gold nachher: ${e.gold}`,
+  ...(e.auffiel ?? []).map((b) => `Was auffiel: ${b.m}`),
 ];
 
 /** Bericht als lesbarer Text: Kopf, eine Zeile je Ereignis, Ende */
