@@ -7,6 +7,7 @@ export type Stats = Record<StatKey, number>;
 export type Rarity = 0 | 1 | 2 | 3;
 export type Terrain = 'flach' | 'wald' | 'berg';
 export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' | 'toten' | 'kueste';
+export type MerkmalId = 'beritten' | 'pluendernd' | 'tollkuehn' | 'wachsam' | 'verschanzt' | 'baumeisterlich';
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
 export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
 export type BossId = 'kriegsherr';
@@ -18,6 +19,8 @@ export type Outcome = 'sieg' | 'teil' | 'niederlage';
 export interface Volk {
   id: VolkId;
   name: string;
+  /** Grammatik für zusammengesetzte Namen: der, die, das oder Mehrzahl */
+  genus: 'm' | 'f' | 'n' | 'pl';
   staerke: string;
   schwaeche: string;
   stil: string;
@@ -32,6 +35,41 @@ export interface Volk {
   nachMul?: number;
   /** Höchstzahl der Verteidigungswürfel (sonst 2) */
   defDice?: number;
+}
+
+/** Zweite Hälfte der Wahl vor dem Run: gilt mit jedem Volk */
+export interface Merkmal {
+  id: MerkmalId;
+  /** Eigenschaftswort ohne Endung, z. B. „Tollkühn“ */
+  name: string;
+  staerke: string;
+  schwaeche: string;
+  stil: string;
+  mods?: Mods;
+  /** Zusätzliche Verschiebungen je Zug */
+  moves?: number;
+  /** Faktor auf die ganze Beute je Eroberung */
+  beute?: number;
+  /** Kein Gebietsgold am Gefechtsende, auch nicht durch Relikte */
+  ohneLand?: boolean;
+  /** In Unterzahl: Bonus auf den höchsten Angriffswürfel */
+  uzTop?: number;
+  /** Unruhe bricht nie aus */
+  ruhig?: boolean;
+  /** Verteidigung für Gebiete, die in diesem Zug nicht angegriffen haben, bis zu deinem nächsten Zug */
+  standDef?: number;
+  /** Zufälliger Bau zum Start */
+  startBau?: boolean;
+  /** Zusätzliche Plätze (negativ: weniger) */
+  bauPlatz?: number;
+  reliktPlatz?: number;
+}
+
+/** Angebot vor dem Run: Volk und Merkmal, bei „Baumeisterlich“ mit dem ausgelosten Bau */
+export interface Paar {
+  volk: VolkId;
+  merkmal: MerkmalId;
+  bau?: string;
 }
 
 /** Wirkung eines Relikts oder Set-Bonus auf die Werte. */
@@ -195,7 +233,7 @@ export interface Pay {
 export type ProfilKey = 'runs' | 'gefechte' | 'missionen' | 'eroberungen' | 'unterzahl' | 'elite' | 'boss' | 'weit';
 /** Was eine Freischaltung bringt */
 export interface Lohn {
-  art: 'relic' | 'building' | 'volk';
+  art: 'relic' | 'building' | 'volk' | 'merkmal';
   id: string;
 }
 export interface Unlock {
@@ -221,6 +259,10 @@ export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'sho
 export interface Run {
   seed: number;
   volk: VolkId;
+  /** Fehlt in alten Spielständen: Run ohne Merkmal */
+  merkmal?: MerkmalId;
+  /** Drei Paare zur Wahl vor dem Run, damit Neuladen nicht neu würfelt */
+  wahl?: Paar[];
   /** Nummer des aktuellen oder nächsten Gefechts (ab 1) */
   n: number;
   length: number;
@@ -274,6 +316,8 @@ export interface RepHead {
   boss: string | null;
   karte: string;
   volk: string;
+  /** Merkmal mit Wirkung (fehlt in alten Logs) */
+  merkmal?: string;
   /** Wirksame Werte zu Beginn */
   werte: Record<StatKey | 'rerolls' | 'storms', number>;
   gold: number;
@@ -385,6 +429,8 @@ export interface Battle {
   rep?: Report;
   /** Schwierigkeitsfaktor für den Nachschub der KI */
   diff: number;
+  /** Gebiete, die in deinem letzten Zug angegriffen haben (Verschanzt) */
+  angriffe?: number[];
   /** Verbleibende Verschiebungen in diesem Zug */
   moves: number;
   /** Neuwürfe in diesem Zug übrig */

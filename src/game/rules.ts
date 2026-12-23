@@ -353,7 +353,7 @@ export function fortify() {
   log(`${G.players[G.cur]!.name} verlegt ${v} nach ${S.P!.T[G.tgt]!.name}`, false);
   if (G.battle && --G.battle.moves > 0) {
     G.sel = G.tgt = -1;
-    bus.toast('Gewaltmarsch: du darfst noch einmal verschieben');
+    bus.toast(`Du darfst noch ${G.battle.moves > 1 ? `${G.battle.moves}-mal` : 'einmal'} verschieben`);
     redraw();
     bus.dock();
     bus.save();

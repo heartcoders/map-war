@@ -6,7 +6,7 @@ import type { Game, Roll } from '../types.ts';
 import { reduced, shuffle } from '../util.ts';
 import {
   AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
-  FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, orderOf, volkOf,
+  FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
@@ -378,6 +378,12 @@ export function ambushed(a: number, d: number) {
 /** Höchstzahl der Würfel, mit denen Gebiet t verteidigt (Aschenhorde: nur einer) */
 export const defDice = (t: number) => (B() && S.G!.owner[t] === ME ? (volkOf(run().volk).defDice ?? 2) : 2);
 
+/** Merkmal des laufenden Runs, undefined ohne Merkmal */
+const merkmal = () => merkmalOf(run().merkmal);
+
+/** Verschanzt: Bonus für ein eigenes Gebiet, das seit deinem letzten Zugbeginn nicht angegriffen hat */
+export const standDef = (t: number) => (B() && S.G!.owner[t] === ME && !B()!.angriffe?.includes(t) ? (merkmal()?.standDef ?? 0) : 0);
+
 /** +k auf die k höchsten Würfel (1 bis 6), negativ entsprechend. */
 export function bump(dice: number[], k: number) {
   const out = dice.slice();
@@ -448,8 +454,14 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
   if (G.owner[a] === ME) {
     aB += e.angriff;
     for (const [q, n] of statParts(R, 'angriff')) note('a', q, n);
-    const uz = underdog(a, d), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
+    if (!(b.angriffe ||= []).includes(a)) b.angriffe.push(a);
+    const uz = underdog(a, d), mm = merkmal(), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
     if (uz) {
+      if (mm?.uzTop) {
+        top += mm.uzTop;
+        trigger(mm.id, a, `${mm.name} +${mm.uzTop}`);
+        note('a', mm.name, mm.uzTop);
+      }
       // Schleuder: Stufe I +1 auf den höchsten Würfel, ab Stufe II auf alle
       if (sl === 1) top++;
       else all += Math.max(0, sl - 1);
@@ -506,6 +518,12 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
       dB += FESTUNG_DEF;
       trigger('festung', d, `Festung +${FESTUNG_DEF}`);
       note('d', 'Festung', FESTUNG_DEF);
+    }
+    const sd = standDef(d);
+    if (sd) {
+      dB += sd;
+      trigger('verschanzt', d, `${merkmal()!.name} +${sd}`);
+      note('d', merkmal()!.name, sd);
     }
     // Belagerungstürme: deine Verteidigungsboni zählen 1 weniger
     if (b.foe.includes('tuerme') && dB > 0) {
@@ -619,7 +637,8 @@ export function onBeginTurn(p: number) {
   if (b) repIncome(p, incomeParts(p));
   if (!b || p !== ME) return;
   payOccupation();
-  b.moves = 1;
+  b.moves = 1 + (merkmal()?.moves ?? 0);
+  b.angriffe = [];
   b.rerolls = eff(run()).rerolls;
   b.uzAt = undefined;
   b.mut = 0;
@@ -632,7 +651,7 @@ export function onEndTurn(p: number) {
   if (!b || p !== ME) return;
   bus.info(-1, null);
   const n = terrOf(ME).length;
-  log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
+  if (!merkmal()?.ohneLand) log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
 }
 
 /** Neue Runde: Wellen landen, Zuglimit prüfen. true, wenn das Gefecht vorbei ist. */
@@ -661,7 +680,7 @@ export const unrestMax = (n: number) => 1 + UNREST_MAX_FROM.filter((f) => n >= f
 /** Neue Unruhe ankündigen: eigene schwach besetzte Gebiete, Hinterland zuerst, nie die Hauptstadt. Nicht im ersten Gefecht und nicht in der ersten Runde. */
 export function announceUnrest(r: () => number = Math.random) {
   const b = B()!, G = S.G!, P = S.P!;
-  if (G.turn >= b.limit || b.n < UNREST_FROM_BATTLE || G.turn < UNREST_FROM_ROUND) return;
+  if (merkmal()?.ruhig || G.turn >= b.limit || b.n < UNREST_FROM_BATTLE || G.turn < UNREST_FROM_ROUND) return;
   const free = unrestMax(b.n) - b.unrest.length;
   if (free <= 0) return;
   const cand = terrOf(ME).filter((t) => t !== b.capital && G.armies[t]! <= UNREST_ARMIES && !b.unrest.some((u) => u.t === t));
@@ -769,6 +788,12 @@ function landWave(t: number, size: number): boolean {
     mods.push({ s: 'd', q: 'Festung', v: FESTUNG_DEF });
     dB += FESTUNG_DEF;
     trigger('festung', t, `Festung +${FESTUNG_DEF}`);
+  }
+  const sd = standDef(t);
+  if (sd) {
+    mods.push({ s: 'd', q: merkmal()!.name, v: sd });
+    dB += sd;
+    trigger('verschanzt', t, `${merkmal()!.name} +${sd}`);
   }
   if (e && b.foe.includes('tuerme') && dB > 0) {
     dB--;

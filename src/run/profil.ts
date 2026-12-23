@@ -1,6 +1,6 @@
 import { lsGet, lsSet } from '../util.ts';
-import { PROFIL_NAMES, UNLOCKS, ZIELE_MAX, buildingOf, isBoss, isElite, relicOf, volkOf } from './data.ts';
-import type { Battle, Lohn, Outcome, Profil, ProfilKey, Run, Unlock } from './types.ts';
+import { PROFIL_NAMES, UNLOCKS, ZIELE_MAX, buildingOf, isBoss, isElite, merkmalOf, relicOf, volkOf } from './data.ts';
+import type { Battle, Lohn, MerkmalId, Outcome, Profil, ProfilKey, Run, Unlock } from './types.ts';
 
 /* ---------- Profil: Lebenszeit-Werte und Freischaltungen, unabhängig vom laufenden Run ---------- */
 
@@ -61,9 +61,9 @@ export const allesFrei = (): Profil => ({ ...neuesProfil(), frei: UNLOCKS.flatMa
 
 export const lohnName = (key: string) => {
   const [art, id] = key.split(':') as [Lohn['art'], string];
-  return art === 'relic' ? relicOf(id).name : art === 'building' ? buildingOf(id).name : volkOf(id as Run['volk']).name;
+  return art === 'relic' ? relicOf(id).name : art === 'building' ? buildingOf(id).name : art === 'merkmal' ? merkmalOf(id as MerkmalId)!.name : volkOf(id as Run['volk']).name;
 };
-export const LOHN_ARTEN: Record<Lohn['art'], string> = { relic: 'Relikt', building: 'Bau', volk: 'Volk' };
+export const LOHN_ARTEN: Record<Lohn['art'], string> = { relic: 'Relikt', building: 'Bau', volk: 'Volk', merkmal: 'Merkmal' };
 
 /** Erfüllte Bedingungen freischalten; gibt zurück, was neu ist. */
 export function pruefen(p: Profil): string[] {

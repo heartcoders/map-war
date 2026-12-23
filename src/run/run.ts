@@ -1,7 +1,7 @@
 import { shuffle } from '../util.ts';
 import {
-  BUILDINGS, BUILDING_SLOTS, BOSSES, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
-  actOf, buildingOf, generalOf, isBoss, isElite, relicOf, volkOf,
+  BUILDINGS, BUILDING_SLOTS, BOSSES, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
+  actOf, buildingOf, generalOf, isBoss, isElite, merkmalOf, paarErlaubt, relicOf, volkOf,
 } from './data.ts';
 import { previewRegion } from './mapgen.ts';
 import { istFrei } from './profil.ts';
@@ -97,6 +97,10 @@ export const missionGold = (run: Run, m: MissionOffer) => MISSIONS[m.id].gold + 
 
 /* ---------- Werte ---------- */
 
+/** Plätze in der Reliktleiste und für Bauten, mit Merkmal */
+export const relicSlots = (run: Run) => RELIC_SLOTS + (merkmalOf(run.merkmal)?.reliktPlatz ?? 0);
+export const buildingSlots = (run: Run) => BUILDING_SLOTS + (merkmalOf(run.merkmal)?.bauPlatz ?? 0);
+
 export interface Eff extends Stats {
   goldMul: number;
   /** Gold je gehaltenem Gebiet am Gefechtsende */
@@ -126,9 +130,10 @@ function addMods(e: Eff, m: Mods, mul: { nach: number; heer: number }, k = 1) {
   mul.heer += (m.heerMul || 0) * k;
 }
 
-/** Wirksame Werte: Grundwerte, Beförderungen, Relikte, Generäle und Set-Boni. */
+/** Wirksame Werte: Grundwerte, Beförderungen, Merkmal, Relikte, Generäle und Set-Boni. */
 export function eff(run: Run): Eff {
-  const e: Eff = { ...run.stats, goldMul: 1, landGold: LAND_GOLD, lootBase: LOOT_GOLD, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 };
+  const e: Eff = { ...run.stats, goldMul: 1, landGold: LAND_GOLD, lootBase: LOOT_GOLD, lootMul: 1, rerolls: 0, storms: 0, tiers: {}, top: {}, sets: {} }, mul = { nach: 1, heer: 1 }, mm = merkmalOf(run.merkmal);
+  if (mm?.mods) addMods(e, mm.mods, mul);
   for (const o of run.relics) addMods(e, relicOf(o.id).mods, mul, relicOf(o.id).fix ? 1 : o.tier);
   const cnt: Partial<Record<GenClass, number>> = {};
   for (const g of run.generals) {
@@ -152,13 +157,16 @@ export function eff(run: Run): Eff {
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
   e.lootBase = Math.max(0, e.lootBase);
+  e.lootMul *= mm?.beute ?? 1;
+  if (mm?.ohneLand) e.landGold = 0;
   e.glueck = Math.max(0, e.glueck);
   return e;
 }
 
-/** Woraus ein Wert besteht: Grundwert, Relikte und Set-Boni (für das Analyse-Log) */
+/** Woraus ein Wert besteht: Grundwert, Merkmal, Relikte und Set-Boni (für das Analyse-Log) */
 export function statParts(run: Run, key: 'angriff' | 'verteidigung' | 'nachschub'): [string, number][] {
-  const e = eff(run), out: [string, number][] = [['Grundwert', run.stats[key]]];
+  const e = eff(run), out: [string, number][] = [['Grundwert', run.stats[key]]], mm = merkmalOf(run.merkmal);
+  if (mm) out.push([mm.name, mm.mods?.stats?.[key] || 0]);
   for (const o of run.relics) out.push([relicOf(o.id).name, (relicOf(o.id).mods.stats?.[key] || 0) * (relicOf(o.id).fix ? 1 : o.tier)]);
   for (const [c, lv] of Object.entries(e.sets) as [GenClass, number][]) out.push([`Set ${CLASS_NAMES[c]}`, SET_BONUS[c].mods(lv).stats?.[key] || 0]);
   if (key === 'nachschub') out.push(['Quartiermeister', 2 * (e.tiers.quartier || 0)]);
@@ -216,7 +224,7 @@ export function addRelic(run: Run, id: string, paid: number): 'neu' | 'stufe' | 
     have.paid += paid;
     return 'stufe';
   }
-  if (run.relics.length >= RELIC_SLOTS) return 'voll';
+  if (run.relics.length >= relicSlots(run)) return 'voll';
   run.relics.push({ id, tier: 1, paid });
   return 'neu';
 }
@@ -354,7 +362,7 @@ export function canBuy(run: Run, i: number): string | null {
   if (run.gold < o.price) return 'Zu wenig Gold';
   if (o.kind === 'general' && run.generals.length >= GENERAL_SLOTS && !run.generals.some((g) => g.id === o.id && g.tier === 1))
     return 'Alle Plätze für Generäle sind belegt';
-  if (o.kind === 'building' && run.buildings.length >= BUILDING_SLOTS) return 'Alle Plätze für Bauten sind belegt';
+  if (o.kind === 'building' && run.buildings.length >= buildingSlots(run)) return 'Alle Plätze für Bauten sind belegt';
   if (o.kind === 'relic') {
     const have = run.relics.find((r) => r.id === o.id);
     if (have && have.tier >= RELIC_MAX_TIER) return 'Höchste Stufe';
