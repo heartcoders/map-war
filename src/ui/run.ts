@@ -8,6 +8,7 @@ import {
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, orderOf, relicOf, relicText, volkOf,
 } from '../run/data.ts';
 import { afterResult, bossOf, buy, canBuy, chooseMission, chooseVolk, eff, leaveShop, missionGold, newRun, promote, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { LOHN_ARTEN, istFrei, lohnKey, lohnName, naechste, unlockOf } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
 import type { BattleResult, MissionOffer, Offer, Run, StatKey } from '../run/types.ts';
 import './minimap.ts';
@@ -19,6 +20,7 @@ import { screen } from './dock.ts';
 import { openDetail } from './detail.ts';
 import { logButtons } from './logexport.ts';
 import { icon } from './icons.ts';
+import { zielBalken } from './kodex.ts';
 import { act, openModal } from './modal.ts';
 
 /* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
@@ -352,16 +354,17 @@ export function openOrders() {
 function volkScreen() {
   return html`<div class="rsheet">
     <h1>Wähle dein Volk</h1>
-    <p class="mute">Jedes Volk kann etwas sehr gut und etwas sehr schlecht. Zwei Völker sind im Prototyp spielbar.</p>
+    <p class="mute">Jedes Volk kann etwas sehr gut und etwas sehr schlecht.</p>
     <div class="cards">
-      ${VOELKER.map(
-        (v) => html`<button class="rcard ${v.playable ? '' : 'off'}" ?disabled=${!v.playable} @click=${() => pickVolk(v.id)}>
+      ${VOELKER.map((v) => {
+        const u = unlockOf('volk', v.id), offen = v.playable && istFrei('volk', v.id);
+        return html`<button class="rcard ${offen ? '' : 'off'}" ?disabled=${!offen} @click=${() => pickVolk(v.id)}>
           <b>${v.name}</b>
           <span class="plus">${v.staerke}</span>
           <span class="minus">${v.schwaeche}</span>
-          <small>${v.playable ? v.stil : 'später freischaltbar'}</small>
-        </button>`,
-      )}
+          <small>${offen ? v.stil : v.playable && u ? u.text : 'noch nicht verfügbar'}</small>
+        </button>`;
+      })}
     </div>
   </div>`;
 }
@@ -541,6 +544,26 @@ function shopScreen(run: Run) {
   </div>`;
 }
 
+/** Nach dem Run: neu Freigeschaltetes, dann die nächsten Ziele */
+function unlockBox(run: Run) {
+  const neu = run.neu ?? [], L = naechste();
+  return html`${neu.length
+      ? html`<div class="neu">
+          <h2>Neu freigeschaltet</h2>
+          ${neu.map((k) => {
+            const art = k.split(':')[0] as keyof typeof LOHN_ARTEN;
+            return html`<p><small>${LOHN_ARTEN[art]}</small><b>${lohnName(k)}</b></p>`;
+          })}
+        </div>`
+      : ''}
+    ${L.length
+      ? html`<div class="ziele">
+          <h2>Nächste Ziele</h2>
+          ${L.map((u) => html`<div>${zielBalken(u)}<span>${u.lohn.filter((l) => !istFrei(l.art, l.id)).map((l) => `${LOHN_ARTEN[l.art]} ${lohnName(lohnKey(l))}`).join(' und ')}</span></div>`)}
+        </div>`
+      : ''}`;
+}
+
 function endScreen(run: Run, won: boolean) {
   const wins = run.history.filter((h) => h.outcome === 'sieg').length, gold = run.history.reduce((s, h) => s + h.gold, 0);
   return html`<div class="rsheet">
@@ -549,6 +572,7 @@ function endScreen(run: Run, won: boolean) {
     <div class="hist">
       ${run.history.map((h) => html`<span class="h ${h.outcome}" title="Gefecht ${h.n}: ${OUT[h.outcome]}">${h.n}</span>`)}
     </div>
+    ${unlockBox(run)}
     ${foot(html`<button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
       <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>`)}
   </div>`;
