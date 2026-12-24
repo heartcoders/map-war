@@ -190,8 +190,8 @@ export const VOELKER: Volk[] = [
     playable: true, stats: base({ heer: 8, steuern: 0 }), promoExtra: 1,
   },
   {
-    id: 'stein', name: 'Steinvolk', genus: 'n', staerke: '+2 Verteidigung, Festungen in Bergen', schwaeche: 'Verschieben nur 1 Gebiet weit', stil: 'Igel: halten, kontern',
-    playable: true, stats: base({ verteidigung: 2, beweglichkeit: 1 }), bergDef: 1,
+    id: 'stein', name: 'Steinvolk', genus: 'n', staerke: '+1 Verteidigung, in Bergen noch +1', schwaeche: 'Verschieben nur 1 Gebiet weit', stil: 'Igel: halten, kontern',
+    playable: true, stats: base({ verteidigung: 1, beweglichkeit: 1 }), bergDef: 1,
   },
   { id: 'steppe', name: 'Steppenreiter', genus: 'pl', staerke: 'Angriff nach Verschieben erlaubt, +1 Angriff im Flachland', schwaeche: '−1 Verteidigung überall', stil: 'schnelle Vorstöße', playable: false, stats: base() },
   { id: 'asche', name: 'Aschenhorde', genus: 'f', staerke: '+50 % Nachschub', schwaeche: 'Verteidiger würfeln mit nur 1 Würfel', stil: 'Masse, Druck, Verluste egal', playable: true, stats: base(), nachMul: 1.5, defDice: 1 },

@@ -111,7 +111,7 @@ Völker sind die Charaktere aus Brotato: Jedes hat eine große Stärke, eine sp�
 | Volk | Stärke | Schwäche | Spielstil |
 | --- | --- | --- | --- |
 | Landvolk | +1 Auswahl bei jeder Beförderung | alle Werte leicht unter Durchschnitt | Allrounder, Einstieg |
-| Steinvolk | +2 Verteidigung, Festungen in Bergen | Verschieben nur 1 Gebiet weit | Igel: halten, kontern |
+| Steinvolk | +1 Verteidigung, in Bergen noch +1 | Verschieben nur 1 Gebiet weit | Igel: halten, kontern |
 | Steppenreiter | Angriff nach Verschieben erlaubt, +1 Angriff im Flachland | −1 Verteidigung überall | schnelle Vorstöße |
 | Aschenhorde | +50 % Nachschub | Verteidiger würfeln mit nur 1 Würfel | Masse, Druck, Verluste egal |
 | Hainhüter | jede Armee zählt im Wald doppelt | −50 % Nachschub | wenige, starke Stapel |

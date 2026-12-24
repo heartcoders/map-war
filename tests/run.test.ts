@@ -45,7 +45,7 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
     expect(promoOptions(run, rng(2)).length).toBe(5);
     chooseVolk(run, 'stein', rng(1));
     expect(promoOptions(run, rng(2)).length).toBe(4);
-    expect(eff(run).verteidigung).toBe(2);
+    expect(eff(run).verteidigung).toBe(1);
     expect(eff(run).beweglichkeit).toBe(1);
   });
 
@@ -1229,7 +1229,7 @@ describe('Kronenfeldzug: Analyse-Log', () => {
     expect(st.map((e) => e.r)).toEqual(Array.from({ length: R.end!.runde }, (_, i) => i + 1).slice(0, st.length));
     expect(tx).toMatch(/R1 · Stand: .*: Du \d+ \(Hauptstadt/);
     // Angriff auf die befestigte Hauptstadt oder ein eigenes Gebiet: Würfel vorher → nachher und Boni mit Quelle
-    expect(tx).toMatch(/R\d · .* greift an: .* \d+ → .* \(Du\) \d+.* · Würfel [\d ]+ gegen [\d ]+ → [\d ]+ · Verteidigung: Grundwert \+2.* · Verluste \d\/\d · danach \d+ gegen \d+/);
+    expect(tx).toMatch(/R\d · .* greift an: .* \d+ → .* \(Du\) \d+.* · Würfel [\d ]+ gegen [\d ]+ → [\d ]+ · Verteidigung: Grundwert \+1.* · Verluste \d\/\d · danach \d+ gegen \d+/);
     expect(tx).toMatch(/Nachschub \(Basis \d+/);
     expect(tx).toMatch(/Welle \d+ angekündigt/);
     // Ende
