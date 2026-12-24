@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { bus } from '../src/bus.ts';
 import { gTap, endTurn } from '../src/game/rules.ts';
-import { ME, infoInhalt, infoUmschalten, infoWarnung, infoZu, startBattle, welleChance } from '../src/run/battle.ts';
+import { ME, infoInhalt, infoUmschalten, infoWarnung, infoZu, startBattle, welleChance, zeigeHinweis } from '../src/run/battle.ts';
 import { prozent } from '../src/run/ereignisse.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
 import { chooseVolk, newRun } from '../src/run/run.ts';
@@ -99,5 +99,17 @@ describe('Info-Karte nur auf Wunsch', () => {
     G.tok++;
     endTurn();
     expect(S.info.offen).toBe(false);
+  });
+});
+
+describe('Hinweise über dem Hauptknopf', () => {
+  test('Bedienhinweise nur im ersten Gefecht oder nach einer Pause, in der freien Partie immer', () => {
+    gefecht('land', 1);
+    expect(zeigeHinweis(false)).toBe(true);
+    const { G } = gefecht('land', 2);
+    expect(zeigeHinweis(false)).toBe(false);
+    expect(zeigeHinweis(true)).toBe(true);
+    delete G.battle;
+    expect(zeigeHinweis(false)).toBe(true);
   });
 });

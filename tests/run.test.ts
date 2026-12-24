@@ -1135,12 +1135,12 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
     G.players[1]!.name = 'Die Sturmmark';
     expect(lastRound()).toBe('');
     G.turn = TURN_LIMIT;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir kann noch die Sturmmark angreifen.');
+    expect(lastRound()).toBe('Letzte Runde · nach dir noch Sturmmark');
     B.truce = 1;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
+    expect(lastRound()).toBe('Letzte Runde · nach dir zieht niemand mehr');
     B.truce = -1;
     G.owner[from] = ME;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
+    expect(lastRound()).toBe('Letzte Runde · nach dir zieht niemand mehr');
   });
 
   test('Freie Lande scheiden nicht aus, eine Fraktion schon', () => {

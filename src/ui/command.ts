@@ -12,8 +12,8 @@ import { screen } from './dock.ts';
 import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nachschubText, nextPlace, nextWaveSize, planSize, planTarget, regionInfo } from '../run/battle.ts';
-import { buildingOf } from '../run/data.ts';
+import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget, regionInfo, zeigeHinweis } from '../run/battle.ts';
+import { HINWEIS_NACH_MS, buildingOf } from '../run/data.ts';
 import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
 const SPEEDS = ['Langsam', 'Normal', 'Schnell'];
@@ -22,14 +22,45 @@ const winner = () => {
   return G.over ? G.owner[alive()[0]!]! : -1;
 };
 
-/** Söldner anheuern: Preis und wie viele in dieser Runde noch gehen */
+/** Kleiner Knopf für einen Söldner: Preis und wie viele in dieser Runde noch gehen */
 function soeldnerKnopf() {
-  const why = canHire(), k = soeldnerFrei();
-  return html`<button class="pill soeldner" ?disabled=${!!why} @click=${hire}>${icon('coin')}${k > 0 ? `Söldner für ${soeldnerPreis()} Gold · noch ${k}` : 'Keine Söldner mehr in dieser Runde'}</button>`;
+  const k = soeldnerFrei(), p = soeldnerPreis(), name = `Söldner anheuern: +1 Armee für ${p} Gold, noch ${k} in dieser Runde`;
+  return html`<button class="pill soeldner" title=${name} aria-label=${name} @click=${hire}>${icon('coin')}+1 · ${p} Gold (${k})</button>`;
 }
 
 /** Großer Befehlsknopf unten (#cmd) mit zwei Nebenknöpfen. */
 export class KkCommand extends DockedElement {
+  /** Keine Eingabe seit HINWEIS_NACH_MS: dann hilft ein Hinweis weiter */
+  private pause = false;
+  private uhr: ReturnType<typeof setTimeout> | undefined;
+  private key = '';
+  private eingabe = () => {
+    clearTimeout(this.uhr);
+    if (this.pause) {
+      this.pause = false;
+      this.requestUpdate();
+    }
+    this.uhr = setTimeout(() => {
+      this.pause = true;
+      this.requestUpdate();
+    }, HINWEIS_NACH_MS);
+  };
+  override connectedCallback() {
+    super.connectedCallback();
+    for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, this.eingabe, true);
+  }
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    for (const e of ['pointerdown', 'keydown']) window.removeEventListener(e, this.eingabe, true);
+    clearTimeout(this.uhr);
+  }
+  /** Mit jedem neuen Zug und jeder neuen Phase beginnt die Pause von vorn */
+  protected override updated() {
+    const G = S.G, k = G && screen() === 'game' ? `${G.cur}|${G.turn}|${G.phase}` : '';
+    if (k === this.key) return;
+    this.key = k;
+    this.eingabe();
+  }
   protected override render() {
     if (screen() !== 'game') return nothing;
     const G = S.G!, P = S.P!, pl = G.players[G.cur]!, dis = G.anim, w = winner();
@@ -40,7 +71,8 @@ export class KkCommand extends DockedElement {
         html`<button class="sat ${cls}" ?disabled=${dis} @click=${fn}><i><span>${ic}</span></i><small>${l}</small></button>`,
       orb = (fn: () => unknown, core: unknown, l: string, cls = '', off = dis) =>
         html`<div class="mid">${gems}<button class="orb ${cls}" ?disabled=${off} @click=${fn}><i class="seal"><span class="core">${core}</span></i><small>${l}</small></button></div>`;
-    let hint: TemplateResult | string = '', L = ghost, Rt = ghost, O: TemplateResult;
+    // hint: nötige Information · tipp: Bedienhinweis
+    let hint = '', tipp = '', extra: TemplateResult | string = '', L = ghost, Rt = ghost, O: TemplateResult;
     if (G.over) {
       O = orb(A.resetGame, icon('play'), 'Neues Spiel');
       hint = `${G.players[w]!.name} herrscht über ${P.name}`;
@@ -51,7 +83,7 @@ export class KkCommand extends DockedElement {
     } else if (G.battle && G.phase === 'reinforce' && nextPlace() >= 0) {
       const id = S.run!.buildings[nextPlace()]!;
       O = orb(autoPlace, icon('check'), 'Automatisch');
-      hint = html`<span class="full">Setze ${buildingOf(id).name}: tippe ein eigenes Gebiet</span>`;
+      hint = `Setze ${buildingOf(id).name}: tippe ein eigenes Gebiet`;
     } else if (G.phase === 'reinforce') {
       const set = findSet(pl.cards);
       O = orb(A.reinforceAll, G.left, G.sel >= 0 && G.owner[G.sel] === G.cur ? 'Alle hierhin' : 'Armeen setzen');
@@ -59,7 +91,8 @@ export class KkCommand extends DockedElement {
       Rt = G.battle
         ? sat(openOrders, icon('scroll'), (S.run?.orders.length || 0) + ' Befehle', S.run?.orders.length || G.battle.storms ? 'glow' : '')
         : sat(openCards, icon('card'), set ? 'Tausch möglich' : pl.cards.length + (pl.cards.length === 1 ? ' Karte' : ' Karten'), set ? 'glow' : '');
-      hint = html`${G.battle ? soeldnerKnopf() : ''}<span class="full">Tippe deine Gebiete an, um Armeen zu setzen</span>${G.battle ? html`<span class="full klein">${nachschubText()}</span>` : ''}`;
+      if (G.battle && !canHire()) extra = soeldnerKnopf();
+      tipp = 'Tippe deine Gebiete an, um Armeen zu setzen';
     } else if (G.move) {
       const m = G.move;
       O = orb(A.confirmMove, m.v, 'Nachrücken');
@@ -77,7 +110,7 @@ export class KkCommand extends DockedElement {
         O = orb(A.toFortify, icon('next'), 'Weiter');
         Rt = sat(A.endTurnAction, icon('check'), 'Zug beenden');
         if (G.battle) L = sat(openOrders, icon('scroll'), 'Befehle');
-        hint = G.sel >= 0 ? 'Tippe ein leuchtendes Nachbargebiet an' : 'Wähle ein eigenes Gebiet mit mindestens 2 Armeen';
+        tipp = G.sel >= 0 ? 'Tippe ein leuchtendes Nachbargebiet an' : 'Wähle ein eigenes Gebiet mit mindestens 2 Armeen';
       }
     } else if (G.sel >= 0 && G.tgt >= 0) {
       G.fv = clamp(G.fv, 1, G.armies[G.sel]! - 1);
@@ -87,11 +120,12 @@ export class KkCommand extends DockedElement {
     } else {
       O = orb(A.endTurnAction, icon('check'), 'Zug beenden');
       const depth = moveDepth(G.cur), far = depth === Infinity ? 'zwischen verbundenen Gebieten' : depth === 1 ? 'in ein Nachbargebiet' : `bis zu ${depth} Gebiete weit`;
-      hint = G.sel >= 0 ? 'Tippe das Zielgebiet an' : `Verlege ${G.battle && G.battle.moves > 1 ? `noch ${G.battle.moves}-mal` : 'einmal'} Armeen ${far}`;
+      tipp = G.sel >= 0 ? 'Tippe das Zielgebiet an' : `Verlege ${G.battle && G.battle.moves > 1 ? `noch ${G.battle.moves}-mal` : 'einmal'} Armeen ${far}`;
       if (G.battle) L = sat(openOrders, icon('scroll'), 'Befehle');
     }
-    const last = lastRound();
-    return html`${last ? html`<div class="hint last">${last}</div>` : ''}${hint ? html`<div class="hint">${hint}</div>` : ''}<div class="deck">${L}${O}${Rt}</div>`;
+    // Höchstens eine Zeile, die Warnung zur letzten Runde geht vor
+    const last = lastRound(), text = last || hint || (zeigeHinweis(this.pause) ? tipp : '');
+    return html`${text ? html`<div class="hint ${last ? 'last' : ''}">${text}</div>` : ''}<div class="deck">${L}${O}<div class="rechts">${extra}${Rt}</div></div>`;
   }
 }
 customElements.define('kk-command', KkCommand);

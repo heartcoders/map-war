@@ -158,6 +158,13 @@ export const SOELDNER_PREIS = 3;
 export const SOELDNER_PLUS = 1;
 export const SOELDNER_MAX = 3;
 
+/* ---------- Hinweise im Gefecht ---------- */
+
+/** Bedienhinweise stehen nur bis zu diesem Gefecht von selbst da … */
+export const HINWEIS_BIS = 1;
+/** … danach erst nach so langer Pause ohne Eingabe (ms) */
+export const HINWEIS_NACH_MS = 8000;
+
 /* ---------- Gold im Gefecht ---------- */
 
 /** Sold für jedes überstandene Gefecht (Sieg oder Teilerfolg): SOLD_BASE + SOLD_PER_N · Gefecht */

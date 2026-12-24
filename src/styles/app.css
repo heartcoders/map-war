@@ -187,11 +187,10 @@ body[data-scr=setup] #ov2{top:var(--kopf);padding-top:20px;z-index:3;padding-bot
 .menu{display:flex;flex-direction:column;gap:8px}
 .menu button{min-height:50px;text-align:left;font-size:16px}
 .lock{border:1px dashed var(--acc);padding:10px 12px}
-.hint .full{flex-basis:100%}
-.hint .klein{font-size:13px;opacity:.9}
-.pill.soeldner{min-height:44px}
+/* Kleiner Söldnerknopf über dem rechten Nebenknopf */
+.rechts{position:relative;display:flex}
+.pill.soeldner{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);min-height:44px;padding:0 10px;white-space:nowrap}
 .pill.soeldner svg{width:18px;height:18px;fill:none;stroke:#f2c14e}
-.pill:disabled{opacity:.55}
 .hint.last{color:#ffd27a;font-weight:600}
 #table{position:absolute;inset:0;pointer-events:none;z-index:5;perspective:800px;overflow:hidden}
 #table[hidden]{display:none}
