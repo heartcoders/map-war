@@ -51,6 +51,14 @@ export function coastOf(P: Project): boolean[] {
   return P.T.map((t, i) => !t.dead && cnt[i]! >= 6);
 }
 
+/** Woher neue Karten kommen; die Simulation merkt sie sich hier, weil eine Karte nur vom Seed abhängt */
+export const karten = {
+  neu(seed: number, name: string) {
+    const P = battleMap(seed, name);
+    return { P, coast: coastOf(P) };
+  },
+};
+
 /** Gelände je Gebiet: Berge, Wald oder Flachland. */
 export function terrainOf(P: Project, seed: number): Terrain[] {
   const r = rng(seed ^ 0x5bd1e995);
@@ -97,8 +105,9 @@ export interface Layout {
 
 /** Karte und Startaufstellung von Gefecht n: Vorschau und Gefecht rechnen beide hiermit, also mit demselben Ergebnis. */
 function makeLayout(run: Run): Layout {
-  const n = run.n, seed = battleSeed(run), r = rng(seed), boss = isBoss(n, run.length), P = battleMap(seed, `Gefecht ${n}`);
-  const ids = alive(), coast = coastOf(P), nFac = boss ? 1 : n < TWO_FACTIONS_FROM ? 1 : 2, names = shuffle(FACTION_NAMES.slice(), r);
+  const n = run.n, seed = battleSeed(run), r = rng(seed), boss = isBoss(n, run.length), { P, coast } = karten.neu(seed, `Gefecht ${n}`);
+  S.P = P;
+  const ids = alive(), nFac = boss ? 1 : n < TWO_FACTIONS_FROM ? 1 : 2, names = shuffle(FACTION_NAMES.slice(), r);
   // Würfelstil je Computer-Gegner: Fraktionen, Horde, Freie Lande, Boss
   const style = Array.from({ length: nFac + 2 + (boss ? 1 : 0) }, () => (r() * 5) | 0);
   // Hauptstadt: möglichst im Inland und gut vernetzt
