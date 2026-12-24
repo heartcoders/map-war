@@ -6,7 +6,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
@@ -726,16 +726,17 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
 
 /** Besatzungssold: Gold für Eroberungen seit deinem letzten Zugbeginn, die dir noch gehören. */
 function payOccupation() {
-  const b = B()!, G = S.G!, held = (b.taken || []).filter((t) => G.owner[t] === ME), g = Math.round(held.length * OCCUPY_GOLD * eff(run()).goldMul);
+  const b = B()!, G = S.G!, held = (b.taken || []).filter((t) => G.owner[t] === ME), g = Math.min(OCCUPY_MAX - (b.hold ?? b.pay?.hold ?? 0), Math.round(held.length * OCCUPY_GOLD * eff(run()).goldMul));
   b.taken = [];
-  if (!g) return;
+  if (g <= 0) return;
   b.earned += g;
+  b.hold = (b.hold ?? b.pay?.hold ?? 0) + g;
   if (b.pay) {
     b.pay.hold = (b.pay.hold || 0) + g;
     b.pay.holdN = (b.pay.holdN || 0) + held.length;
   }
   for (const t of held) bus.fx({ type: 'txt', t, tx: 'Sold', col: '#ffd27a', dur: 1300 });
-  log(`Besatzungssold: +${g} Gold für ${held.length} gehaltene ${held.length === 1 ? 'Eroberung' : 'Eroberungen'}`);
+  log(`Besatzungssold: +${g} Gold für ${held.length} gehaltene ${held.length === 1 ? 'Eroberung' : 'Eroberungen'}${b.hold >= OCCUPY_MAX ? `, mehr als ${OCCUPY_MAX} je Gefecht gibt es nicht` : ''}`);
 }
 
 /** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. Die Freien Lande sind kein Gegner, der ausscheiden könnte. */

@@ -247,7 +247,7 @@ export function defHinweis(run: Run, o: { kind: OfferKind | 'promo'; id: string 
 }
 
 /** Gold für gehaltene Gebiete am Gefechtsende. */
-export const landGold = (e: Eff, held: number) => Math.round(held * e.landGold * e.goldMul);
+export const landGold = (e: Eff, held: number) => Math.round(Math.floor(held * e.landGold) * e.goldMul);
 
 /** Sold für ein überstandenes Gefecht n */
 export const soldOf = (e: Eff, n: number) => Math.round((SOLD_BASE + SOLD_PER_N * n) * e.goldMul);

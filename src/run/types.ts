@@ -446,6 +446,8 @@ export interface Battle {
   pay?: Pay;
   /** Eroberungen seit deinem letzten Zugbeginn, für den Besatzungssold (fehlt in alten Spielständen) */
   taken?: number[];
+  /** Schon ausgezahlter Besatzungssold, höchstens OCCUPY_MAX (fehlt in alten Spielständen) */
+  hold?: number;
   /** Vollständiges Log dieses Gefechts mit Runde (fehlt in alten Spielständen) */
   log?: { r: number; m: string }[];
   /** Analyse-Log dieses Gefechts (fehlt in alten Spielständen) */

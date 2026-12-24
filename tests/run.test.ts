@@ -463,8 +463,8 @@ describe('Kronenfeldzug: Gold', () => {
     expect(B.earned).toBe(0);
     const held = terrOf(ME).length;
     finishBattle('sieg');
-    expect(B.earned).toBe(held * LAND_GOLD);
-    expect(run.result!.earned).toBe(held * LAND_GOLD);
+    expect(B.earned).toBe(Math.floor(held * LAND_GOLD));
+    expect(run.result!.earned).toBe(Math.floor(held * LAND_GOLD));
   });
 
   test('Auszahlung wird nach Quelle aufgeschlüsselt: Gebiete, Beute, Steuern, Missionsstand', () => {
@@ -476,7 +476,7 @@ describe('Kronenfeldzug: Gold', () => {
     finishBattle('sieg');
     const p = run.result!.parts!;
     expect(p.landN).toBe(held);
-    expect(p.land).toBe(held * LAND_GOLD);
+    expect(p.land).toBe(Math.floor(held * LAND_GOLD));
     expect(p.lootN).toBe(1);
     // Die Eroberung gehört dir am Ende noch: Besatzungssold
     expect(p.hold).toBe(OCCUPY_GOLD);
@@ -502,7 +502,7 @@ describe('Kronenfeldzug: Gold', () => {
     B.earned = 0;
     const held = terrOf(ME).length;
     finishBattle('sieg');
-    expect(B.earned).toBe(2 * held * LAND_GOLD + OCCUPY_GOLD);
+    expect(B.earned).toBe(Math.floor(2 * held * LAND_GOLD) + OCCUPY_GOLD);
   });
 
   test('bei einer Niederlage gibt es kein Gebietsgold', () => {

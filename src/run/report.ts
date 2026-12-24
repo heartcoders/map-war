@@ -2,7 +2,7 @@ import { S, alive, regMembers } from '../state.ts';
 import type { Roll } from '../types.ts';
 import {
   AI_CAPITAL_BIAS, BOSSES, FOE_MODS, LOG_KEEP, MISSIONS, REBEL_ARMIES, UNREST_ARMIES, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
-  actOf, buildingOf, CLASS_NAMES, generalOf, merkmalOf, orderOf, relicOf, SET_BONUS, volkOf,
+  actOf, buildingOf, CLASS_NAMES, generalOf, landRate, merkmalOf, orderOf, relicOf, SET_BONUS, volkOf,
 } from './data.ts';
 import { goalTiles, missing } from './battle.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
@@ -220,7 +220,7 @@ export function repEnd(res: BattleResult) {
       : alive().every((t) => G.owner[t] === 0)
         ? `alle Gebiete erobert in Runde ${round}`
         : `Zuglimit nach Runde ${round} erreicht, ${res.outcome === 'sieg' ? 'Mission erfüllt' : 'Mission verfehlt'}`;
-  const zahlung: [string, number][] = [...(p ? ([[`Gebiete ${p.landN} × ${p.rate}`, p.land], [`Beute aus ${p.lootN} Eroberungen`, p.loot], [`Besatzungssold für ${p.holdN ?? 0} Eroberungen`, p.hold ?? 0], ['Steuern', p.tax], ...(p.extra ?? [])] as [string, number][]) : []), ['Sold', res.sold ?? 0], ['Missionsbonus', res.bonus]];
+  const zahlung: [string, number][] = [...(p ? ([[`Gebiete ${p.landN} (${landRate(p.rate)})`, p.land], [`Beute aus ${p.lootN} Eroberungen`, p.loot], [`Besatzungssold für ${p.holdN ?? 0} Eroberungen`, p.hold ?? 0], ['Steuern', p.tax], ...(p.extra ?? [])] as [string, number][]) : []), ['Sold', res.sold ?? 0], ['Missionsbonus', res.bonus]];
   R.end = { runde: round, ausgang: res.outcome, grund: why, mission: missionDetail(res.progress || ''), auszahlung: zahlung, summe: res.earned + res.bonus + (res.sold ?? 0), gold: S.run!.gold, ...(res.relic ? { relikt: relicOf(res.relic).name } : {}), besitzer: G.owner.slice(), armeen: G.armies.slice() };
   // Gefechte aus alten Spielständen kennen das Ziel noch nicht
   R.head.ziel ??= ziel();

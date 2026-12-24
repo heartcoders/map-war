@@ -4,8 +4,8 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
-  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
@@ -278,7 +278,7 @@ export function openArmy() {
         ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
         ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
         ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
-        <div><span>Gold je Gebiet am Gefechtsende</span><b>${e.landGold}</b></div>
+        <div><span>Gebietsgold am Gefechtsende</span><b>${landRate(e.landGold)}</b></div>
         <div><span>Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
       </div>
       <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
@@ -471,9 +471,9 @@ const OUT = { sieg: 'Sieg!', teil: 'Teilerfolg', niederlage: 'Niederlage' } as c
 function payLines(r: BattleResult): PayLine[] {
   const p = r.parts, sold = r.sold ?? 0, out: PayLine[] = [];
   if (p) {
-    out.push({ label: `Gebiete: ${p.landN} × ${p.rate}`, v: p.land });
+    out.push({ label: `Gebiete: ${p.landN} (${landRate(p.rate)})`, v: p.land });
     out.push({ label: `Beute: ${p.lootN} ${p.lootN === 1 ? 'Eroberung' : 'Eroberungen'}`, v: p.loot });
-    if (p.hold) out.push({ label: `Besatzungssold: ${p.holdN} gehalten`, v: p.hold });
+    if (p.hold) out.push({ label: `Besatzungssold: ${p.holdN} gehalten, höchstens ${OCCUPY_MAX} Gold`, v: p.hold });
   } else out.push({ label: 'Gold aus dem Gefecht', v: r.earned });
   out.push({ label: 'Sold fürs Überstehen', v: sold });
   if (p) out.push({ label: 'Steuern', v: p.tax });

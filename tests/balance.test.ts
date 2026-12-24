@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { ME, defBoni, modRoll, nextWaveSize, resolve, startBattle, welleChance } from '../src/run/battle.ts';
-import { DEF_MAX, DEF_MAX_WUERFEL } from '../src/run/data.ts';
+import { ME, defBoni, modRoll, nextWaveSize, onBeginTurn, resolve, startBattle, welleChance } from '../src/run/battle.ts';
+import { DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
 import { halteChance } from '../src/run/ereignisse.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
-import { chooseVolk, defHinweis, newRun } from '../src/run/run.ts';
+import { chooseVolk, defHinweis, eff, landGold, newRun } from '../src/run/run.ts';
 import type { MerkmalId, VolkId } from '../src/run/types.ts';
 import { S, alive } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -80,6 +80,32 @@ describe('C1: Obergrenze der Verteidigung', () => {
     expect(run.relics).toEqual([]);
     run.stats.verteidigung = DEF_MAX - 1;
     expect(defHinweis(run, { kind: 'promo', id: 'verteidigung' })).toBe('');
+  });
+});
+
+describe('C3: Gold im Gefecht', () => {
+  test('Gebiete bringen 1 Gold je 2, mit Grundbuch 1 je Gebiet', () => {
+    const { run } = gefecht('land');
+    expect([0, 1, 2, 5, 8].map((n) => landGold(eff(run), n))).toEqual([0, 0, 1, 2, 4]);
+    run.relics = [{ id: 'grundbuch', tier: 1, paid: 0 }];
+    expect([1, 5, 8].map((n) => landGold(eff(run), n))).toEqual([1, 5, 8]);
+    expect(relicText('grundbuch').text).toBe('1 Gold je Gebiet am Gefechtsende statt 1 Gold je 2 Gebiete');
+    expect(relicText('grundbuch', 2).text).toStartWith('3 Gold je 2 Gebiete');
+  });
+
+  test('Besatzungssold endet bei 4 Gold je Gefecht, auch mit Goldrelikten und über mehrere Züge', () => {
+    for (const relikt of [false, true]) {
+      const { run, G, B } = gefecht('land'), fremd = alive().filter((t) => G.owner[t] !== ME);
+      if (relikt) run.relics = [{ id: 'waage', tier: 3, paid: 0 }];
+      B.earned = 0;
+      for (const L of [fremd.slice(0, 3), fremd.slice(3, 6), fremd.slice(0, 2)]) {
+        for (const t of L) G.owner[t] = ME;
+        B.taken = L.slice();
+        onBeginTurn(ME);
+      }
+      expect(B.pay!.hold).toBe(OCCUPY_MAX);
+      expect(B.earned).toBe(OCCUPY_MAX);
+    }
   });
 });
 

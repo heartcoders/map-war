@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { applyRoll, fortify } from '../src/game/rules.ts';
 import { ME, announceUnrest, finishBattle, modRoll, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, standDef, startBattle } from '../src/run/battle.ts';
-import { BERITTEN_HEER, BUILDING_SLOTS, LOOT_GOLD, MERKMALE, PAARE, RELIC_SLOTS, UNLOCKS, VOELKER, merkmalOf, paarErlaubt, paarName, volkOf } from '../src/run/data.ts';
+import { BERITTEN_HEER, BUILDING_SLOTS, LAND_GOLD, LOOT_GOLD, MERKMALE, PAARE, RELIC_SLOTS, UNLOCKS, VOELKER, merkmalOf, paarErlaubt, paarName, volkOf } from '../src/run/data.ts';
 import { detailInfo } from '../src/run/info.ts';
 import { allesFrei, behalten, istFrei, neuesProfil, profil, pruefen, setProfil } from '../src/run/profil.ts';
 import { reportText } from '../src/run/report.ts';
@@ -241,7 +241,7 @@ describe('Alte Spielstände ohne Merkmal', () => {
     const run = migrateRun({ ...alt('shop'), volk: 'stein', stats: { ...volkOf('stein').stats } });
     behalten(run);
     expect([run.merkmal, run.wahl]).toEqual([undefined, undefined]);
-    expect(eff(run)).toMatchObject({ ...volkOf('stein').stats, landGold: 1, lootMul: 1 });
+    expect(eff(run)).toMatchObject({ ...volkOf('stein').stats, landGold: LAND_GOLD, lootMul: 1 });
     expect([relicSlots(run), buildingSlots(run)]).toEqual([RELIC_SLOTS, BUILDING_SLOTS]);
     expect(merkmalOf(run.merkmal)).toBeUndefined();
     expect(profil().frei).toEqual([]);

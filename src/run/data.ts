@@ -171,16 +171,23 @@ export const HINWEIS_NACH_MS = 8000;
 export const SOLD_BASE = 1;
 export const SOLD_PER_N = 0.2;
 
-/** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
-export const LAND_GOLD = 1;
+/** So viele gehaltene Gebiete bringen am Gefechtsende zusammen 1 Gold */
+export const LAND_JE_GOLD = 2;
+/** Gold je gehaltenem Gebiet, einmal am Gefechtsende (halbe Goldstücke verfallen) */
+export const LAND_GOLD = 1 / LAND_JE_GOLD;
 /** Gold je Punkt Steuern zu Beginn eines Gefechts */
 export const TAX_GOLD = 1;
 /** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */
 export const LOOT_GOLD = 1;
 /** Besatzungssold: Gold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört */
 export const OCCUPY_GOLD = 1;
+/** Höchstens so viel Besatzungssold je Gefecht */
+export const OCCUPY_MAX = 4;
 /** Brandschatzer: Beute je Stufe */
 export const BRAND_GOLD = 3;
+
+/** Gebietsgold in Worten: „1 Gold je Gebiet“ oder „3 Gold je 2 Gebiete“ */
+export const landRate = (g: number) => (g % 1 ? `${+(g * LAND_JE_GOLD).toFixed(2)} Gold je ${LAND_JE_GOLD} Gebiete` : `${g} Gold je Gebiet`);
 
 const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angriff: 0, verteidigung: 0, beweglichkeit: 2, glueck: 0, steuern: 1, ...o });
 
@@ -280,8 +287,8 @@ export const RELICS: RelicDef[] = [
   { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold', haken: '−1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
   { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung', haken: '−1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
   {
-    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen',
-    tt: (t) => ({ text: t > 1 ? `+${LAND_GOLD * t} Gold je gehaltenem Gebiet am Gefechtsende` : `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen' }),
+    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `${landRate(2 * LAND_GOLD)} am Gefechtsende statt ${landRate(LAND_GOLD)}`, haken: 'keine Grundbeute bei Eroberungen',
+    tt: (t) => ({ text: `${landRate((1 + t) * LAND_GOLD)} am Gefechtsende statt ${landRate(LAND_GOLD)}`, haken: 'keine Grundbeute bei Eroberungen' }),
     mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
   },
   {
