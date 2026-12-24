@@ -5,7 +5,7 @@
  *   region: liest die Ansagen statt pauschal Reserven zu halten und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
- *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung] [--missionen]
+ *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu] [--merkmal beritten]
  *   bun scripts/sim.ts --paare [--seeds 200]
  *
@@ -22,6 +22,8 @@
  *   bis zum Boss von Akt 1 und markiert starke Ausreißer gegenüber dem Durchschnitt aller Paare.
  * --proc k verteilt die Seeds auf k Prozesse (gleiches Ergebnis, nur schneller); --from s beginnt bei Seed s.
  * „Hauptst. R1/R2“: Anteil der Gefechte, in denen die Hauptstadt in dieser Runde fällt.
+ * „Je Gefecht“ (immer am Ende): verlorene Gebiete nach Ursache, abgewehrte Wellen, Angriffe auf dich, Runde des Hauptstadtverlusts,
+ *   Nachschub je Runde, Gold, und je Mission Erfolg, Belohnung und Hauptstadtverluste.
  * „Wechsel“: durchschnittliche Besitzerwechsel je Gebiet im Gefecht.
  * „Überstanden“: der Run geht weiter (Sieg oder Teilerfolg; in Elite- und Bossgefechten nur Sieg).
  * „Gold im Sieg“: Gold aus dem Gefecht samt Missionsbonus, nur über die Siege gemittelt.
@@ -193,11 +195,19 @@ async function botTurn() {
   endTurn();
 }
 
-/** Runde, in der die Hauptstadt fiel (0 = steht noch), und Besitzerwechsel je Gebiet im letzten Gefecht */
+/** Kennzahlen des letzten Gefechts aus dem Analyse-Log: Hauptstadtverlust (Runde, 0 = steht noch), Verluste nach Ursache, Nachschub je Runde */
 function fair() {
-  const G = S.G!, B = G.battle!, ev = B.rep?.ev ?? [];
+  const G = S.G!, B = G.battle!, ev = B.rep?.ev ?? [], res = S.run!.result;
   const k = ev.filter((e) => e.k === 'erobert' || (e.k === 'unruhe' && e.d!.armeen === 0) || (e.k === 'welle' && /überrannt/.test(e.m))).length;
-  return { n: B.n, cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, B.limit), swaps: k / alive().length };
+  const meine = ev.filter((e) => e.k === 'welle' && e.p === ME), nach = Array.from({ length: B.limit }, () => 0);
+  for (const e of ev) if (e.k === 'nachschub' && e.p === ME) nach[e.r - 1] = e.d!.summe as number;
+  return {
+    n: B.n, mission: B.mission.id, outcome: B.outcome!, gold: (res?.earned ?? 0) + (res?.bonus ?? 0) + (res?.sold ?? 0), bonus: res?.bonus ?? 0, relikt: res?.relic ?? '',
+    cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, B.limit), swaps: k / alive().length, nach,
+    welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
+    unruhe: ev.filter((e) => e.k === 'unruhe' && e.d!.armeen === 0).length, fraktion: ev.filter((e) => e.k === 'erobert' && e.p !== ME && e.d!.von === ME).length,
+    angriffe: new Set(ev.filter((e) => e.k === 'angriff' && e.p !== ME && e.d!.ziel === ME).map((e) => `${e.r}:${e.p}:${e.d!.a}-${e.d!.d}`)).size,
+  };
 }
 type Fair = ReturnType<typeof fair>;
 
@@ -256,6 +266,25 @@ async function play(n: number, seed: number): Promise<One | null> {
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)} %`.padStart(6);
 const pct1 = (a: number, b: number) => `${((a / Math.max(1, b)) * 100).toFixed(1)} %`.padStart(6);
 const num = (v: number) => v.toFixed(1).padStart(6);
+
+/** Ausführliche Kennzahlen je Gefecht und je Mission */
+function details(F: Fair[]) {
+  const mw = (f: (x: Fair) => number, xs = F) => xs.reduce((a, x) => a + f(x), 0) / Math.max(1, xs.length), z = (v: number) => v.toFixed(2), rd = F[0]?.nach.map((_, i) => i + 1) ?? [];
+  console.log(`\nJe Gefecht (${F.length} Gefechte)`);
+  for (const [k, v] of [
+    ['Gebiete verloren an Wellen / Unruhe / Gegner', `${z(mw((x) => x.welle))} / ${z(mw((x) => x.unruhe))} / ${z(mw((x) => x.fraktion))}`],
+    ['Wellen auf dich abgewehrt', z(mw((x) => x.wehr))],
+    ['Angriffe der Gegner auf dich', z(mw((x) => x.angriffe))],
+    [`Hauptstadt fällt in Runde ${rd.join(' / ')}`, rd.map((r) => pct1(F.filter((x) => x.cap === r).length, F.length).trim()).join(' / ')],
+    [`Nachschub in Runde ${rd.join(' / ')}`, rd.map((r) => { const da = F.filter((x) => x.nach[r - 1]! > 0); return mw((x) => x.nach[r - 1]!, da).toFixed(1); }).join(' / ')],
+    ['Gold (Gebiete, Beute, Sold, Bonus)', mw((x) => x.gold).toFixed(1)],
+  ]) console.log(`${k!.padEnd(46)} ${v}`);
+  console.log('\nMission    | Gefechte | Erfolg | Hauptstadt verloren | Bonus im Schnitt | Bonus bei Erfolg | Gold gesamt');
+  for (const id of [...new Set(F.map((x) => x.mission))].sort()) {
+    const r = F.filter((x) => x.mission === id), w = r.filter((x) => x.outcome === 'sieg');
+    console.log(`${id.padEnd(10)} | ${String(r.length).padStart(8)} | ${pct(w.length, r.length)} | ${pct(r.filter((x) => x.cap).length, r.length).padStart(19)} | ${num(mw((x) => x.bonus, r)).padStart(16)} | ${num(mw((x) => x.bonus, w)).padStart(16)} | ${num(mw((x) => x.gold, r)).padStart(11)}`);
+  }
+}
 
 /* ---------- Ganze Runs (--run) ---------- */
 
@@ -393,6 +422,7 @@ if (process.argv.includes('--run')) {
     ['Abbrüche', String(runs.length - N).padStart(6)],
   ];
   for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
+  details(fairs);
   console.log('\nRelikte und Bauten: in wie vielen Runs gekauft, Auslöser gesamt');
   for (const id of [...new Set([...Object.keys(OWNED), ...Object.keys(TRIG)])].sort()) console.log(`${id.padEnd(14)} ${String(OWNED[id] || 0).padStart(5)} Runs ${String(TRIG[id] || 0).padStart(7)} Auslöser`);
   Math.random = realRandom;
@@ -422,12 +452,6 @@ for (const n of NS) {
     `${String(n).padStart(7)} | ${pct(c('sieg'), res.length)} | ${pct(c('teil'), res.length)} | ${pct(c('niederlage'), res.length).padStart(8)} | ${pct(res.length - c('niederlage'), res.length).padStart(11)} | ${num(avg((x) => x.earned)).padStart(12)} | ${num(avg((x) => x.bonus)).padStart(13)} | ${num(avg((x) => x.earned + x.bonus)).padStart(11)} | ${num(avg((x) => x.earned + x.bonus, wins)).padStart(12)} | ${pct1(res.filter((x) => x.fair.cap === 1).length, res.length).padStart(11)} | ${pct1(res.filter((x) => x.fair.cap === 2).length, res.length).padStart(11)} | ${avg((x) => x.fair.swaps).toFixed(2).padStart(7)} | ${String(stuck).padStart(8)}`,
   );
 }
-if (process.argv.includes('--missionen')) {
-  console.log('\nSiegquote je Mission (alle Gefechte zusammen)');
-  for (const id of new Set(all.map((x) => x.mission))) {
-    const r = all.filter((x) => x.mission === id);
-    console.log(`${id.padEnd(10)} ${pct(r.filter((x) => x.outcome === 'sieg').length, r.length)} von ${r.length}`);
-  }
-}
+details(all.map((x) => x.fair));
 Math.random = realRandom;
 process.exit(0);
