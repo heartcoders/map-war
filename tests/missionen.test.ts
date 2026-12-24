@@ -1,14 +1,15 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { aiVerteilung, attackTargets, garnison } from '../src/game/ai.ts';
+import { aiFortify, aiVerteilung, attackTargets, garnison } from '../src/game/ai.ts';
 import { applyMove, conquer, endTurn, fortify, gTap, terrOf } from '../src/game/rules.ts';
 import { vorschau } from '../src/run/aufstellung.ts';
-import { ME, announceWaves, defBoni, ergaenzeGefecht, finishBattle, isFaction, markInfo, missionDone, missionProgress, onBeginTurn, onRound, rundenInfo, soeldnerPreis, startBattle, zugLimit } from '../src/run/battle.ts';
-import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, isBoss, isElite } from '../src/run/data.ts';
+import { ME, announceWaves, battleIncome, defBoni, infoInhalt, missing, moveDepth, ergaenzeGefecht, finishBattle, isFaction, markInfo, missionDone, missionProgress, onBeginTurn, onRound, rundenInfo, soeldnerPreis, startBattle, zugLimit } from '../src/run/battle.ts';
+import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, ERNTE_NACHSCHUB, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, WINTER_WEIT, isBoss, isElite } from '../src/run/data.ts';
+import { bekannteThrone, besitzerSicht, gesehen, landVerdeckt, moeglicheOrte, nebel } from '../src/run/boss.ts';
 import { distFrom, karten, layoutOf, pickRegion, previewRegion } from '../src/run/mapgen.ts';
 import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison } from '../src/run/missionen.ts';
 import { reportFile, reportText } from '../src/run/report.ts';
-import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionLohn, newRun, prepareBattle, rollMissions, settle, waehleGeneral } from '../src/run/run.ts';
-import type { MissionId, Run } from '../src/run/types.ts';
+import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionLohn, newRun, prepareBattle, rollMissions, rollMod, settle, waehleGeneral } from '../src/run/run.ts';
+import type { GefechtModId, MissionId, Run } from '../src/run/types.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
@@ -596,6 +597,93 @@ describe('Region muss verdient sein', () => {
     expect(S.G!.battle!.region).toBe(andere.i);
     neuLaden();
     expect(S.G!.battle!.mission.region!.name).toBe('Altes Ziel');
+  });
+});
+
+describe('Modifikatoren', () => {
+  /** Gefecht mit Modifikator, sonst wie angeboten */
+  const mitMod = (mod: GefechtModId, id: MissionId = 'landnahme', seed = 5) => {
+    const run = runFuer(6, seed);
+    run.missions = [{ ...missionAngebot(run, id)!, mod }];
+    chooseMission(run, 0);
+    startBattle();
+    S.G!.tok++;
+    return { run, G: S.G!, B: S.G!.battle!, P: S.P! };
+  };
+
+  test('Chance: nie in Gefecht 1, 2 und vor Bossen, 25 % ab Gefecht 3, 50 % ab Gefecht 8', () => {
+    const r = rng(3), N = 4000, anteil = (n: number) => Array.from({ length: N }, () => rollMod(n, 20, r)).filter(Boolean).length / N;
+    for (const n of [1, 2, 10, 20]) expect(anteil(n)).toBe(0);
+    for (const n of [3, 5, 7]) expect(Math.abs(anteil(n) - 0.25)).toBeLessThan(0.03);
+    for (const n of [8, 11, 15, 19]) expect(Math.abs(anteil(n) - 0.5)).toBeLessThan(0.03);
+    expect(new Set(Array.from({ length: 200 }, () => rollMod(8, 20, r))).size).toBe(4);
+  });
+
+  test('beide Angebote würfeln für sich', () => {
+    const run = runFuer(9), r = rng(4), L = Array.from({ length: 60 }, () => rollMissions(run, r).map((m) => m.mod));
+    expect(L.some(([a, b]) => a && b && a !== b)).toBe(true);
+    expect(L.some(([a, b]) => !!a !== !!b)).toBe(true);
+  }, 30000);
+
+  test('Nebel: Besitzer sichtbar, Armeen nur neben deinem Land, ohne Boss und ohne Thron', () => {
+    const { G, B, P } = mitMod('nebel', 'sturm', 3), fern = alive().find((t) => G.owner[t] !== ME && !P.adj[t]!.some((v) => G.owner[v] === ME))!, nah = P.adj[B.capital]!.find((t) => G.owner[t] !== ME) ?? alive().find((t) => G.owner[t] !== ME && P.adj[t]!.some((v) => G.owner[v] === ME))!;
+    expect([nebel(), landVerdeckt()]).toEqual([true, false]);
+    expect([gesehen(fern), gesehen(nah), gesehen(B.capital)]).toEqual([false, true, true]);
+    expect(besitzerSicht(fern)).toBe(G.owner[fern]!);
+    expect([moeglicheOrte(), bekannteThrone()]).toEqual([[], []]);
+    G.armies[fern] = 77;
+    S.info = { offen: true, t: fern, hinweis: '' };
+    const zeilen = infoInhalt()!.zeilen.join(' ');
+    expect(zeilen).toContain(G.players[G.owner[fern]!]!.name);
+    expect(zeilen).not.toContain('77');
+    if (!gesehen(sturmZiel())) expect(missionProgress()).toContain('im Nebel');
+    const neu = neuLaden();
+    expect(gesehen(fern)).toBe(false);
+    neu.G.over = true;
+    expect(gesehen(fern)).toBe(true);
+  });
+
+  test('Nebel verbirgt fehlende Armeen auch bei der Mission Region', () => {
+    const { G } = mitMod('nebel', 'region', 3), fern = missing().filter((t) => !gesehen(t));
+    for (const t of fern) G.armies[t] = 77;
+    expect(fern.length).toBeGreaterThan(0);
+    expect(missionInfo()).not.toContain('77');
+  });
+
+  test('Winter: du und die Fraktionen verschieben nur 1 Gebiet weit', () => {
+    const { G, run, P } = mitMod('winter');
+    run.stats.beweglichkeit = 4;
+    expect([moveDepth(ME), moveDepth(1)]).toEqual([WINTER_WEIT, WINTER_WEIT]);
+    // Fraktion mit einem Stapel zwei Schritte hinter der Grenze: ohne Winter rückt er ganz vor
+    const c = G.battle!.capital, a = P.adj[c]![0]!, b = P.adj[a]!.find((t) => t !== c && !P.adj[c]!.includes(t))!, h = P.adj[b]!.find((t) => t !== a && !P.adj[a]!.includes(t) && !P.adj[c]!.includes(t));
+    expect(h).toBeDefined();
+    const lauf = (mod?: GefechtModId) => {
+      G.battle!.mission.mod = mod;
+      alive().forEach((t) => ((G.owner[t] = 1), (G.armies[t] = 1)));
+      G.owner[c] = ME;
+      G.armies[c] = 1;
+      G.armies[h!] = 12;
+      G.cur = 1;
+      aiFortify(1);
+      return alive().filter((t) => G.owner[t] === 1 && G.armies[t]! > 6)[0]!;
+    };
+    expect([h, ...P.adj[h!]!]).toContain(lauf('winter'));
+    expect(P.adj[c]).toContain(lauf());
+  });
+
+  test('Reiche Ernte: +2 Nachschub für dich und jede Fraktion, nicht für Horde und Freie Lande', () => {
+    const { B } = mitMod('ernte'), alle = [ME, 1, 2, B.horde, B.neutral], mit = alle.map((p) => battleIncome(p)!);
+    delete B.mission.mod;
+    expect(mit.map((v, i) => v - battleIncome(alle[i]!)!)).toEqual([ERNTE_NACHSCHUB, ERNTE_NACHSCHUB, ERNTE_NACHSCHUB, 0, 0]);
+  });
+
+  test('steht im Log, im Bericht und in der Rundenübersicht', () => {
+    for (const mod of ['nebel', 'winter', 'ernte'] as const) {
+      const { B } = mitMod(mod), t = `${GEFECHT_MODS[mod].name}: ${GEFECHT_MODS[mod].text}`;
+      expect(B.log!.map((x) => x.m)).toContain(t);
+      expect(rundenInfo()).toContain(t);
+      expect(B.rep!.head.mod).toContain(GEFECHT_MODS[mod].name);
+    }
   });
 });
 

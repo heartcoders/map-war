@@ -1,13 +1,13 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
+  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
 import { karawaneGold, missionAngebot } from './missionen.ts';
 import { previewRegion } from './mapgen.ts';
 import { istFrei } from './profil.ts';
-import type { Battle, BattleResult, BossId, FoeModId, GenClass, MissionId, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedBuilding, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+import type { Battle, BattleResult, BossId, FoeModId, GefechtModId, GenClass, MissionId, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedBuilding, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
 
@@ -158,10 +158,18 @@ export function rollMissions(run: Run, r: Rnd = Math.random): MissionOffer[] {
     const L = shuffle(ids.filter((id) => MISSION_STIL[id] === stil && run.n >= MISSION_AB[id]), r).sort((a, b) => zuletzt(a) - zuletzt(b));
     for (const id of L) {
       const m = missionAngebot(run, id);
-      if (m) return [{ ...m, kronen: kronen(run, m) }];
+      if (!m) continue;
+      const mod = rollMod(run.n, run.length, r);
+      return [{ ...m, kronen: kronen(run, m), ...(mod ? { mod } : {}) }];
     }
     return [];
   });
+}
+
+/** Modifikator für ein Angebot auslosen, sonst undefined */
+export function rollMod(n: number, len: number, r: Rnd = Math.random): GefechtModId | undefined {
+  const chance = isBoss(n, len) ? 0 : (MOD_CHANCE.findLast(([ab]) => n >= ab)?.[1] ?? 0), L = Object.keys(GEFECHT_MODS) as GefechtModId[];
+  return r() < chance ? L[(r() * L.length) | 0] : undefined;
 }
 
 /** Mission ohne Wahl: vor dem Boss dessen Pflichtmission, sonst Belagerung. */

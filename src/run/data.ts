@@ -1,4 +1,4 @@
-import type { BeobArt, BossId, BuildingDef, FoeModId, GenClass, GeneralDef, Merkmal, MerkmalId, MissionId, Mods, OrderDef, Paar, Rarity, ProfilKey, RelicDef, StatKey, Stats, Unlock, Volk, VolkId } from './types.ts';
+import type { BeobArt, BossId, BuildingDef, FoeModId, GefechtModId, GenClass, GeneralDef, Merkmal, MerkmalId, MissionId, Mods, OrderDef, Paar, Rarity, ProfilKey, RelicDef, StatKey, Stats, Unlock, Volk, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Inhalte ---------- */
 
@@ -465,6 +465,19 @@ export const SCHLUESSEL_GARNISON = 3;
 export const MISSION_STIL: Record<Exclude<MissionId, 'boss'>, 'ruhig' | 'gewagt'> = { halten: 'ruhig', schluessel: 'ruhig', landnahme: 'gewagt', region: 'gewagt', sturm: 'gewagt', blitz: 'gewagt', karawane: 'gewagt' };
 /** Ab diesem Gefecht kann eine Mission angeboten werden */
 export const MISSION_AB: Record<Exclude<MissionId, 'boss'>, number> = { halten: 1, schluessel: 1, landnahme: 1, region: 1, sturm: 3, blitz: 3, karawane: 6 };
+
+/** Winter: so weit ziehen Armeen beim Verschieben */
+export const WINTER_WEIT = 1;
+/** Reiche Ernte: zusätzlicher Nachschub je Zug für dich und jede Fraktion */
+export const ERNTE_NACHSCHUB = 2;
+/** Modifikator je Angebot: ab diesem Gefecht mit dieser Chance; davor und vor Bossen nie */
+export const MOD_CHANCE: readonly (readonly [ab: number, chance: number])[] = [[3, 0.25], [8, 0.5]];
+/** Gefechts-Modifikatoren: text für die Karte, genau für die Einzelheiten */
+export const GEFECHT_MODS: Record<GefechtModId, { name: string; text: string; genau: string }> = {
+  nebel: { name: 'Nebel', text: 'gegnerische Armeen siehst du nur neben deinem Land', genau: 'Wem ein Gebiet gehört, siehst du immer. Wie viele Armeen dort stehen, siehst du nur, wenn es an dein Land grenzt.' },
+  winter: { name: 'Winter', text: `Armeen ziehen nur ${WINTER_WEIT} Gebiet weit`, genau: `Beim Verschieben geht es für dich und alle Fraktionen nur ${WINTER_WEIT} Gebiet weit, egal wie hoch deine Beweglichkeit ist. Nachrücken nach einer Eroberung bleibt gleich.` },
+  ernte: { name: 'Reiche Ernte', text: `+${ERNTE_NACHSCHUB} Nachschub für alle`, genau: `Du und jede Fraktion bekommt jeden Zug ${ERNTE_NACHSCHUB} Armeen mehr. Grenzhorden und Freie Lande bekommen nichts.` },
+};
 
 /** Missionen, deren Belohnung kein festes Gold ist */
 export const OHNE_GOLD: readonly MissionId[] = ['sturm', 'karawane', 'schluessel'];

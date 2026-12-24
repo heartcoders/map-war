@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
@@ -431,6 +431,7 @@ function missionScreen(run: Run) {
                 <span><small>Schwer, weil</small>${MISSIONS[m.id].schwer}</span>
                 <span class="plus"><small>Belohnung</small>${lohnText(run, m)}</span>
                 <span class="minus"><small>Folge</small>${missionFolge(run, m)}</span>
+                ${m.mod ? html`<span><small>${GEFECHT_MODS[m.mod].name}</small>${GEFECHT_MODS[m.mod].text}</span>` : ''}
                 ${kronenZeile(m.kronen ?? kronen(run, m))}
               </button>`,
             )}

@@ -6,12 +6,12 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, ERNTE_NACHSCHUB, GEFECHT_MODS, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR, WINTER_WEIT,
   FESTUNG_ARMEEN, FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, naechsterTermin, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { TERRAIN_NAMES, battleLayout, pickRegion, terrainOf } from './mapgen.ts';
-import { announceBoss, besitzerSicht, bleibt, bossStand, gesehen, goldRunde, istThron, lichteNebel, onThronFall, pruefeFrist, thronBesatzung, thronText, throne, zornText, zornWaechst } from './boss.ts';
+import { announceBoss, besitzerSicht, bleibt, bossStand, gesehen, goldRunde, istThron, landVerdeckt, lichteNebel, onThronFall, pruefeFrist, thronBesatzung, thronText, throne, zornText, zornWaechst } from './boss.ts';
 import { aufstellung } from './aufstellung.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
@@ -85,6 +85,7 @@ export function startBattle() {
     log(`Steuern: +${tax} Gold`);
   }
   if (boss) lichteNebel();
+  if (m.mod) log(`${GEFECHT_MODS[m.mod].name}: ${GEFECHT_MODS[m.mod].text}`);
   if (rabatt) log(`Blitzkrieg: Söldner kosten in diesem Gefecht ${rabatt} Gold weniger`);
   announceEvent();
   announceBoss();
@@ -275,7 +276,7 @@ export function infoInhalt(): { titel: string; zeilen: string[] } | null {
   if (hinweis) return { titel: t >= 0 ? S.P!.T[t]!.name : '', zeilen: hinweis.split('\n') };
   if (t < 0) return { titel: 'Diese Runde', zeilen: rundenInfo() };
   const n = G.armies[t]!, land = `${TERRAIN_NAMES[b.terrain[t]!]}${b.coast[t] ? ', Küste' : ''}`;
-  if (!gesehen(t)) return { titel: S.P!.T[t]!.name, zeilen: [`Im Nebel: Besitzer und Armeen siehst du nur neben deinem Land · ${land}`, ...(markInfo(t)?.split('\n') ?? []), regionOf(t)].filter(Boolean) };
+  if (!gesehen(t)) return { titel: S.P!.T[t]!.name, zeilen: [`Im Nebel: ${landVerdeckt() ? 'Besitzer und ' : `${G.players[G.owner[t]!]!.name} · `}Armeen siehst du nur neben deinem Land · ${land}`, ...(markInfo(t)?.split('\n') ?? []), regionOf(t)].filter(Boolean) };
   return {
     titel: `${S.P!.T[t]!.name}${t === b.capital ? ' (deine Hauptstadt)' : ''}`,
     zeilen: [`${n} ${n === 1 ? 'Armee' : 'Armeen'} · ${G.owner[t] === ME ? 'gehört dir' : G.players[G.owner[t]!]!.name} · ${land}`, ...boniZeilen(t), ...(markInfo(t)?.split('\n') ?? []), nebenanText(t), regionOf(t)].filter(Boolean),
@@ -288,6 +289,7 @@ export function rundenInfo(): string[] {
   return [
     ...(b.boss >= 0 ? [`${BOSSES[b.bossId!].ziel}. ${zornText()}: der Boss bekommt jede Runde mehr Armeen.`, goldRunde() ? `Gold aus Beute, Land und Besatzungssold gibt es nur bis Runde ${BOSS_GOLD_BIS}.` : 'Gold aus Beute, Land und Besatzungssold gibt es nicht mehr.'] : []),
     ...(b.boss >= 0 || b.mission.id === 'landnahme' ? [missionProgress()] : missionInfo().split('\n')),
+    ...(b.mission.mod ? [`${GEFECHT_MODS[b.mission.mod].name}: ${GEFECHT_MODS[b.mission.mod].text}`] : []),
     `Dein Angriff ${sg(e.angriff)}, deine Verteidigung ${sg(e.verteidigung)}`,
     `Nachschub: ${nachschubText()}`,
   ];
@@ -370,7 +372,7 @@ export function nachschubText(): string {
 /** Läuft die Mission Belagerung? Dann zielen Fraktionen auf die Hauptstadt und bekommen mehr Nachschub. */
 export const belagert = () => B()?.mission.id === 'halten';
 
-/** Nachschub nach Quelle: Basis, Ausbau oder Schwierigkeit, Land, Regionen */
+/** Nachschub nach Quelle: Basis, Ausbau oder Schwierigkeit, Land, Regionen, Reiche Ernte */
 function incomeParts(p: number): [string, number][] {
   const b = B()!, G = S.G!, out: [string, number][] = [];
   if (p === b.horde || p === b.boss || p === b.neutral) return [['Basis', 0]];
@@ -391,6 +393,7 @@ function incomeParts(p: number): [string, number][] {
     const m = regMembers(i);
     if (m.length && m.every((t) => G.owner[t] === p)) out.push([`Region ${reg.name}`, reg.bonus]);
   });
+  if (b.mission.mod === 'ernte') out.push([GEFECHT_MODS.ernte.name, ERNTE_NACHSCHUB]);
   return out;
 }
 
@@ -437,8 +440,9 @@ export function isFaction(p: number) {
   return !!b && p > ME && p !== b.horde && p !== b.neutral && p !== b.boss;
 }
 
-/** Wie weit der Mensch verschieben darf (Infinity außerhalb des Feldzugs). */
+/** Wie weit Spieler p verschieben darf: du nach deiner Beweglichkeit, alle anderen beliebig weit, im Winter alle nur WINTER_WEIT. */
 export function moveDepth(p: number) {
+  if (B()?.mission.mod === 'winter') return WINTER_WEIT;
   return B() && p === ME ? eff(run()).beweglichkeit : Infinity;
 }
 
@@ -1064,7 +1068,7 @@ export const goalTiles = () => (B()?.mission.id === 'region' ? regMembers(B()!.r
 /** Gebiete der Zielregion, die dir noch fehlen */
 export const missing = () => goalTiles().filter((t) => S.G!.owner[t] !== ME);
 /** Fehlende Gebiete mit Besitzer und Armeen, z. B. „Mirador (Sturmmark, 4)“ */
-export const missingText = () => missing().map((t) => `${S.P!.T[t]!.name} (${shortName(S.G!.owner[t]!)}, ${S.G!.armies[t]})`).join(', ');
+export const missingText = () => missing().map((t) => `${S.P!.T[t]!.name} (${shortName(S.G!.owner[t]!)}${gesehen(t) ? `, ${S.G!.armies[t]}` : ''})`).join(', ');
 
 /** Stand der Zielregion als Liste: was noch fehlt, mit Besitzer und Armeen */
 export function regionInfo(): string {

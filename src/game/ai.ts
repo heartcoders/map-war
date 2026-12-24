@@ -4,7 +4,7 @@ import { S, opt, regMembers } from '../state.ts';
 import { clamp, sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, logOrt, reach, rec, terrOf, trade } from './rules.ts';
 import { announceBoss, bleibt, bossMove, gesehen, istThron } from '../run/boss.ts';
-import { ME, attackable, belagert, inGrace, isFaction, siegChance, worthIt, zugLimit } from '../run/battle.ts';
+import { ME, attackable, belagert, inGrace, isFaction, moveDepth, siegChance, worthIt, zugLimit } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
 import { sturmZiel, zielGarnison, zielLust } from '../run/missionen.ts';
 import { prozent } from '../run/ereignisse.ts';
@@ -111,7 +111,7 @@ function aiVersperren(p: number) {
   if (!quellen.length) return false;
   const sp = sperre(p, Math.max(...quellen.map(frei)));
   for (const a of sp ? quellen : []) {
-    if (a === sp!.t || frei(a) < sp!.k || !reach(a, p).has(sp!.t) || (!verloren(a, p) && verloren(a, p, -sp!.k))) continue;
+    if (a === sp!.t || frei(a) < sp!.k || !reach(a, p, moveDepth(p)).has(sp!.t) || (!verloren(a, p) && verloren(a, p, -sp!.k))) continue;
     rep('ki', `${who(p)} versperrt den Weg in ${S.P!.T[sp!.t]!.name} mit ${sp!.k} aus ${S.P!.T[a]!.name}`, p, { t: sp!.t, n: sp!.k });
     verlege(p, a, sp!.t, sp!.k);
     return true;
@@ -222,7 +222,7 @@ export function aiFortify(p: number) {
   const G = S.G!, P = S.P!, own = terrOf(p), threat = (t: number) => P.adj[t]!.filter((v) => G.owner[v] !== p).reduce((s, v) => s + G.armies[v]!, 0);
   const bleibt = (t: number) => Math.max(1, zielGarnison(t, p)), inner = own.filter((t) => G.armies[t]! > bleibt(t) && threat(t) === 0).sort((a, b) => G.armies[b]! - G.armies[a]!);
   for (const t of inner) {
-    const R = [...reach(t, p)].filter((v) => threat(v) > 0);
+    const R = [...reach(t, p, moveDepth(p))].filter((v) => threat(v) > 0);
     if (!R.length) continue;
     R.sort((a, b) => threat(b) - G.armies[b]! - (threat(a) - G.armies[a]!));
     verlege(p, t, R[0]!, G.armies[t]! - bleibt(t));
@@ -235,7 +235,7 @@ function aiGather(p: number) {
   const G = S.G!, P = S.P!, front = aiFront(p);
   if (front < 0) return false;
   const src = terrOf(p)
-    .filter((t) => t !== front && G.armies[t]! > garnison(t, p) && !P.adj[t]!.some((v) => G.owner[v] === ME) && reach(t, p).has(front))
+    .filter((t) => t !== front && G.armies[t]! > garnison(t, p) && !P.adj[t]!.some((v) => G.owner[v] === ME) && reach(t, p, moveDepth(p)).has(front))
     .sort((a, b) => G.armies[b]! - G.armies[a]!)[0];
   if (src === undefined) return false;
   verlege(p, src, front, G.armies[src]! - garnison(src, p));

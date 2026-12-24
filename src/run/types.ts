@@ -13,6 +13,8 @@ export type MissionId = 'halten' | 'landnahme' | 'region' | 'sturm' | 'blitz' | 
 export type BossId = 'kriegsherr' | 'nebelkoenig' | 'zwillinge';
 /** Gegner-Boni ab Akt 2 */
 export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
+/** Modifikatoren eines Gefechts, stehen am Missionsangebot */
+export type GefechtModId = 'nebel' | 'winter' | 'ernte';
 export type OfferKind = 'general' | 'relic' | 'order' | 'building';
 export type Outcome = 'sieg' | 'teil' | 'niederlage';
 
@@ -188,6 +190,8 @@ export interface MissionOffer {
   orte?: Ort[];
   /** Hauptstadtsturm: Name der Fraktion, der sie zu Beginn gehört */
   wer?: string;
+  /** Modifikator des Gefechts (fehlt, wenn keiner gilt, und in alten Spielständen) */
+  mod?: GefechtModId;
   /** Karawane: Armeen, die mit ihr angekommen sind (steht erst nach dem Gefecht fest) */
   ankunft?: number;
 }
@@ -376,6 +380,8 @@ export interface RepHead {
   befehle: string[];
   mission: string;
   gegnerboni: string[];
+  /** Modifikator des Gefechts mit Wirkung (fehlt, wenn keiner galt, und in alten Logs) */
+  mod?: string;
   diff: number;
   limit: number;
   konstanten: Record<string, number>;

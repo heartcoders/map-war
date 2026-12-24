@@ -1,4 +1,4 @@
-import { nebel } from '../run/boss.ts';
+import { landVerdeckt } from '../run/boss.ts';
 import { html } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { demo } from '../core/project.ts';
@@ -71,7 +71,7 @@ export function regList() {
         return html`<div class="rrow" style=${styleMap({ '--pc': r.color })}>
           <i class="dot"></i><span style="flex:1">${r.name} <b>+${r.bonus}</b></span>
           <span class="mute"
-            >${nebel()
+            >${landVerdeckt()
               ? `${by[0]} von ${m.length} gehören dir`
               : own >= 0
               ? G.players[own]!.name

@@ -853,7 +853,7 @@ export function draw(now: number) {
         } else delete POP[t];
       }
       if (gesehen(t)) marker(x, y, G!.armies[t]!, playerColor(G!.owner[t]!), t === G!.sel ? 'sel' : t === G!.tgt ? 'tgt' : '', sc, G!.owner[t]!);
-      else marker(x, y, '?', playerColor(besitzerSicht(t)), '', 0.85, 0);
+      else marker(x, y, '?', playerColor(besitzerSicht(t)), '', 0.85, Math.max(0, besitzerSicht(t)));
     }
     if (G!.battle) battleMarks(Sx, MK, tm);
     // Mehrere Texte auf demselben Gebiet stapeln, statt sie übereinander zu zeichnen

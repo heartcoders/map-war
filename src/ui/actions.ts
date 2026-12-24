@@ -1,4 +1,4 @@
-import { nebel } from '../run/boss.ts';
+import { landVerdeckt, nebel } from '../run/boss.ts';
 import { html } from 'lit';
 import { bus, redraw } from '../bus.ts';
 import { autoRegions, calcBonus, computeAdj } from '../core/analysis.ts';
@@ -188,7 +188,8 @@ export function endTurnAction() {
 }
 export function playerInfo(i: number) {
   const p = G().players[i]!;
-  if (p.ai && nebel()) return bus.toast(`${p.name}: Der Nebel verbirgt Gebiete und Armeen`);
+  if (p.ai && landVerdeckt()) return bus.toast(`${p.name}: Der Nebel verbirgt Gebiete und Armeen`);
+  if (p.ai && nebel()) return bus.toast(`${p.name}: ${terrOf(i).length} Gebiete, der Nebel verbirgt die Armeen`);
   bus.toast(`${p.name}: ${terrOf(i).length} Gebiete, ${armiesOf(i)} Armeen${p.cards.length ? ', ' + p.cards.length + ' Karten' : ''}${p.alive ? '' : ' (ausgeschieden)'}`);
 }
 export function setDiceStyle(k: string, label: string) {
