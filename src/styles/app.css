@@ -367,6 +367,8 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 .prog .bossline{display:inline-flex;gap:6px;align-items:center;min-height:32px;font-size:13px;text-transform:none;letter-spacing:0;border-color:#ff8a7a66}
 .prog .bossline svg{width:15px;height:15px;color:#ff8a7a}
 .prog .bossline span{color:var(--mute)}
+.prog .bossinfo{display:block;max-width:420px;margin:2px auto 0;text-transform:none;letter-spacing:0;font-size:12px;line-height:1.35}
+.rcard.boss>b svg{width:16px;height:16px;margin-right:6px;vertical-align:-2px;color:#ff8a7a}
 .foe{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;align-items:center;font-size:14px;color:#ff9a8a}.foe .tag{border-color:#ff8a7a88;margin:0}
 .rcard.mission>span{display:block;text-align:left}
 .rcard.mission>span>small{display:block;opacity:.75}

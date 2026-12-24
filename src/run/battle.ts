@@ -90,7 +90,8 @@ export function startBattle() {
   S.needFit = true;
   if (opt.dice === 'table' && !reduced) diceHooks.preload();
   log(boss ? `${BOSSES[bossId].name}: ${BOSSES[bossId].ziel}, dann ist das Gefecht gewonnen.` : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
-  bus.fit();
+  // Beim Boss die ganze Karte zeigen, damit sein Thron von Anfang an im Bild ist
+  bus.fit(boss);
   beginTurn();
 }
 

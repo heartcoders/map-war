@@ -68,6 +68,8 @@ export function migrateRun(run: Run) {
       else if (have.tier < RELIC_MAX_TIER) (have.tier++, (have.paid += o.paid));
     }
   }
+  // Früher gab es nur einen Boss: Der zweite wird neu ausgelost, außer sein Gefecht läuft schon
+  if (run.bosses[1] && run.bosses[1] === run.bosses[0] && !(run.stage === 'battle' && run.n === run.length) && !run.history.some((h) => h.n === run.length)) run.bosses.length = 1;
   if (run.stage !== 'volk') rollBosses(run);
   else run.wahl ??= rollPaare(rng(run.seed));
   // Angebote ohne feste Zielregion nachtragen
@@ -75,10 +77,13 @@ export function migrateRun(run: Run) {
   return run;
 }
 
-/** Boss des aktuellen Akts auslosen, falls noch keiner feststeht. */
+/** Boss des aktuellen Akts auslosen, falls noch keiner feststeht. Kein Boss kommt in einem Run zweimal. */
 export function rollBosses(run: Run, r: Rnd = Math.random) {
   const a = actOf(run.n, run.length), ids = Object.keys(BOSSES) as BossId[];
-  while (run.bosses.length <= a) run.bosses.push(ids[(r() * ids.length) | 0]!);
+  while (run.bosses.length <= a) {
+    const L = ids.filter((x) => !run.bosses.includes(x));
+    run.bosses.push(L[(r() * L.length) | 0]!);
+  }
 }
 
 /** Boss eines Akts (Standard: Akt des aktuellen Gefechts) */

@@ -424,18 +424,21 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', schwer: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', gold: 0 },
 };
 
-/** Bosse. spieler: Name auf der Karte, wenn der andere eine Mehrzahl ist, heer: Stapel, der ausrückt, thron: Besatzung je Thron, beides als Grundwert und Zuwachs je Gefecht */
-export const BOSSES: Record<BossId, { name: string; spieler?: string; rule: string; konter: string; ziel: string; heer: [number, number]; thron: [number, number] }> = {
+/** Bosse. rule, konter und ziel passen je in eine Zeile, genau steht in der Detailansicht. spieler: Name auf der Karte, wenn der andere eine Mehrzahl ist, heer: Stapel, der ausrückt, thron: Besatzung je Thron, beides als Grundwert und Zuwachs je Gefecht */
+export const BOSSES: Record<BossId, { name: string; spieler?: string; rule: string; genau: string; konter: string; ziel: string; heer: [number, number]; thron: [number, number] }> = {
   kriegsherr: {
-    name: 'Der Kriegsherr', rule: 'Ein riesiger Stapel marschiert auf deine Hauptstadt zu', konter: 'Weich dem Stapel aus und greif den schwach besetzten Thron an',
+    name: 'Der Kriegsherr', rule: 'Sein riesiger Stapel zieht zu deiner Hauptstadt', konter: 'Weich aus, nimm seinen schwachen Thron',
+    genau: 'Der Stapel sagt jeden Schritt eine Runde vorher an. Bedrohst du seinen Thron, kann er umkehren.',
     ziel: 'Erobere seinen Thron', heer: [20, 2], thron: [4, 0.4],
   },
   nebelkoenig: {
-    name: 'Der Nebelkönig', rule: 'Armeen und Besitzer siehst du nur neben deinem Land, sein Thron steht an einem von drei Orten', konter: 'Breite dich früh aus: Neben deinem Land lichtet sich der Nebel',
+    name: 'Der Nebelkönig', rule: 'Du siehst nur Land, das an deins grenzt', konter: 'Breite dich früh aus, das lichtet den Nebel',
+    genau: 'Besitzer und Armeen der übrigen Karte sind verborgen. Der Thron steht an einem von drei markierten Orten. Besitzt du ein Gebiet daneben, siehst du, ob er es ist.',
     ziel: 'Finde und erobere seinen Thron', heer: [0, 0], thron: [10, 1],
   },
   zwillinge: {
-    name: 'Die Zwillingskönige', spieler: 'Das Zwillingsheer', rule: 'Zwei Throne: Fällt einer, muss der andere bis zum Ende deines nächsten Zuges fallen', konter: 'Stell vor beiden Thronen Armeen bereit, bevor du den ersten nimmst',
+    name: 'Die Zwillingskönige', spieler: 'Das Zwillingsheer', rule: 'Zwei Throne, die kurz nacheinander fallen müssen', konter: 'Stell zuerst vor beiden Armeen bereit',
+    genau: 'Nach dem ersten Thron muss der zweite bis zum Ende deines nächsten Zuges fallen. Sonst wird der erste mit halber Besatzung wieder besetzt, und deine Armeen dort weichen zurück.',
     ziel: 'Erobere beide Throne', heer: [0, 0], thron: [8, 0.6],
   },
 };

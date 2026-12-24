@@ -4,8 +4,8 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BOSS_EREIGNIS_ALLE, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
-  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
@@ -224,9 +224,10 @@ function bossDetails(run: Run, act: number) {
   void openModal(
     html`<h3>${b.name}</h3>
       <p class="mute">Boss von Akt ${act + 1}, Gefecht ${at}</p>
-      <p><b>Sonderregel:</b> ${b.rule}</p>
+      <p><b>Regel:</b> ${b.rule}. ${b.genau}</p>
       <p><b>Konter:</b> ${b.konter}</p>
-      <p><b>Ziel:</b> ${b.ziel}, dann hast du sofort gewonnen. Fällt deine Hauptstadt, endet der Run. Ein Zuglimit gibt es nicht.</p>`,
+      <p><b>Ziel:</b> ${b.ziel}, dann hast du sofort gewonnen. Fällt deine Hauptstadt, endet der Run. Ein Zuglimit gibt es nicht.</p>
+      <p><b>Zorn:</b> Ab Runde ${ZORN_AB} bekommt der Boss jede Runde mehr Armeen. Gold aus Beute, Land und Besatzungssold gibt es nur bis Runde ${BOSS_GOLD_BIS}.</p>`,
     ['Schließen'],
   );
 }
@@ -263,6 +264,7 @@ function progress(run: Run): TemplateResult {
     <button class="bossline" @click=${() => bossDetails(run, act)}>
       ${icon('crown')}<b>${boss.name}</b><span>${note}</span>
     </button>
+    ${k === 0 && before ? '' : html`<small class="bossinfo">${boss.rule}. <b>Konter:</b> ${boss.konter}.</small>`}
   </div>`;
 }
 
@@ -397,7 +399,7 @@ function volkScreen(run: Run) {
 
 /** Wie viele Ereignisse in diesem Gefecht drohen */
 function ereignisText(run: Run) {
-  if (isBoss(run.n, run.length)) return `Höchstens alle ${BOSS_EREIGNIS_ALLE} Runden droht ${merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe'}, eine Runde vorher angekündigt.`;
+  if (isBoss(run.n, run.length)) return `Kein Zuglimit, Zorn ab Runde ${ZORN_AB}. Höchstens alle ${BOSS_EREIGNIS_ALLE} Runden droht ${merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe'}, eine Runde vorher angekündigt.`;
   const k = eventBudget(run.n), was = merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe';
   if (!k) return 'In diesem Gefecht gibt es keine Wellen und keine Unruhe.';
   return `${k > 1 ? `Bis zu ${k}-mal` : 'Höchstens einmal'} droht ${was}, eine Runde vorher angekündigt, zuletzt in Runde ${letzteAnsage(TURN_LIMIT)}.`;
@@ -417,12 +419,11 @@ function missionScreen(run: Run) {
     <p class="mute">${ereignisText(run)}</p>
     ${boss
       ? html`<div class="rcard boss">
-            <b>${BOSSES[bossOf(run)].name}</b>
+            <b>${icon('crown')}${BOSSES[bossOf(run)].name}</b>
             <span class="minus">${BOSSES[bossOf(run)].rule}</span>
-            <small>Konter: ${BOSSES[bossOf(run)].konter}</small>
+            <span>Konter: ${BOSSES[bossOf(run)].konter}</span>
+            <span class="plus">Ziel: ${BOSSES[bossOf(run)].ziel}</span>
           </div>
-          <p class="pflicht">Ziel: ${BOSSES[bossOf(run)].ziel}. Dann hast du sofort gewonnen.</p>
-          <p class="mute">Es gibt kein Zuglimit. Fällt deine Hauptstadt, endet der Feldzug.</p>
           ${foot(html`<button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`)}`
       : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
           <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>

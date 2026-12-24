@@ -10,7 +10,7 @@ import { vorschau } from '../src/run/aufstellung.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
-  missionFolge, missionLohn, rollMissions, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
+  missionFolge, missionLohn, rollMissions, rollBosses, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
@@ -831,6 +831,29 @@ describe('Kronenfeldzug: Akte und Bossvorschau', () => {
     leaveShop(run, rng(2));
     expect(run.n).toBe(11);
     expect(run.bosses.length).toBe(2);
+  });
+
+  test('Akt 2 hat immer einen anderen Boss, und alle drei kommen vor', () => {
+    const da = [new Set<string>(), new Set<string>()];
+    for (let s = 1; s <= 80; s++) {
+      const run = newRun(s);
+      chooseVolk(run, 'land', rng(s));
+      run.n = 11;
+      rollBosses(run, rng(s));
+      expect(run.bosses[0]).not.toBe(run.bosses[1]!);
+      run.bosses.forEach((b, i) => da[i]!.add(b));
+    }
+    expect(da.map((x) => x.size)).toEqual([3, 3]);
+  });
+
+  test('alte Runs mit zweimal demselben Boss bekommen für Akt 2 einen neuen, außer das Gefecht läuft', () => {
+    const alt = (stage: 'shop' | 'battle', n: number) => {
+      const run = newRun(5);
+      Object.assign(run, { stage, n, bosses: ['kriegsherr', 'kriegsherr'] });
+      return migrateRun(run).bosses;
+    };
+    expect(alt('shop', 13)[1]).not.toBe('kriegsherr');
+    expect(alt('battle', 20)).toEqual(['kriegsherr', 'kriegsherr']);
   });
 
   test('alte Spielstände ohne Boss-Feld laden weiter', () => {
