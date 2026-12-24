@@ -6,7 +6,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_NACHRUECKEN, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, naechsterTermin, planGueltig, prozent, rollTermine } from './ereignisse.ts';
@@ -347,7 +347,7 @@ export function battleIncome(p: number): number | null {
   return incomeParts(p).reduce((s, x) => s + x[1], 0);
 }
 
-/** Landbonus auf deinen Nachschub bei n Gebieten */
+/** Landbonus auf den Nachschub bei n Gebieten, für dich und die Fraktionen */
 export const landNachschub = (n: number) => Math.floor(Math.max(0, n - NACH_LAND_AB) / NACH_LAND_JE);
 /** So viele Gebiete fehlen bis zum nächsten Punkt Landbonus */
 export const bisLandbonus = (n: number) => NACH_LAND_AB + NACH_LAND_JE * (landNachschub(n) + 1) - n;
@@ -361,24 +361,23 @@ export function nachschubText(): string {
 /** Läuft die Mission Belagerung? Dann zielen Fraktionen auf die Hauptstadt und bekommen mehr Nachschub. */
 export const belagert = () => B()?.mission.id === 'halten';
 
-/** Nachschub nach Quelle: Basis, Ausbau oder Schwierigkeit, Regionen */
+/** Nachschub nach Quelle: Basis, Ausbau oder Schwierigkeit, Land, Regionen */
 function incomeParts(p: number): [string, number][] {
   const b = B()!, G = S.G!, out: [string, number][] = [];
   if (p === b.horde || p === b.boss || p === b.neutral) return [['Basis', 0]];
   if (p === ME) {
     out.push(...statParts(run(), 'nachschub').map(([l, v]): [string, number] => [l === 'Grundwert' ? 'Basis' : l, v]));
-    // Der Landbonus kommt nach allen Faktoren dazu
-    const land = landNachschub(terrOf(ME).length);
-    if (land) out.push(['Land', land]);
   }
   else {
-    const base = Math.max(aiIncomeMin(b.n), Math.floor(terrOf(p).length / 3)), f = b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1), v = Math.round(base * f);
+    const base = aiIncomeMin(b.n), f = b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1), v = Math.round(base * f);
     out.push(['Basis', base]);
     if (v !== base) out.push([`Stärke ×${dec(f)}`, v - base]);
     const s = belagert() ? Math.round(base * f * SIEGE_INCOME) - v : 0;
     if (s) out.push([MISSIONS.halten.name, s]);
-    if (b.nachruecken?.[p]) out.push(['Nachrücken', b.nachruecken[p]!]);
   }
+  // Der Landbonus gilt für dich und die Fraktionen gleich und kommt nach allen Faktoren dazu
+  const land = landNachschub(terrOf(p).length);
+  if (land) out.push(['Land', land]);
   S.P!.R.forEach((reg, i) => {
     const m = regMembers(i);
     if (m.length && m.every((t) => G.owner[t] === p)) out.push([`Region ${reg.name}`, reg.bonus]);
@@ -766,15 +765,6 @@ function payOccupation() {
 /** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. Die Freien Lande sind kein Gegner, der ausscheiden könnte. */
 export const keepsAlive = (p: number) => !!B() && (p === B()!.horde || p === B()!.neutral);
 
-/** Eine Fraktion ist ausgeschieden: die stärkste übrige rückt nach und bekommt mehr Nachschub. */
-export function onAusgeschieden(p: number) {
-  const b = B(), G = S.G!, L = G.players.map((_, i) => i).filter((i) => i !== p && isFaction(i) && terrOf(i).length);
-  if (!b || !isFaction(p) || !L.length) return;
-  const q = L.reduce((x, y) => (armiesOf(y) > armiesOf(x) ? y : x));
-  (b.nachruecken ??= {})[q] = (b.nachruecken[q] ?? 0) + AI_NACHRUECKEN;
-  log(`${G.players[q]!.name} rückt nach: +${AI_NACHRUECKEN} Nachschub je Zug`);
-}
-
 /** Zug überspringen (Waffenruhe, keine Gebiete, Freie Lande)? Die Horde zieht nie selbst, sie greift nur mit angekündigten Wellen an. */
 export function skipTurn(p: number) {
   const b = B();
@@ -1037,7 +1027,6 @@ function landWave(t: number, size: number): boolean {
   if (own >= 0 && own !== ME && !terrOf(own).length && !keepsAlive(own)) {
     G.players[own]!.alive = false;
     log(`${G.players[own]!.name} ist ausgeschieden`);
-    onAusgeschieden(own);
   }
   if (t === b.capital) {
     finishBattle('niederlage');

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { aiAttackPick, attackTargets } from '../src/game/ai.ts';
-import { conquer, terrOf } from '../src/game/rules.ts';
-import { ME, battleIncome, defBoni, modRoll, nextWaveSize, onAusgeschieden, onBeginTurn, resolve, siegChance, startBattle, welleChance } from '../src/run/battle.ts';
-import { AI_ANGRIFF_AB, AI_NACHRUECKEN, BEWEG_ERSATZ_HEER, DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
+import { income } from '../src/game/rules.ts';
+import { ME, aiDiff, battleIncome, defBoni, ergaenzeGefecht, landNachschub, modRoll, nextWaveSize, onBeginTurn, resolve, siegChance, startBattle, welleChance } from '../src/run/battle.ts';
+import { AI_ANGRIFF_AB, AI_INCOME_MIN, BEWEG_ERSATZ_HEER, DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
 import { halteChance } from '../src/run/ereignisse.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
 import { chooseVolk, defHinweis, eff, hakenText, landGold, newRun } from '../src/run/run.ts';
-import type { MerkmalId, VolkId } from '../src/run/types.ts';
+import type { FoeModId, MerkmalId, MissionOffer, VolkId } from '../src/run/types.ts';
 import { S, alive } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
@@ -195,30 +195,50 @@ describe('C5: Fraktionen urteilen nach echter Siegchance', () => {
   });
 });
 
-describe('C7: Nachrücken', () => {
-  test('scheidet eine Fraktion aus, bekommt nur die stärkste übrige +1 Nachschub, mit Log', () => {
-    const { G, B } = gefecht('land', 3), eins = terrOf(1);
-    for (const t of eins.slice(1)) G.owner[t] = B.neutral;
-    const vor = [0, 1, 2].map((p) => battleIncome(p)!), d = eins[0]!;
-    G.cur = ME;
-    conquer(B.capital, d, 1);
-    expect(G.players[1]!.alive).toBe(false);
-    expect(battleIncome(2)).toBe(vor[2]! + AI_NACHRUECKEN);
-    expect(B.log!.some((l) => l.m === `${G.players[2]!.name} rückt nach: +1 Nachschub je Zug`)).toBe(true);
-    // Die letzte Fraktion hat niemanden, der nachrückt
-    onAusgeschieden(2);
-    expect(B.nachruecken).toEqual({ 2: 1 });
+describe('Landbonus der Fraktionen', () => {
+  /** Fraktion 1 hält genau n Gebiete, Regionsboni ausgeblendet */
+  const halte = (n: number, mission: MissionOffer = { id: 'landnahme', target: 7 }) => {
+    const x = gefecht('land', 5), { G, B } = x;
+    B.mission = mission;
+    S.P!.R.forEach((r) => (r.bonus = 0));
+    alive().forEach((t) => (G.owner[t] = t === B.capital ? ME : B.neutral));
+    alive().filter((t) => t !== B.capital).slice(0, n).forEach((t) => (G.owner[t] = 1));
+    return x;
+  };
+
+  test('gleiche Regel wie für dich: +1 je 3 Gebiete über 3, zusätzlich zur Basis', () => {
+    const basis = (halte(3), battleIncome(1)!);
+    expect(basis).toBe(Math.round(AI_INCOME_MIN * aiDiff(5, 20, true)));
+    for (const n of [1, 5, 6, 7, 9]) expect((halte(n), battleIncome(1)!) - basis).toBe(landNachschub(n));
   });
 
-  test('Horde, Freie Lande und die freie Partie lösen nichts aus', () => {
-    const { G, B } = gefecht('land', 3);
-    onAusgeschieden(B.horde);
-    onAusgeschieden(B.neutral);
-    expect(B.nachruecken).toBeUndefined();
-    const L = G.log.length;
+  test('Belagerung und Kriegskasse vergrößern den Landbonus nicht, im Log steht er als eigener Posten', () => {
+    for (const mission of [{ id: 'landnahme', target: 7 }, { id: 'halten' }] as MissionOffer[]) for (const foe of [[], ['kasse']] as FoeModId[][]) {
+      const nach = (n: number) => ((halte(n, mission).B.foe = foe), battleIncome(1)!);
+      expect(nach(9) - nach(3)).toBe(2);
+      onBeginTurn(1);
+      expect(S.G!.battle!.rep!.ev.filter((e) => e.k === 'nachschub' && e.p === 1).at(-1)!.m).toContain('Basis 4');
+    }
+    halte(9);
+    onBeginTurn(1);
+    expect(S.G!.battle!.rep!.ev.at(-1)!.m).toContain('Land +2');
+  });
+
+  test('Horde, Freie Lande und die freie Partie bekommen keinen', () => {
+    const { G, B } = halte(9);
+    alive().forEach((t) => (G.owner[t] = B.neutral));
+    expect([battleIncome(B.neutral), battleIncome(B.horde)]).toEqual([0, 0]);
+    alive().slice(0, 9).forEach((t) => (G.owner[t] = 1));
     delete G.battle;
-    onAusgeschieden(1);
-    expect(G.log.length).toBe(L);
+    // Freie Partie: ein Drittel der Gebiete, mindestens 3
+    expect(income(1)).toBe(3);
+  });
+
+  test('alter Spielstand mit Nachrücken lädt weiter, der Zuschlag entfällt', () => {
+    const { B } = halte(6), vor = battleIncome(1);
+    Object.assign(B, { nachruecken: { 1: 1 } });
+    ergaenzeGefecht();
+    expect(battleIncome(1)).toBe(vor);
   });
 });
 

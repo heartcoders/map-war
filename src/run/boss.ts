@@ -1,7 +1,7 @@
 import { bus } from '../bus.ts';
 import { log, terrOf } from '../game/rules.ts';
 import { S, alive } from '../state.ts';
-import { ME, announcePlan, keepsAlive, onAusgeschieden, planSize, planTarget, siegChance, takePlan } from './battle.ts';
+import { ME, announcePlan, keepsAlive, planSize, planTarget, siegChance, takePlan } from './battle.ts';
 import { AUSFALL_MIN, BOSSES, BOSS_GOLD_BIS, THRON_BLUTET_JE, THRON_DEF, THRON_MIN, UMKEHR_AB, ZORN_AB, ZWILLING_RUECKKEHR, ZWILLING_ZUEGE } from './data.ts';
 import { rollTermine } from './ereignisse.ts';
 import { distFrom } from './mapgen.ts';
@@ -107,7 +107,6 @@ export function pruefeFrist() {
   if (o !== ME && !terrOf(o).length && !keepsAlive(o)) {
     G.players[o]!.alive = false;
     log(`${G.players[o]!.name} ist ausgeschieden`);
-    onAusgeschieden(o);
   }
 }
 
