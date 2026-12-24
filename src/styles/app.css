@@ -461,7 +461,7 @@ kk-minimap canvas{display:block;width:100%;border:1px solid var(--line);backgrou
   #cmd .soeldner{left:calc(var(--sal) + 88px);top:6px;bottom:auto}
   #cmd .hint{position:fixed;left:calc(var(--il) + (100vw - var(--il) - var(--ir))/2);transform:translateX(-50%);bottom:max(6px,var(--sab));max-width:calc(100vw - var(--il) - var(--ir) - 8px)}
   #side{top:calc(var(--it) + 42px);gap:4px}
-  :root #feed{left:calc(var(--il) + 8px);top:calc(var(--it) + 8px);max-width:36%}
+  :root #feed{left:calc(var(--il) + 8px);top:calc(var(--it) + 42px);max-width:36%}
   #phase{flex-direction:row}
   :root #phase em{position:static;margin:0 0 0 4px;padding:0 0 0 8px;border:0;border-left:1px solid #5b5038;background:none}
   :root #info{left:calc(var(--il) + 6px);right:var(--ir);width:auto;max-width:520px;transform:none;max-height:calc(100dvh - var(--it) - var(--ibc) - 120px)}
