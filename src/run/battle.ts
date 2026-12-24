@@ -14,6 +14,7 @@ import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { aufstellung } from './aufstellung.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
+import { akkusativ } from './rueckschau.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Plan, Run } from './types.ts';
 
@@ -163,8 +164,7 @@ export function nextWaveSize() {
   return waveSize(b.n, S.G!.turn + 1, b.elite);
 }
 
-/** Name mit Artikel im 4. Fall: „die Sturmmark“, „den Salzbund“, „Haus Vorrn“ */
-const wen = (p: number) => S.G!.players[p]!.name.replace(/^Die /, 'die ').replace(/^Der /, 'den ').replace(/^Freie /, 'die Freien ');
+const wen = (p: number) => akkusativ(S.G!.players[p]!.name);
 
 /** Erklärung zur angekündigten Welle auf t: was passiert, und auf deinem Land die Chance, sie abzuwehren */
 function welleText(t: number): string[] {
@@ -676,6 +676,8 @@ export function onEndTurn(p: number) {
   const b = B();
   if (!b || p !== ME) return;
   bus.info(-1, null);
+  // Stand nach deinem Zug: die Rückschau braucht ihn, um Verluste danach zu erklären
+  rep('zugende', `Nach deinem Zug: ${missionProgress()}, ${terrOf(ME).length} Gebiete`, ME, { besitzer: S.G!.owner.slice(), armeen: S.G!.armies.slice() });
   const n = terrOf(ME).length;
   if (!merkmal()?.ohneLand) log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
 }

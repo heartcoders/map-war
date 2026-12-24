@@ -56,19 +56,17 @@ export const LOG_KEEP = 5;
 
 /** So viele Beobachtungen zeigt das Ergebnis höchstens */
 export const RUECK_MAX = 2;
-/** So viele Runden muss ein schwaches Freies Land an deins gegrenzt haben */
-export const RUECK_RUNDEN = 3;
-/** So viele Runden ohne Angriff sind erwähnenswert */
-export const RUECK_PASSIV = 2;
+/** Das Ziel war „fast erreicht“, wenn höchstens so viele Gebiete fehlten */
+export const RUECK_FAST = 1;
 /** Zielgebiet: schwach mit höchstens so vielen Armeen … */
 export const RUECK_SCHWACH = 3;
 /** … und später stark mit mindestens so vielen mehr und dem Mehrfachen davon */
 export const RUECK_PLUS = 4;
 export const RUECK_FAKTOR = 2;
-/** So viele Armeen ohne feindlichen Nachbarn gelten als ungenutzt */
+/** So viele freie Armeen gelten als ungenutzt (frei: der Rest hält den sichtbaren Feinden nebenan stand) */
 export const RUECK_RUHEND = 5;
 /** Wie viel eine Beobachtung zählt, malgenommen mit dem Anteil an der Lücke, den sie erklärt */
-export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verpasst: 80, passiv: 60, gewachsen: 50, ruhend: 40 };
+export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verlauf: 90, verpasst: 80, gewachsen: 50, ruhend: 40, wehr: 10 };
 
 /* ---------- Gegner ---------- */
 

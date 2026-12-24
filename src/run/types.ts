@@ -353,7 +353,7 @@ export interface RepHead {
 }
 
 /** Beobachtungen der Rückschau „Was auffiel“ */
-export type BeobArt = 'hauptstadt' | 'verpasst' | 'passiv' | 'gewachsen' | 'ruhend';
+export type BeobArt = 'hauptstadt' | 'verlauf' | 'verpasst' | 'gewachsen' | 'ruhend' | 'wehr';
 export interface Beobachtung {
   art: BeobArt;
   /** Satz für das Ergebnis und das Log */

@@ -1177,12 +1177,17 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
 describe('Kronenfeldzug: Analyse-Log', () => {
   test('Rückschau steht im Ergebnis, im Text und in den Daten', () => {
     const { G, B } = battleFor(7, 1, 'land', { id: 'landnahme', target: 9 });
+    // Nach Runde 1 fast am Ziel, danach fällt ein Gebiet an eine Welle
+    const [weg, ...rest] = alive().filter((t) => t !== B.capital);
+    alive().forEach((t) => (G.owner[t] = B.neutral));
+    for (const t of [B.capital, weg!, ...rest.slice(0, 7)]) (G.owner[t] = ME), (G.armies[t] = 1);
+    onEndTurn(ME);
     G.turn = TURN_LIMIT;
-    // Zwei Runden Stand ohne einen Angriff
-    B.rep!.ev.push({ ...B.rep!.ev.find((e) => e.k === 'stand')!, r: 2 });
+    G.owner[weg!] = B.horde;
+    B.rep!.ev.push({ r: 2, p: ME, k: 'welle', m: 'überrannt', d: { t: weg } });
     finishBattle('teil');
     const L = B.rep!.end!.auffiel!;
-    expect(L[0]!.m).toBe('Du hast in 2 von 2 Runden nicht angegriffen.');
+    expect(L[0]!.m).toBe('Nach Runde 1 hattest du 9 von 9 Gebieten. Danach ging 1 an Wellen verloren.');
     for (const b of L) expect(reportText(B.rep!)).toContain(`Was auffiel: ${b.m}`);
     expect(JSON.parse(reportFile(B.rep!).split(JSON_MARK)[1]!).end.auffiel).toEqual(L);
   });
