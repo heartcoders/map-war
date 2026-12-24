@@ -120,6 +120,16 @@ export const AI_ZIEL_STREUUNG = 0.25;
 export const AI_ANGRIFF_AB = 0.55;
 /** … und brechen einen laufenden Angriff darunter ab */
 export const AI_ABBRUCH_UNTER = 0.3;
+/** Fraktionen lassen neben einem gegnerischen Stapel möglichst so viele Armeen im Gebiet … */
+export const AI_GARNISON = 2;
+/** … und ab so vielen Armeen zählt ein Nachbar als Stapel */
+export const AI_STAPEL_AB = 3;
+/** Höchstens dieser Anteil des Nachschubs geht an den Hauptstapel einer Fraktion */
+export const AI_HAUPT_ANTEIL = 0.7;
+/** Ein Stapel von dir gilt als übermächtig, wenn er mindestens so viele Armeen je Verteidiger hat … */
+export const AI_UEBERMACHT = 2;
+/** … Fraktionen stellen sich ihm in den Weg, wenn deine Siegchance dadurch unter diesen Wert fällt. Sonst halten sie nur die Garnison. */
+export const AI_BLOCK_AB = 0.5;
 /** Schonrunde: so viele Runden lang greift niemand deine Hauptstadt an */
 export const CAPITAL_GRACE_ROUNDS = 1;
 /** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */

@@ -362,6 +362,16 @@ function kette(ev: RepEv[], meine: boolean) {
   for (const e of ev) if (e.k === 'erobert' && (e.p === ME) === meine) L[`${e.r}:${e.p}:${e.d!.d}`] = (L[`${e.r}:${e.p}:${e.d!.a}`] ?? 0) + 1;
   return Math.max(0, ...Object.values(L));
 }
+/** Deine Eroberungen von Fraktionen: [alle, davon mit nur 1 Verteidiger zu Beginn des Angriffs] */
+function duenn(ev: RepEv[], horde: number): [number, number] {
+  const erst: Record<string, number> = {}, L: number[] = [];
+  for (const e of ev) {
+    const k = `${e.r}:${e.d?.a}-${e.d?.d}`;
+    if (e.k === 'angriff' && e.p === ME) erst[k] ??= (e.d!.vorher as number[])[1]!;
+    if (e.k === 'erobert' && e.p === ME && (e.d!.von as number) > ME && (e.d!.von as number) < horde) L.push(erst[k]!);
+  }
+  return [L.length, L.filter((x) => x === 1).length];
+}
 /** Nachschub der stärksten Fraktion je Runde, 0 ohne Zug; stärkste = meiste Armeen zu Beginn der Runde */
 function nachFraktion(ev: RepEv[], horde: number, runden: number) {
   const out = Array.from({ length: runden }, () => 0);
@@ -384,7 +394,7 @@ function fair() {
     n: B.n, mission: B.mission.id, outcome: B.outcome!, gold: (res?.earned ?? 0) + (res?.bonus ?? 0) + (res?.sold ?? 0), bonus: res?.bonus ?? 0, relikt: res?.relic ?? '',
     ware: (res?.relic ? priceOf(B.n, 'relic', relicOf(res.relic).rarity) : 0) + (res?.order ? priceOf(B.n, 'order', orderOf(res.order).rarity) : 0),
     cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, zugLimit(B)), swaps: k / alive().length, nach,
-    nachF: nachFraktion(ev, B.horde, nach.length), kette: kette(ev, true), ketteF: kette(ev, false), mine: res?.parts?.extra?.filter(([q]) => q.startsWith('Mine')).reduce((a, x) => a + x[1], 0) ?? 0,
+    nachF: nachFraktion(ev, B.horde, nach.length), kette: kette(ev, true), ketteF: kette(ev, false), duenn: duenn(ev, B.horde), mine: res?.parts?.extra?.filter(([q]) => q.startsWith('Mine')).reduce((a, x) => a + x[1], 0) ?? 0,
     welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
     unruhe: ev.filter((e) => e.k === 'unruhe' && e.d!.armeen === 0).length, fraktion: ev.filter((e) => e.k === 'erobert' && e.p !== ME && e.d!.von === ME).length,
     soeldner: ev.filter((e) => e.k === 'soeldner').length,
@@ -482,6 +492,7 @@ function vergleich(F: Fair[]) {
   return {
     gefechte: F.length, du: R.map((i) => mw(F.map((x) => x.nach[i]!).filter(Boolean))), fraktion: R.map((i) => mw(F.map((x) => x.nachF[i]!).filter(Boolean))),
     verhaeltnis: mw(V), ueber15: V.filter((x) => x > 1.5).length / Math.max(1, V.length), kette: mw(F.map((x) => x.kette)), kette4: F.filter((x) => x.kette >= 4).length / Math.max(1, F.length), ketteMax: Math.max(0, ...F.map((x) => x.kette)),
+    fEroberungen: mw(F.map((x) => x.duenn[0])), duenn: F.reduce((a, x) => a + x.duenn[1], 0) / Math.max(1, F.reduce((a, x) => a + x.duenn[0], 0)),
     ketteF: mw(F.map((x) => x.ketteF)), gold: mw(F.filter((x) => x.outcome !== 'niederlage').map((x) => x.gold)), goldMax: Math.max(0, ...F.map((x) => x.gold)), mineMax: Math.max(0, ...F.map((x) => x.mine)),
   };
 }
@@ -490,7 +501,7 @@ function zeigeVergleich(titel: string, F: Fair[]) {
   console.log(`\n${titel} (${v.gefechte} Gefechte)`);
   for (const [k, x] of [
     ['Nachschub Runde 1 bis 5: du', f(v.du)], ['Nachschub Runde 1 bis 5: stärkste Fraktion', f(v.fraktion)], ['Verhältnis im Schnitt (über 1,5)', `${v.verhaeltnis.toFixed(2)} (${pct(v.ueber15, 1).trim()})`],
-    ['Längste Kette im Schnitt: du / Fraktionen', `${v.kette.toFixed(1)} / ${v.ketteF.toFixed(1)}`], ['Kette von 4 oder mehr (längste)', `${pct(v.kette4, 1).trim()} (${v.ketteMax})`], ['Gold überstanden (höchstes), höchste Minen', `${v.gold.toFixed(1)} (${v.goldMax}), ${v.mineMax}`],
+    ['Längste Kette im Schnitt: du / Fraktionen', `${v.kette.toFixed(1)} / ${v.ketteF.toFixed(1)}`], ['Kette von 4 oder mehr (längste)', `${pct(v.kette4, 1).trim()} (${v.ketteMax})`], ['Von Fraktionen erobert, davon mit 1 Armee', `${v.fEroberungen.toFixed(2)}, ${pct(v.duenn, 1).trim()}`], ['Gold überstanden (höchstes), höchste Minen', `${v.gold.toFixed(1)} (${v.goldMax}), ${v.mineMax}`],
   ]) console.log(`${k!.padEnd(46)} ${x}`);
 }
 
