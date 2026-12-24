@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { attackTargets } from '../src/game/ai.ts';
-import { conquer, endTurn, terrOf } from '../src/game/rules.ts';
+import { applyRoll, conquer, endTurn, terrOf } from '../src/game/rules.ts';
 import { ME, announceEvent, announceWaves, defBoni, finishBattle, onBeginTurn, onConquer, ergaenzeGefecht, lastRound, onRound, startBattle } from '../src/run/battle.ts';
 import { bleibt, bossHeer, bossStapel, bossStep, istThron, thronBesatzung, throne, wandleBoss, zorn, zornText } from '../src/run/boss.ts';
-import { BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, THRON_DEF } from '../src/run/data.ts';
+import { BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, THRON_DEF, THRON_MIN } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
 import { chooseVolk, defaultMission, newRun } from '../src/run/run.ts';
@@ -229,4 +229,36 @@ describe('D2: Zorn und Gold', () => {
       Math.random = real;
     }
   }, 60000);
+});
+
+describe('D3: Angriffe schwächen den Thron', () => {
+  test('je 3 Verluste beim Angriff auf dich verliert der Thron 1 Armee, nie unter 3', () => {
+    const { G, B, P } = gefecht(), t = throne()[0]!;
+    raeumen();
+    const s = P.adj[B.capital]!.find((x) => !istThron(x))!, wurf = (la: number) => applyRoll(s, B.capital, { ad: [1, 1], dd: [6, 6], la, ld: 0, an: 2 });
+    G.owner[s] = B.boss;
+    G.armies[s] = 60;
+    G.armies[t] = 5;
+    G.armies[B.capital] = 50;
+    wurf(2);
+    expect(G.armies[t]).toBe(5);
+    wurf(2);
+    expect(G.armies[t]).toBe(4);
+    expect(B.log!.at(-1)!.m).toBe('Seine Verluste schwächen den Thron: −1 Armee');
+    for (let i = 0; i < 9; i++) wurf(2);
+    expect(G.armies[t]).toBe(THRON_MIN);
+  });
+
+  test('Verluste gegen andere oder in deiner Offensive zählen nicht', () => {
+    const { G, B, P } = gefecht(), t = throne()[0]!;
+    raeumen();
+    const s = P.adj[B.capital]!.find((x) => !istThron(x))!, d = P.adj[s]!.find((x) => G.owner[x] === B.neutral)!, vor = G.armies[t];
+    G.owner[s] = B.boss;
+    G.armies[s] = 60;
+    G.armies[d] = 60;
+    for (let i = 0; i < 6; i++) applyRoll(s, d, { ad: [1, 1], dd: [6, 6], la: 2, ld: 0, an: 2 });
+    G.armies[B.capital] = 60;
+    for (let i = 0; i < 6; i++) applyRoll(B.capital, s, { ad: [6, 6], dd: [1, 1], la: 0, ld: 2, an: 2 });
+    expect(G.armies[t]).toBe(vor!);
+  });
 });

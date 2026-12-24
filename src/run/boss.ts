@@ -2,7 +2,7 @@ import { bus } from '../bus.ts';
 import { log, terrOf } from '../game/rules.ts';
 import { S, alive } from '../state.ts';
 import { ME, announcePlan, planSize, planTarget, takePlan } from './battle.ts';
-import { AUSFALL_MIN, BOSSES, BOSS_GOLD_BIS, ZORN_AB } from './data.ts';
+import { AUSFALL_MIN, BOSSES, BOSS_GOLD_BIS, THRON_BLUTET_JE, THRON_MIN, ZORN_AB } from './data.ts';
 import { rollTermine } from './ereignisse.ts';
 import { distFrom } from './mapgen.ts';
 import type { Battle, BossId } from './types.ts';
@@ -86,6 +86,22 @@ export function zornWaechst() {
   log(`Zorn: ${s >= 0 ? 'Der Stapel des Bosses' : 'Der Thron'} wächst um ${k} ${k === 1 ? 'Armee' : 'Armeen'}`);
   bus.pop(t);
   bus.fx({ type: 'txt', t, tx: `Zorn +${k}`, col: '#ff8a7a', dur: 1800 });
+}
+
+/** Der Boss hat beim Angriff auf dich n Armeen verloren: je THRON_BLUTET_JE davon verliert sein stärkster Thron eine. */
+export function onBossVerlust(n: number) {
+  const b = B(), G = S.G!;
+  if (!b || b.boss < 0) return;
+  b.blutzoll = (b.blutzoll ?? 0) + n;
+  const k = Math.floor(b.blutzoll / THRON_BLUTET_JE), t = throne().sort((x, y) => G.armies[y]! - G.armies[x]!)[0];
+  if (!k) return;
+  b.blutzoll %= THRON_BLUTET_JE;
+  const weg = t === undefined ? 0 : Math.min(k, G.armies[t]! - THRON_MIN);
+  if (weg <= 0) return;
+  G.armies[t!]! -= weg;
+  log(`Seine Verluste schwächen den Thron: −${weg} ${weg === 1 ? 'Armee' : 'Armeen'}`);
+  bus.pop(t!);
+  bus.fx({ type: 'txt', t: t!, tx: `Thron −${weg}`, col: '#9fe6a0', dur: 1800 });
 }
 
 /** Gibt es in Runde r noch Gold aus Beute, Land und Besatzungssold? In Bossgefechten nur am Anfang. */

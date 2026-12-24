@@ -92,6 +92,10 @@ export const AI_INCOME_MIN = 4;
 export const AI_INCOME_MIN_START = 1;
 /** Verteidigung auf dem Thron eines Bosses */
 export const THRON_DEF = 1;
+/** Verliert der Boss so viele Armeen bei Angriffen auf dich, verliert sein Thron 1 … */
+export const THRON_BLUTET_JE = 3;
+/** … aber nie unter diese Besatzung */
+export const THRON_MIN = 3;
 /** Ab so vielen Armeen über der Besatzung rückt der Boss aus dem Thron aus */
 export const AUSFALL_MIN = 6;
 /** Zorn: ab dieser Runde wächst der Boss, in ihr um 1 Armee, in jeder weiteren um 1 mehr */

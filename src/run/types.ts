@@ -427,6 +427,8 @@ export interface Battle {
   /** Throne des Bosses und ihre Startbesatzung (fehlen in alten Spielständen) */
   throne?: number[];
   besatzung?: number;
+  /** Verluste des Bosses bei Angriffen auf dich, die noch keine Armee auf dem Thron gekostet haben */
+  blutzoll?: number;
   /** Bossgefecht: so viele Gebiete zählen fürs Gebietsgold, festgehalten nach der letzten Runde mit Gold */
   landFest?: number;
   elite: boolean;

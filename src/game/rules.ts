@@ -4,7 +4,8 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onAusgeschieden, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
+import { onBossVerlust } from '../run/boss.ts';
+import { ME, ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onAusgeschieden, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
 import { repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
@@ -264,6 +265,7 @@ export function applyRoll(a: number, d: number, r: Roll) {
   G.armies[d]! -= r.ld;
   G.dice = r;
   recAtt(a, d, r.la, r.ld);
+  if (G.battle && r.la && G.owner[a] === G.battle.boss && G.owner[d] === ME) onBossVerlust(r.la);
   if (G.armies[d]! <= 0) {
     conquer(a, d, r.an);
     return true;
