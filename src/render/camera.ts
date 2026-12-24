@@ -17,6 +17,9 @@ export interface CamAnim {
 }
 export const camState = { anim: null as CamAnim | null };
 
+/** Sicherer Rand des Bildschirms in Pixeln (CSS-Variablen auf :root) */
+export const rand = (k: 'sat' | 'sar' | 'sab' | 'sal') => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--' + k)) || 0;
+
 /** Bereich der Karte, der nicht von Leisten verdeckt ist. */
 export function vis() {
   const w = R.cv.clientWidth, h = R.cv.clientHeight;
@@ -25,13 +28,13 @@ export function vis() {
 
 export function applyInsets() {
   const scr = document.body.dataset.scr, top = scr === 'title' ? 0 : $('top')?.offsetHeight || 0,
-    il = scr === 'edit' ? $('rail')?.offsetWidth || 0 : 0,
+    il = scr === 'edit' ? $('rail')?.offsetWidth || 0 : rand('sal'),
     bot = scr === 'game' ? $('cmd') : scr === 'edit' ? $('prop') : null,
     ibc = Math.max(0, bot ? bot.offsetHeight + (scr === 'edit' ? 12 : -22) : 0),
     info = scr === 'game' ? $('info') : null,
     ib = ibc + (info && !info.hidden ? info.offsetHeight + 8 : 0);
   INS.il = il;
-  INS.ir = 0;
+  INS.ir = rand('sar');
   INS.ib = ib;
   INS.it = top + (scr === 'game' ? 54 : 0);
   const st = $('main')?.style;
