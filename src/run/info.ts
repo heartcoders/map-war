@@ -1,4 +1,4 @@
-import { BUILDING_RULE, CLASS_NAMES, RELIC_MAX_TIER, SET_BONUS, buildingOf, generalOf, merkmalOf, orderOf, relicOf, relicText, volkOf } from './data.ts';
+import { BUILDING_MAX_TIER, BUILDING_RULE, CLASS_NAMES, RELIC_MAX_TIER, SET_BONUS, buildingOf, generalOf, merkmalOf, orderOf, relicOf, relicText, volkOf } from './data.ts';
 import type { Lohn, MerkmalId, OfferKind, Rarity, VolkId } from './types.ts';
 
 /* ---------- Texte zu allem, was man bekommen kann: eine Quelle für Detailansicht, Kodex und Endbildschirm ---------- */
@@ -46,7 +46,11 @@ export function detailInfo(d: DetailRef): DetailInfo {
     }
     case 'building': {
       const b = buildingOf(d.id);
-      return { ...leer, name: b.name, rarity: b.rarity, text: b.text, extra: BUILDING_RULE };
+      return {
+        ...leer, name: b.name, rarity: b.rarity, text: b.text(d.tier ?? 1),
+        extra: `${d.tier && d.tier < BUILDING_MAX_TIER ? `Nächste Stufe: ${b.text(d.tier + 1)}. ` : ''}${BUILDING_RULE}`,
+        stufen: d.tier ? [] : Array.from({ length: BUILDING_MAX_TIER }, (_, i) => b.text(i + 1)),
+      };
     }
     case 'order': {
       const o = orderOf(d.id);

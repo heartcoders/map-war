@@ -71,7 +71,7 @@ function restore(v: Snapshot) {
       G.turnStart = G.turnStart || 0;
       ergaenzeGefecht();
     }
-    S.run = v.run ? migrateRun(v.run) : null;
+    S.run = v.run ? migrateRun(v.run, S.G?.battle) : null;
     if (S.run) behalten(S.run);
     if (S.run && S.G) wandleBoss();
     S.mode = v.mode || 'edit';

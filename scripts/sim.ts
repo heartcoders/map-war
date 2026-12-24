@@ -557,7 +557,7 @@ function tally() {
   for (const [k, v] of Object.entries(S.G?.battle?.trig || {})) TRIG[k] = (TRIG[k] || 0) + v;
 }
 function owned(run: Run) {
-  for (const id of new Set([...run.relics.map((r) => r.id), ...run.buildings])) OWNED[id] = (OWNED[id] || 0) + 1;
+  for (const id of new Set([...run.relics.map((r) => r.id), ...run.buildings.map((o) => o.id)])) OWNED[id] = (OWNED[id] || 0) + 1;
 }
 
 async function playRun(seed: number, bis = Infinity): Promise<RunOut> {

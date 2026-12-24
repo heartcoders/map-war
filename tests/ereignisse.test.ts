@@ -63,7 +63,7 @@ describe('Welle: angezeigte Chance', () => {
       B.terrain[t] = mehr.berg ? 'berg' : 'flach';
       if (mehr.tuerme) B.foe = ['tuerme'];
       if (mehr.verschanzt) run.merkmal = 'verschanzt';
-      if (mehr.festung) Object.assign((run.buildings = ['festung'], B), { place: [t], razed: [false] });
+      if (mehr.festung) Object.assign((run.buildings = [{ id: 'festung', tier: 1, paid: 0 }], B), { place: [t], razed: [false] });
       for (const [runde, d] of [[1, 2], [2, 4], [3, 6]] as const) {
         G.turn = runde;
         G.owner[t] = ME;

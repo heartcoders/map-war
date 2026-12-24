@@ -612,8 +612,8 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
   }
   // Bauten: Kürzel oben rechts am Abzeichen, gefallene blass und durchgestrichen
   B.place?.forEach((t, i) => {
-    const id = S.run?.buildings[i];
-    if (t < 0 || !id) return;
+    const bau = S.run?.buildings[i];
+    if (t < 0 || !bau) return;
     const [x0, y0] = Sx(t), x = x0 + 21 * MK, y = y0 - 15 * MK, r = 8.5 * MK, gone = B.razed![i] || G.owner[t] !== ME;
     C.globalAlpha = gone ? 0.45 : 1;
     C.beginPath();
@@ -624,10 +624,11 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     C.strokeStyle = gone ? '#888' : '#9fd8ff';
     C.stroke();
     C.fillStyle = gone ? '#aaa' : '#e8f6ff';
-    C.font = `700 ${11 * MK}px ${LOOK.font}`;
+    C.font = `700 ${(bau.tier > 1 ? 9 : 11) * MK}px ${LOOK.font}`;
     C.textAlign = 'center';
     C.textBaseline = 'middle';
-    C.fillText(buildingOf(id).mark, x, y + 0.5 * MK);
+    // Ab Stufe II mit Ziffer, z. B. „M2“
+    C.fillText(buildingOf(bau.id).mark + (bau.tier > 1 ? bau.tier : ''), x, y + 0.5 * MK);
     if (gone) {
       C.beginPath();
       C.moveTo(x - r, y + r);

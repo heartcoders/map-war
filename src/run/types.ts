@@ -130,7 +130,8 @@ export interface BuildingDef {
   id: string;
   name: string;
   rarity: Rarity;
-  text: string;
+  /** Wirkung auf Stufe t */
+  text: (t: number) => string;
   /** Kürzel auf der Karte */
   mark: string;
 }
@@ -264,6 +265,13 @@ export interface Profil {
 
 export type RunStage = 'volk' | 'mission' | 'battle' | 'result' | 'promo' | 'shop' | 'over' | 'won';
 
+/** Bau im Besitz: Stufe und was er insgesamt gekostet hat */
+export interface OwnedBuilding {
+  id: string;
+  tier: number;
+  paid: number;
+}
+
 export interface Run {
   seed: number;
   volk: VolkId;
@@ -282,8 +290,8 @@ export interface Run {
   relics: OwnedRelic[];
   /** Belohnungs-Relikt, das wegen voller Reliktleiste auf eine Entscheidung wartet */
   pending: { id: string; paid: number } | null;
-  /** Bauten (Ids, Doppelte erlaubt) */
-  buildings: string[];
+  /** Bauten: jeder nur einmal, ein zweiter Kauf hebt die Stufe (in alten Spielständen Ids mit Doppelten) */
+  buildings: OwnedBuilding[];
   orders: string[];
   missions: MissionOffer[];
   mission: MissionOffer | null;

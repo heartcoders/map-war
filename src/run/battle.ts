@@ -7,7 +7,7 @@ import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
   AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
-  FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
+  FESTUNG_ARMEEN, FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, naechsterTermin, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { TERRAIN_NAMES, battleLayout, pickRegion, terrainOf } from './mapgen.ts';
@@ -17,7 +17,7 @@ import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart,
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
 import { boniZeilen } from './anzeige.ts';
 import { akkusativ } from './rueckschau.ts';
-import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
+import { bauName, bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Plan, Run } from './types.ts';
 
 /* ---------- Kronenfeldzug: Regeln eines Gefechts ---------- */
@@ -109,8 +109,10 @@ export function placeBuilding(i: number, t: number): string | null {
   if (G.owner[t] !== ME) return 'Bauten nur auf eigene Gebiete';
   if (b.place!.includes(t)) return 'Hier steht schon ein Bau';
   b.place![i] = t;
-  log(`${buildingOf(run().buildings[i]!).name} in ${S.P!.T[t]!.name} errichtet`);
-  bus.fx({ type: 'txt', t, tx: buildingOf(run().buildings[i]!).name, col: '#9fd8ff', dur: 1200 });
+  const o = run().buildings[i]!, plus = o.id === 'festung' ? FESTUNG_ARMEEN[o.tier - 1]! : 0;
+  G.armies[t]! += plus;
+  log(`${bauName(o)} in ${S.P!.T[t]!.name} errichtet${plus ? `, +${plus} Armeen` : ''}`);
+  bus.fx({ type: 'txt', t, tx: `${bauName(o)}${plus ? ` +${plus}` : ''}`, col: '#9fd8ff', dur: 1200 });
   return null;
 }
 
@@ -130,7 +132,7 @@ export function autoPlace() {
   if (!b?.place) return;
   const foes = (t: number) => P.adj[t]!.filter((v) => G.owner[v] !== ME && G.owner[v]! >= 0).reduce((s, v) => s + G.armies[v]!, 0);
   const own = alive().filter((t) => G.owner[t] === ME).sort((x, y) => (y === b.capital ? 1 : 0) - (x === b.capital ? 1 : 0) || foes(y) - foes(x));
-  const order = b.place.map((_, i) => i).sort((x, y) => (run().buildings[y] === 'festung' ? 1 : 0) - (run().buildings[x] === 'festung' ? 1 : 0));
+  const order = b.place.map((_, i) => i).sort((x, y) => (run().buildings[y]!.id === 'festung' ? 1 : 0) - (run().buildings[x]!.id === 'festung' ? 1 : 0));
   for (const i of order) {
     if (b.place[i]! >= 0) continue;
     const t = own.find((v) => !b.place!.includes(v));
@@ -144,10 +146,10 @@ export function autoPlace() {
   bus.save();
 }
 
-/** Steht auf t ein wirksamer Bau dieser Art? (gesetzt, nicht gefallen, Gebiet gehört dir) */
+/** Stufe des wirksamen Baus dieser Art auf t (gesetzt, nicht gefallen, Gebiet gehört dir), sonst 0 */
 export function buildingAt(t: number, id: string) {
   const b = B(), G = S.G!;
-  return !!b?.place && G.owner[t] === ME && b.place.some((p, i) => p === t && !b.razed![i] && run().buildings[i] === id);
+  return b?.place && G.owner[t] === ME ? (run().buildings.find((o, i) => o.id === id && b.place![i] === t && !b.razed![i])?.tier ?? 0) : 0;
 }
 
 /** Gebiet t ist gefallen: Bauten darauf sind für den Rest des Gefechts verloren. */
@@ -156,7 +158,7 @@ function raze(t: number) {
   b.place?.forEach((p, i) => {
     if (p !== t || b.razed![i]) return;
     b.razed![i] = true;
-    log(`${buildingOf(run().buildings[i]!).name} in ${S.P!.T[t]!.name} ist gefallen`);
+    log(`${bauName(run().buildings[i]!)} in ${S.P!.T[t]!.name} ist gefallen`);
   });
 }
 
@@ -210,8 +212,8 @@ export function markInfo(t: number): string | null {
   for (const z of spaeherZiele()) if (z.to === t) out.push(`Späher: ${G.players[z.p]!.name} greift hier wahrscheinlich als Nächstes an, aus ${S.P!.T[z.from]!.name}.`);
   b.place?.forEach((p, i) => {
     if (p !== t) return;
-    const d = buildingOf(run().buildings[i]!);
-    out.push(b.razed![i] ? `${d.name} ist gefallen und wirkt in diesem Gefecht nicht mehr.` : `${d.name}: ${d.text}.`);
+    const o = run().buildings[i]!;
+    out.push(b.razed![i] ? `${bauName(o)} ist gefallen und wirkt in diesem Gefecht nicht mehr.` : `${bauName(o)}: ${buildingOf(o.id).text(o.tier)}.`);
   });
   return out.length ? out.join('\n') : null;
 }
@@ -617,10 +619,12 @@ export function kampfBoni(a: number, d: number, w?: number): Kampfboni {
       if (dk) note('Davids Krone (Gleichstand gewinnt)', dk - 1);
       out.tie = dk > 0;
       out.top += Math.max(0, dk - 1);
-      if (buildingAt(a, 'heldenmal')) {
-        out.aB += HELDENMAL_ATK;
-        aus.push(['heldenmal', a, `Heldenmal +${HELDENMAL_ATK}`]);
-        note('Heldenmal', HELDENMAL_ATK);
+      const mal = buildingAt(a, 'heldenmal');
+      if (mal) {
+        const k = HELDENMAL_ATK[mal - 1]!;
+        out.aB += k;
+        aus.push(['heldenmal', a, `Heldenmal +${k}`]);
+        note('Heldenmal', k);
       }
     } else if (dk) {
       out.aB -= 1;
@@ -1113,13 +1117,13 @@ export function finishBattle(outcome: Outcome) {
       if (b.pay) (b.pay.extra ||= []).push(['Heldenlied', lied]);
       log(`Heldenlied: +${lied} Gold`);
     }
-    const mines = (b.place || []).filter((t, i) => run().buildings[i] === 'mine' && t >= 0 && !b.razed![i] && G.owner[t] === ME).length;
-    if (mines) {
-      const mg = mines * MINE_GOLD;
+    const mine = run().buildings.find((o, i) => o.id === 'mine' && buildingAt(b.place?.[i] ?? -1, 'mine'));
+    if (mine) {
+      const mg = MINE_GOLD[mine.tier - 1]!;
       b.earned += mg;
-      b.trig = { ...b.trig, mine: (b.trig?.mine || 0) + mines };
-      if (b.pay) (b.pay.extra ||= []).push([mines > 1 ? `Minen: ${mines} × ${MINE_GOLD}` : 'Mine', mg]);
-      log(`${mines > 1 ? 'Minen' : 'Mine'}: +${mg} Gold`);
+      b.trig = { ...b.trig, mine: (b.trig?.mine || 0) + 1 };
+      if (b.pay) (b.pay.extra ||= []).push([bauName(mine), mg]);
+      log(`${bauName(mine)}: +${mg} Gold`);
     }
   }
   const progress = missionProgress(), res = settle(run(), outcome, b.earned, outcome === 'sieg');

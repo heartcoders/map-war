@@ -373,21 +373,25 @@ export const DEF_MAX_WUERFEL = 2;
 
 /* ---------- Bauten ---------- */
 
-/** Plätze für Bauten */
-export const BUILDING_SLOTS = 3;
+/** Plätze für Bauten: weniger, als es Bauten gibt, damit du wählen musst */
+export const BUILDING_SLOTS = 2;
+/** Höchste Stufe eines Baus; ein zweiter Kauf hebt die Stufe statt einen Platz zu belegen */
+export const BUILDING_MAX_TIER = 3;
 /** Verteidigung deiner Hauptstadt */
 export const HAUPTSTADT_DEF = 1;
-/** Festung: zusätzliche Verteidigung im Gebiet */
+/** Festung: zusätzliche Verteidigung im Gebiet, auf jeder Stufe gleich, weil mehr an DEF_MAX verfallen würde */
 export const FESTUNG_DEF = 2;
-/** Mine: Gold am Gefechtsende, wenn das Gebiet noch dir gehört */
-export const MINE_GOLD = 3;
-/** Heldenmal: zusätzlicher Angriff bei Angriffen in Unterzahl von hier aus */
-export const HELDENMAL_ATK = 1;
+/** Festung: Armeen, die beim Setzen dazukommen, nach Stufe I/II/III */
+export const FESTUNG_ARMEEN = [0, 2, 3] as const;
+/** Mine: Gold am Gefechtsende, wenn das Gebiet noch dir gehört, nach Stufe I/II/III */
+export const MINE_GOLD = [3, 5, 6] as const;
+/** Heldenmal: zusätzlicher Angriff bei Angriffen in Unterzahl von hier aus, nach Stufe I/II/III (jeder Punkt geht auf den nächsten Würfel) */
+export const HELDENMAL_ATK = [1, 2, 3] as const;
 
 export const BUILDINGS: BuildingDef[] = [
-  { id: 'heldenmal', name: 'Heldenmal', rarity: 0, mark: 'H', text: `+${HELDENMAL_ATK} Angriff, wenn du von hier aus in Unterzahl angreifst` },
-  { id: 'mine', name: 'Mine', rarity: 0, mark: 'M', text: `+${MINE_GOLD} Gold am Gefechtsende, wenn das Gebiet noch dir gehört` },
-  { id: 'festung', name: 'Festung', rarity: 1, mark: 'F', text: `+${FESTUNG_DEF} Verteidigung in diesem Gebiet, auch gegen Wellen` },
+  { id: 'heldenmal', name: 'Heldenmal', rarity: 0, mark: 'H', text: (t) => `+${HELDENMAL_ATK[t - 1]} Angriff, wenn du von hier aus in Unterzahl angreifst` },
+  { id: 'mine', name: 'Mine', rarity: 0, mark: 'M', text: (t) => `+${MINE_GOLD[t - 1]} Gold am Gefechtsende, wenn das Gebiet noch dir gehört` },
+  { id: 'festung', name: 'Festung', rarity: 1, mark: 'F', text: (t) => `+${FESTUNG_DEF} Verteidigung in diesem Gebiet, auch gegen Wellen${FESTUNG_ARMEEN[t - 1] ? `, und ${FESTUNG_ARMEEN[t - 1]} Armeen zusätzlich beim Setzen` : ''}` },
 ];
 export const buildingOf = (id: string) => BUILDINGS.find((b) => b.id === id)!;
 /** Zusatz zu jedem Bau */

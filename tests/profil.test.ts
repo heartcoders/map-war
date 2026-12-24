@@ -163,7 +163,7 @@ describe('Profil: Gesperrtes kommt nie vor', () => {
 describe('Profil: alte Spielstände', () => {
   test('alles aus dem gespeicherten Run bleibt und gilt als freigeschaltet, Werte kommen aus dem Verlauf', () => {
     const run = Object.assign(lauf(9, 7), {
-      stage: 'shop' as const, buildings: ['festung'], relics: [{ id: 'blutbanner', tier: 2, paid: 20 }, { id: 'trommel', tier: 1, paid: 8 }], pending: { id: 'kronbanner', paid: 22 },
+      stage: 'shop' as const, buildings: [{ id: 'festung', tier: 1, paid: 0 }], relics: [{ id: 'blutbanner', tier: 2, paid: 20 }, { id: 'trommel', tier: 1, paid: 8 }], pending: { id: 'kronbanner', paid: 22 },
       shop: [{ kind: 'relic' as const, id: 'davidskrone', rarity: 3 as const, price: 50 }],
       history: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ n, outcome: (n === 2 ? 'teil' : 'sieg') as Outcome, gold: 9 })),
     });

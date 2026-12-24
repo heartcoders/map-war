@@ -13,7 +13,8 @@ import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
 import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, regionInfo, zeigeHinweis } from '../run/battle.ts';
-import { HINWEIS_NACH_MS, buildingOf } from '../run/data.ts';
+import { HINWEIS_NACH_MS } from '../run/data.ts';
+import { bauName } from '../run/run.ts';
 import { type Seite, type Zeile, kampfZeile, sg } from '../run/anzeige.ts';
 
 const SPEEDS = ['Langsam', 'Normal', 'Schnell'];
@@ -89,9 +90,9 @@ export class KkCommand extends DockedElement {
       L = sat(A.skipAI, icon('skip'), 'Überspringen');
       Rt = sat(A.cycleSpeed, icon('next'), SPEEDS[opt.speed]!);
     } else if (G.battle && G.phase === 'reinforce' && nextPlace() >= 0) {
-      const id = S.run!.buildings[nextPlace()]!;
+      const bau = S.run!.buildings[nextPlace()]!;
       O = orb(autoPlace, icon('check'), 'Automatisch');
-      hint = `Setze ${buildingOf(id).name}: tippe ein eigenes Gebiet`;
+      hint = `Setze ${bauName(bau)}: tippe ein eigenes Gebiet`;
     } else if (G.phase === 'reinforce') {
       const set = findSet(pl.cards);
       O = orb(A.reinforceAll, G.left, G.sel >= 0 && G.owner[G.sel] === G.cur ? 'Alle hierhin' : 'Armeen setzen');
