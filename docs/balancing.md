@@ -397,6 +397,60 @@ Ohne Bau, Merkmal und Gelände. Landvolk hat Bonus 0, Steinvolk +2. E = Elite.
 4. Wachsam, Schleichpfade und Sturmrufer wie in der Tabelle.
 5. Steinvolk gesondert einstellen, es liegt in allen Meilensteinen weit über den Zielen.
 
+## Messung: Verteidigung, Gold und Fraktionen (C1 bis C7)
+
+Dezember 2026. `bun scripts/sim.ts --run`, je 200 Seeds, alles freigeschaltet, kein Merkmal, keine Abbrüche. Jede Zelle nennt Bot `halter` / Bot `region`. Bei 200 Seeds schwankt ein Wert um etwa ±3 bis 7 Prozentpunkte.
+
+| Schritt | Änderung | Konstanten |
+| --- | --- | --- |
+| C1 | Verteidigung wirkt höchstens mit 3 je Wurf und 2 je Würfel | `DEF_MAX`, `DEF_MAX_WUERFEL` |
+| C2 | Steinvolk beginnt mit Verteidigung 1 statt 2 | `VOELKER` |
+| C3 | Besatzungssold höchstens 4 Gold je Gefecht, Gebiete 1 Gold je 2 | `OCCUPY_MAX`, `LAND_JE_GOLD` |
+| C4 | Schwere Rüstung kostet 2 Heeresgröße je fehlendem Punkt Beweglichkeit | `BEWEG_ERSATZ_HEER` |
+| C5 | Fraktionen greifen ab 55 % echter Siegchance an und brechen unter 30 % ab | `AI_ANGRIFF_AB`, `AI_ABBRUCH_UNTER` |
+| C6 | Landbonus auf den Nachschub +1 je 3 statt je 2 Gebiete über 3 | `NACH_LAND_JE` |
+| C7 | Scheidet eine Fraktion aus, bekommt die stärkste übrige +1 Nachschub | `AI_NACHRUECKEN` |
+
+| Volk | | Ziel | vorher | C1 | C2 | C3 | C4 | C5 | C6 | C7 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Landvolk** | Gefecht 5 erreicht | 60–85 % | 75 / 85 % | 75 / 85 % | 75 / 85 % | 78 / 83 % | 78 / 83 % | 93 / 95 % | 91 / 95 % | 91 / 95 % |
+|  | Elite 5 überstanden | 35–60 % | 45 / 52 % | 45 / 52 % | 45 / 52 % | 43 / 48 % | 43 / 48 % | 62 / 68 % | 59 / 65 % | 59 / 65 % |
+|  | Boss 10 überstanden | 10–30 % | 17 / 23 % | 18 / 20 % | 18 / 20 % | 14 / 17 % | 14 / 17 % | 24 / 26 % | 26 / 24 % | 26 / 23 % |
+|  | Run gewonnen | < 10 % | 5 / 8 % | 1 / 3 % | 1 / 3 % | 0 / 2 % | 0 / 2 % | 4 / 4 % | 2 / 5 % | 3 / 5 % |
+|  | Gold Akt 1 | 12–18 | 18,6 / 19,0 | 18,3 / 18,6 | 18,3 / 18,6 | 13,5 / 15,2 | 13,5 / 15,2 | 12,9 / 14,3 | 12,6 / 13,0 | 12,5 / 13,0 |
+| **Steinvolk** | Gefecht 5 erreicht | 60–85 % | 98 / 98 % | 96 / 95 % | 95 / 92 % | 93 / 95 % | 93 / 95 % | 98 / 98 % | 99 / 99 % | 99 / 99 % |
+|  | Elite 5 überstanden | 35–60 % | 80 / 88 % | 73 / 72 % | 63 / 61 % | 62 / 63 % | 64 / 62 % | 70 / 72 % | 72 / 74 % | 71 / 73 % |
+|  | Boss 10 überstanden | 10–30 % | 60 / 65 % | 48 / 44 % | 34 / 35 % | 33 / 34 % | 34 / 32 % | 40 / 38 % | 39 / 39 % | 38 / 38 % |
+|  | Run gewonnen | < 10 % | 35 / 42 % | 4 / 6 % | 4 / 4 % | 2 / 2 % | 2 / 2 % | 10 / 9 % | 9 / 10 % | 8 / 11 % |
+|  | Gold Akt 1 | 12–18 | 29,8 / 29,0 | 26,4 / 26,3 | 24,7 / 24,6 | 18,5 / 19,4 | 18,7 / 19,2 | 17,8 / 18,3 | 16,5 / 18,0 | 16,4 / 17,8 |
+| **Aschenhorde** | Gefecht 5 erreicht | 60–85 % | 85 / 85 % | 84 / 85 % | 84 / 85 % | 87 / 85 % | 87 / 85 % | 94 / 92 % | 94 / 92 % | 94 / 92 % |
+|  | Elite 5 überstanden | 35–60 % | 62 / 61 % | 61 / 60 % | 61 / 60 % | 64 / 56 % | 64 / 56 % | 74 / 71 % | 69 / 68 % | 69 / 68 % |
+|  | Boss 10 überstanden | 10–30 % | 46 / 44 % | 43 / 39 % | 43 / 39 % | 37 / 32 % | 37 / 32 % | 49 / 44 % | 41 / 43 % | 41 / 43 % |
+|  | Run gewonnen | < 10 % | 27 / 29 % | 7 / 7 % | 7 / 7 % | 7 / 4 % | 7 / 4 % | 8 / 7 % | 7 / 7 % | 7 / 6 % |
+|  | Gold Akt 1 | 12–18 | 31,2 / 28,9 | 31,0 / 28,5 | 31,0 / 28,5 | 23,7 / 23,2 | 23,8 / 23,2 | 23,5 / 22,8 | 23,3 / 22,6 | 23,1 / 22,7 |
+
+**Was die Zahlen sagen**
+
+- **C1 bis C4** wirken wie gewünscht: Das Landvolk liegt danach in allen Zielbereichen, Steinvolk und Aschenhorde nur noch knapp darüber.
+- **C5 macht das Spiel für alle leichter.** Fraktionen lassen aussichtslose Angriffe jetzt sein. Vorher haben sie auch schlechte Angriffe gewagt und dabei Land und Armeen gekostet.
+- **C6 und C7** holen das nicht zurück. C7 wirkt kaum, weil in fünf Runden selten eine Fraktion ausscheidet und noch jemand übrig bleibt.
+- **Nach C7 über dem Ziel:** „Gefecht 5 erreicht“ und „Elite 5“ bei allen Völkern (Landvolk, Bot `halter`, bei Elite 5 mit 59 % gerade noch darin), „Boss 10“ bei Steinvolk und Aschenhorde, das Gold der Aschenhorde.
+- Kein Wert des Landvolks liegt unter seinem Ziel.
+
+
+### Haken ohne volle Wirkung
+
+Beim Durchrechnen aller Relikte, Merkmale und Karten gefunden. Geändert ist nur die Schwere Rüstung (C4), der Rest ist eine Liste für später.
+
+- **Kriegskasse** (−1 Steuern): für das Landvolk kostenlos, weil es 0 Steuern hat. Für die anderen bleibt es auch ab Stufe II bei −1.
+- **Banner der Krone** Stufe II und III: Der Nachschub sinkt nur um 2 statt um 4 oder 6 (Aschenhorde Stufe III: um 4), weil er ein Minimum hat.
+- **Goldene Waage** Stufe III: −2 statt −3 für Landvolk und Steinvolk.
+- **Grundbuch** Stufe II und III: kein weiterer Verlust, die Grundbeute ist schon 0.
+- **Siebenmeilenstiefel** Stufe III: −5 statt −6 für das Landvolk.
+- **Blutpakt** Stufe II und III enden beide bei Heeresgröße 3.
+- **Tollkühn** und **Blutbanner** (−1 Verteidigung): kostenlos, solange die Verteidigung über der Obergrenze liegt.
+- **Belagerungsmeister:** Der Text sagt „auf den höchsten Würfel“, die Regel verteilt den Bonus auf alle Würfel. Text oder Regel sollte angepasst werden.
+
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
 Reihenfolge: Erst Paket 1 umsetzen und einige Runs testen, bis es sich wirklich schwer anfühlt. Danach kommen die Missionen (Paket 2), weil sie das Spiel schwerer machen. Neue Relikte (Paket 3) kommen zuletzt, sonst wird das Spiel nur noch leichter.
