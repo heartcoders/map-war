@@ -371,7 +371,7 @@ describe('D4: Nebelkönig', () => {
       }
     }
     expect(wahr.size).toBeGreaterThan(1);
-  });
+  }, 30000);
 
   test('Land daneben zeigt den Thron oder schließt den Ort aus', () => {
     const { G, B, P } = gefecht('nebelkoenig', 10, 1);

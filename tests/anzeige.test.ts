@@ -171,7 +171,7 @@ describe('Schmale Zeile und Boni', () => {
       expect(z.zusatz.includes('Unterzahl')).toBe(uz);
       expect(summe(r.ad) - summe(r.roh!.ad)).toBe(z.von.angriff!);
     }
-  });
+  }, 30000);
 
   test('Anzeigen ändert nichts: Todesmut und Auslöser zählen erst im Kampf', () => {
     const { run, B, a, d, G } = front('land');

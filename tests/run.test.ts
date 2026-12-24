@@ -836,10 +836,12 @@ describe('Kronenfeldzug: Akte und Bossvorschau', () => {
   test('Akt 2 hat immer einen anderen Boss, und alle drei kommen vor', () => {
     const da = [new Set<string>(), new Set<string>()];
     for (let s = 1; s <= 80; s++) {
-      const run = newRun(s);
-      chooseVolk(run, 'land', rng(s));
+      // Nur auslosen wie beim Start des Akts, ohne die Karten der Missionswahl
+      const run = newRun(s), r = rng(s);
+      rollBosses(run, r);
+      expect(run.bosses.length).toBe(1);
       run.n = 11;
-      rollBosses(run, rng(s));
+      rollBosses(run, r);
       expect(run.bosses[0]).not.toBe(run.bosses[1]!);
       run.bosses.forEach((b, i) => da[i]!.add(b));
     }
