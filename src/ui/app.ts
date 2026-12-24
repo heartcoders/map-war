@@ -2,12 +2,12 @@ import { html } from 'lit';
 import { bus } from '../bus.ts';
 import { doUndo } from '../core/edit.ts';
 import { installDice } from '../dice/index.ts';
-import { applyInsets, fit, follow, visCenter, zoomAt } from '../render/camera.ts';
+import { applyInsets, fit, follow } from '../render/camera.ts';
 import { attachCanvas } from '../render/ctx.ts';
 import { attachInput } from '../render/input.ts';
 import { fx, pop, startLoop } from '../render/renderer.ts';
 import { openImageFile, save, start } from '../persist.ts';
-import { infoUmschalten, infoZu } from '../run/battle.ts';
+import { infoZu } from '../run/battle.ts';
 import { S, flags, locked } from '../state.ts';
 import { $ } from '../util.ts';
 import { LightElement } from './base.ts';
@@ -19,6 +19,7 @@ import './command.ts';
 import './notices.ts';
 import './overlay.ts';
 import './run.ts';
+import './side.ts';
 import './topbar.ts';
 import './workshop.ts';
 
@@ -30,13 +31,7 @@ export class KkApp extends LightElement {
           <canvas id="cv" aria-label="Spielkarte"></canvas><svg id="names" aria-hidden="true"></svg>
           <div id="fx"></div>
           <kk-phase id="phase"></kk-phase><kk-feed id="feed" aria-live="polite"></kk-feed><kk-call id="call" hidden></kk-call>
-          <div id="zoom">
-            <button aria-label="Hineinzoomen" @click=${() => zoomAt(...visCenter(), 1.4)}>+</button>
-            <button aria-label="Herauszoomen" @click=${() => zoomAt(...visCenter(), 1 / 1.4)}>−</button>
-            <button aria-label="Ganze Karte oder Nahansicht" @click=${() => fit(S.fitted ? !S.fitWhole : false, true)}>⤢</button>
-            <button class="nurgefecht" aria-label="Info" @click=${() => (infoUmschalten(), dock())}>i</button>
-            <kk-regions></kk-regions>
-          </div>
+          <kk-side id="side" role="toolbar" aria-label="Karte" aria-orientation="vertical"></kk-side>
           <canvas id="gl" hidden></canvas>
           <div id="table" hidden></div>
           <div id="tray" hidden>

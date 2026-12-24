@@ -472,7 +472,7 @@ function torch(x: number, y: number, MK: number, k: number) {
 
 /** Kronenfeldzug: Hauptstadt, angekündigte Wellen, Unruhe und Sturmschild. */
 function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
-  const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('zoom')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
+  const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('side')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
   LBL.length = 0;
   zoomBox = zr && zr.width ? { left: zr.left - cr.left, top: zr.top - cr.top, bottom: zr.bottom - cr.top } : null;
   if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.ambient = true;

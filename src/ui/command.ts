@@ -1,6 +1,6 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { bus } from '../bus.ts';
-import { findSet, humanAttack, playerColor, replay, winP } from '../game/rules.ts';
+import { findSet, humanAttack, playerColor, winP } from '../game/rules.ts';
 import { R } from '../render/ctx.ts';
 import { highlightMissing } from '../render/renderer.ts';
 import { S, alive, flags, opt } from '../state.ts';
@@ -53,15 +53,13 @@ export class KkCommand extends DockedElement {
       O = orb(autoPlace, icon('check'), 'Automatisch');
       hint = html`<span class="full">Setze ${buildingOf(id).name}: tippe ein eigenes Gebiet</span>`;
     } else if (G.phase === 'reinforce') {
-      const set = findSet(pl.cards), lost = (G.recap || []).filter((e) => e.type === 'att' && e.won && e.q === G.cur).length;
+      const set = findSet(pl.cards);
       O = orb(A.reinforceAll, G.left, G.sel >= 0 && G.owner[G.sel] === G.cur ? 'Alle hierhin' : 'Armeen setzen');
       L = sat(A.cycleStep, G.step === 'all' ? 'alle' : '×' + G.step, 'pro Tipp');
       Rt = G.battle
         ? sat(openOrders, icon('scroll'), (S.run?.orders.length || 0) + ' Befehle', S.run?.orders.length || G.battle.storms ? 'glow' : '')
         : sat(openCards, icon('card'), set ? 'Tausch möglich' : pl.cards.length + (pl.cards.length === 1 ? ' Karte' : ' Karten'), set ? 'glow' : '');
-      hint = html`${G.recap && G.recap.length
-          ? html`<button class="pill" @click=${replay}>${icon('play')}Rückblick${lost ? `: ${lost} verloren` : ''}</button><button class="pill" @click=${A.toggleRecap}>${G.showRecap ? 'Pfeile aus' : 'Pfeile an'}</button>`
-          : ''}${G.battle ? soeldnerKnopf() : ''}<span class="full">Tippe deine Gebiete an, um Armeen zu setzen</span>${G.battle ? html`<span class="full klein">${nachschubText()}</span>` : ''}`;
+      hint = html`${G.battle ? soeldnerKnopf() : ''}<span class="full">Tippe deine Gebiete an, um Armeen zu setzen</span>${G.battle ? html`<span class="full klein">${nachschubText()}</span>` : ''}`;
     } else if (G.move) {
       const m = G.move;
       O = orb(A.confirmMove, m.v, 'Nachrücken');
@@ -132,20 +130,6 @@ export class KkPhase extends DockedElement {
   }
 }
 customElements.define('kk-phase', KkPhase);
-
-/** Kartenschalter „Regionen“ unter den Zoom-Knöpfen, nur im Kronenfeldzug. */
-export class KkRegions extends DockedElement {
-  protected override render() {
-    if (screen() !== 'game' || !S.G?.battle) return nothing;
-    const flip = () => {
-      opt.regions = !opt.regions;
-      flags.dirty = true;
-      this.requestUpdate();
-    };
-    return html`<button class=${opt.regions ? 'on' : ''} aria-pressed=${opt.regions} @click=${flip}>Regionen</button>`;
-  }
-}
-customElements.define('kk-regions', KkRegions);
 
 /** Etikett über dem gewählten Gebiet (#call) mit Siegchance. */
 export class KkCall extends DockedElement {
