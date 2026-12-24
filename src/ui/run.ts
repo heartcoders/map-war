@@ -7,8 +7,10 @@ import {
   BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
 } from '../run/data.ts';
+import { kronen } from '../run/kronen.ts';
+import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionGold, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { LOHN_ARTEN, istFrei, lohnKey, lohnName, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
 import type { BattleResult, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
@@ -187,6 +189,16 @@ function missionText(m: MissionOffer) {
   const d = MISSIONS[m.id];
   return d.ziel.replace('{n}', String(m.target ?? '')).replace('{r}', m.region?.name ?? 'die Zielregion');
 }
+
+/** Belohnung in Worten, z. B. „4 Gold und eine zufällige Befehlskarte“ */
+function lohnText(run: Run, m: MissionOffer) {
+  const l = missionLohn(run, m), L = [`${l.gold} Gold`, ...(l.befehl ? ['eine zufällige Befehlskarte'] : []), ...(l.relikt !== undefined ? [l.relikt > 1 ? 'ein episches Relikt' : 'ein seltenes Relikt'] : [])];
+  return liste(L);
+}
+
+/** Schwierigkeit als 1 bis 3 Kronen, für Vorleseprogramme in Worten */
+const kronenZeile = (k: number) =>
+  html`<span class="kronen" role="img" aria-label="Schwierigkeit ${k} von 3"><small>Schwierigkeit</small>${[1, 2, 3].map((i) => html`<i class=${i <= k ? 'an' : ''}>${icon('crown')}</i>`)}</span>`;
 
 function status(run: Run): TemplateResult {
   return html`<div class="rstat">
@@ -410,11 +422,13 @@ function missionScreen(run: Run) {
           <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
           <div class="cards two">
             ${run.missions.map(
-              (m, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
+              (m, i) => html`<button class="rcard mission ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
                 <b>${MISSIONS[m.id].name}</b>
-                <span>${missionText(m)}</span>
-                ${m.region ? html`<small>${m.region.gebiete.length} Gebiete, ${m.region.own} davon gehören dir schon. Bonus +${m.region.bonus} Nachschub, solange du alle hältst.</small><small>${m.region.gebiete.join(', ')}</small>` : ''}
-                <span class="plus">${MISSIONS[m.id].lohn}: ${missionGold(run, m)} Gold${m.id === 'region' ? ' + Relikt' : ''}</span>
+                <span><small>Ziel</small>${missionText(m)}${m.region ? `: ${m.region.gebiete.join(', ')}. ${m.region.own} von ${m.region.gebiete.length} gehören dir schon` : ''}</span>
+                <span><small>Schwer, weil</small>${MISSIONS[m.id].schwer}</span>
+                <span class="plus"><small>Belohnung</small>${lohnText(run, m)}</span>
+                <span class="minus"><small>Wenn nicht</small>${missionFolge(run, m)}</span>
+                ${kronenZeile(m.kronen ?? kronen(run, m))}
               </button>`,
             )}
           </div>
@@ -479,13 +493,14 @@ function resultScreen(run: Run) {
           ? 'Pflichtmission verfehlt. Der Feldzug ist vorbei.'
           : 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
         : r.outcome === 'teil'
-          ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${PROMO_OPTIONS_TEIL} Beförderungen zur Wahl.`
+          ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${promoZahl(run, PROMO_OPTIONS_TEIL)} Beförderungen zur Wahl.`
           : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
     </p>
     ${reviewBox(run)}
     <div class="gold">
       <kk-payout .lines=${payLines(r)} key=${`${run.seed}:${run.n}:${r.outcome}`}></kk-payout>
       ${r.relic ? html`<div><span>Belohnung</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'relic', id: r.relic! }))}><b>${relicOf(r.relic).name}</b></button></div>` : ''}
+      ${r.order ? html`<div><span>Befehlskarte</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'order', id: r.order! }))}><b>${orderOf(r.order).name}</b></button></div>` : ''}
       <div class="sum"><span>Kasse</span><b>${run.gold}</b></div>
     </div>
     ${run.pending

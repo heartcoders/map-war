@@ -343,19 +343,36 @@ export const ORDERS: OrderDef[] = [
 ];
 export const orderOf = (id: string) => ORDERS.find((o) => o.id === id)!;
 
+/* ---------- Missionen ---------- */
+
+/** Belagerung: Faktor auf den Nachschub der Fraktionen in diesem Gefecht */
+export const SIEGE_INCOME = 1.25;
+/** Belagerung: zusätzlicher Zuschlag für die Hauptstadt beim Angreifen und Verstärken */
+export const SIEGE_LUST = 4;
+
+/**
+ * Kronen (Schwierigkeit 1 bis 3): Last der Mission im Verhältnis zu deinen Armeen im ganzen Gefecht.
+ * Bis zur ersten Schwelle eine Krone, bis zur zweiten zwei, darüber drei. Abgestimmt auf die Erfolgsquoten der Simulation (scripts/sim.ts).
+ */
+export const KRONEN_AB: Record<'halten' | 'landnahme' | 'region', readonly [number, number]> = { halten: [2.6, 4], landnahme: [0.32, 0.5], region: [0.35, 0.6] };
+/** Belagerung: Umkreis um die Hauptstadt (Schritte), in dem Fraktionsarmeen voll zählen; weiter weg zählen sie halb */
+export const KRONEN_NAH = 2;
+
 export interface MissionDef {
   id: MissionId;
   name: string;
   ziel: string;
-  lohn: string;
+  /** Was sie schwer macht */
+  schwer: string;
   /** Gold bei Erfolg */
   gold: number;
 }
 export const MISSIONS: Record<MissionId, MissionDef> = {
-  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
-  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 10 },
-  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', lohn: 'seltenes Relikt', gold: 5 },
-  boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
+  // Id „halten“ aus alten Spielständen, heißt jetzt Belagerung
+  halten: { id: 'halten', name: 'Belagerung', ziel: 'Hauptstadt bis zum Zuglimit halten', schwer: `alle Gegner zielen auf deine Hauptstadt und bekommen +${Math.round((SIEGE_INCOME - 1) * 100)} % Nachschub`, gold: 4 },
+  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', schwer: 'viel Land auf einmal halten, auch wo es dünn besetzt ist', gold: 10 },
+  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', schwer: 'jedes Gebiet der Region zählt, eins darf nicht fehlen', gold: 5 },
+  boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', schwer: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', gold: 0 },
 };
 
 export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; mission: string }> = {

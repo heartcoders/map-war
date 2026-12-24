@@ -5,6 +5,7 @@ import { S, alive, opt, regMembers } from '../state.ts';
 import type { Project } from '../types.ts';
 import { rng, shuffle } from '../util.ts';
 import { FACTION_NAMES, TWO_FACTIONS_FROM, isBoss } from './data.ts';
+import type { Aufstellung } from './aufstellung.ts';
 import type { RegionGoal, Run, Terrain } from './types.ts';
 
 /* ---------- Kronenfeldzug: frische Karte für jedes Gefecht ---------- */
@@ -79,8 +80,23 @@ export function distFrom(P: Project, s: number): number[] {
 /** Seed der Karte des aktuellen oder nächsten Gefechts */
 export const battleSeed = (run: Run) => (run.seed + run.n * 104729) >>> 0;
 
+/** Karte eines Gefechts; r ist der Zufall, mit dem die Aufstellung weiterrechnet, start das Ergebnis davon */
+export interface Layout {
+  P: Project;
+  r: () => number;
+  seed: number;
+  ids: number[];
+  coast: boolean[];
+  nFac: number;
+  names: string[];
+  style: number[];
+  capital: number;
+  mine: number[];
+  start?: Aufstellung;
+}
+
 /** Karte und Startaufstellung von Gefecht n: Vorschau und Gefecht rechnen beide hiermit, also mit demselben Ergebnis. */
-function makeLayout(run: Run) {
+function makeLayout(run: Run): Layout {
   const n = run.n, seed = battleSeed(run), r = rng(seed), boss = isBoss(n, run.length), P = battleMap(seed, `Gefecht ${n}`);
   const ids = alive(), coast = coastOf(P), nFac = boss ? 1 : n < TWO_FACTIONS_FROM ? 1 : 2, names = shuffle(FACTION_NAMES.slice(), r);
   // Würfelstil je Computer-Gegner: Fraktionen, Horde, Freie Lande, Boss
@@ -94,7 +110,7 @@ function makeLayout(run: Run) {
 }
 
 /** Aufstellung aus der Vorschau, damit das Gefecht die Karte nicht noch einmal berechnen muss */
-let ready: { key: string; L: ReturnType<typeof makeLayout> } | null = null;
+let ready: { key: string; L: Layout } | null = null;
 const layoutKey = (run: Run) => `${run.seed}:${run.n}:${run.length}`;
 
 /** Karte und Aufstellung für den Beginn des Gefechts; setzt S.P. */
@@ -114,15 +130,18 @@ export function pickRegion(mine: number[]): RegionGoal | undefined {
   return g && { i: g.i, name: P.R[g.i]!.name, bonus: P.R[g.i]!.bonus, gebiete: g.m.map((t) => P.T[t]!.name), own: own(g.m) };
 }
 
-/** Zielregion des nächsten Gefechts vorab berechnen; die gerade gezeigte Karte bleibt, wie sie ist. */
-export function previewRegion(run: Run): RegionGoal | undefined {
+/** Mit der Karte des nächsten Gefechts rechnen; die gerade gezeigte Karte bleibt, wie sie ist. */
+export function layoutOf<T>(run: Run, f: (L: Layout) => T): T {
   const P = S.P, nameR = S.nameR;
   try {
     if (ready?.key !== layoutKey(run)) ready = { key: layoutKey(run), L: makeLayout(run) };
     S.P = ready.L.P;
-    return pickRegion(ready.L.mine);
+    return f(ready.L);
   } finally {
     S.P = P;
     S.nameR = nameR;
   }
 }
+
+/** Zielregion des nächsten Gefechts vorab berechnen */
+export const previewRegion = (run: Run): RegionGoal | undefined => layoutOf(run, (L) => pickRegion(L.mine));

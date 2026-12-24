@@ -5,10 +5,12 @@ import {
   ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, canHire, hire, soeldnerPreis, landNachschub, bisLandbonus, nachschubText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { MISSIONS, SIEGE_INCOME, FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { vorschau } from '../src/run/aufstellung.ts';
+import { kronen, missionLast } from '../src/run/kronen.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
-  afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
+  missionFolge, missionLohn, rollMissions, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
@@ -663,6 +665,98 @@ describe('Kronenfeldzug: Gegner', () => {
   });
 });
 
+describe('Kronenfeldzug: Missionen', () => {
+  const run0 = (volk: 'land' | 'stein' | 'asche', n = 1) => {
+    const run = newRun(5);
+    chooseVolk(run, volk, rng(1));
+    run.n = n;
+    return run;
+  };
+
+  test('Belagerung: Fraktionen bekommen 25 % mehr Nachschub und wollen vor allem die Hauptstadt', () => {
+    // Regionsboni ausblenden
+    const nach = () => (S.P!.R.forEach((r) => (r.bonus = 0)), battleIncome(1)!);
+    const land = battleFor(3, 6, 'land', { id: 'landnahme', target: 7 }), ohne = nach(), ziel = land.B.capital;
+    const { G, B } = battleFor(3, 6);
+    expect(B.capital).toBe(ziel);
+    expect(Math.abs(nach() - ohne * SIEGE_INCOME)).toBeLessThanOrEqual(1);
+    expect(nach()).toBeGreaterThan(ohne);
+    expect(MISSIONS.halten.name).toBe('Belagerung');
+    // Gleich gute Ziele: in der Belagerung immer die Hauptstadt
+    const from = S.P!.adj[B.capital]!.find((t) => S.P!.adj[t]!.some((v) => v !== B.capital && S.P!.adj[B.capital]!.includes(v)))!, other = S.P!.adj[from]!.find((v) => v !== B.capital && S.P!.adj[B.capital]!.includes(v))!;
+    alive().forEach((t) => ((G.owner[t] = B.neutral), (G.armies[t] = 50)));
+    Object.assign(G.owner, { [from]: 1, [B.capital]: ME, [other]: ME });
+    Object.assign(G.armies, { [from]: 9, [B.capital]: 3, [other]: 2 });
+    G.turn = 2;
+    const wahl = () => new Set(Array.from({ length: 30 }, (_, i) => aiAttackPick(1, rng(i))![1]));
+    expect([...wahl()]).toEqual([B.capital]);
+    B.mission = { id: 'landnahme', target: 7 };
+    expect(wahl().size).toBe(2);
+  });
+
+  test('Belohnungen: Belagerung bringt eine Befehlskarte, Region ein seltenes Relikt, Landnahme nur Gold', () => {
+    for (const [id, karten, relikt] of [['halten', 1, false], ['landnahme', 0, false], ['region', 0, true]] as const) {
+      const run = run0('land'), l = missionLohn(run, { id });
+      run.mission = { id };
+      const res = settle(run, 'sieg', 0, true, rng(3));
+      expect(run.orders.length).toBe(karten);
+      expect(res.order).toBe(run.orders[0]);
+      expect(!!res.relic).toBe(relikt);
+      expect(res.bonus).toBe(l.gold);
+      expect([l.befehl, l.relikt !== undefined]).toEqual([!!karten, relikt]);
+    }
+    const run = run0('land');
+    run.mission = { id: 'halten' };
+    settle(run, 'teil', 0, false, rng(3));
+    expect(run.orders).toEqual([]);
+  });
+
+  test('Folge beim Verfehlen nennt die echten Zahlen je Volk, in Elite und Boss endet der Feldzug', () => {
+    for (const volk of ['land', 'stein', 'asche'] as const) {
+      const run = run0(volk), zahl = (o: 'sieg' | 'teil') => {
+        run.result = { outcome: o } as never;
+        afterResult(run, rng(1));
+        return run.promo.length;
+      };
+      expect(missionFolge(run, { id: 'landnahme' })).toBe(`Verfehlt: kein Missionsbonus, nur ${zahl('teil')} statt ${zahl('sieg')} Beförderungen zur Wahl.`);
+      expect(missionFolge(run, { id: 'halten' })).toBe('Fällt die Hauptstadt, endet der Feldzug.');
+    }
+    for (const n of [5, 10, 15, 20]) expect(missionFolge(run0('land', n), { id: 'region' })).toBe('Verfehlt: Der Feldzug endet.');
+  });
+
+  test('Kronen stehen beim Angebot fest, 1 bis 3, und wachsen mit der Aufgabe; die Aufstellung ist dieselbe wie im Gefecht', () => {
+    const run = run0('land', 3);
+    for (const m of rollMissions(run, rng(2))) expect([1, 2, 3]).toContain(m.kronen!);
+    const last = (target: number) => missionLast(run, { id: 'landnahme', target });
+    expect(last(3)).toBe(0);
+    expect(last(5)).toBeLessThan(last(7));
+    expect(last(7)).toBeLessThan(last(10));
+    S.run = run;
+    const vorher = vorschau(run, (_, A) => A);
+    run.mission = { id: 'landnahme', target: 7 };
+    startBattle();
+    expect(S.G!.owner).toEqual(vorher.owner);
+    expect(S.G!.armies).toEqual(vorher.armies);
+  });
+
+  test('alte Spielstände mit der Mission „halten“ laden weiter, laufend und als Angebot ohne Kronen', () => {
+    const { run, G, B } = battleFor(4, 3);
+    const alt = JSON.parse(JSON.stringify({ run, G }));
+    delete alt.G.battle.termine;
+    delete alt.G.battle.soeldner;
+    S.G = alt.G;
+    S.run = migrateRun(alt.run);
+    ergaenzeGefecht(rng(1));
+    expect(missionProgress()).toBe('Hauptstadt hält');
+    expect(missionDone()).toBe(true);
+    finishBattle('sieg');
+    expect(S.run!.result!.order).toBeDefined();
+    expect(B.mission.id).toBe('halten');
+    expect(G.over).toBe(false);
+    expect(kronen(run, { id: 'halten' })).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('Kronenfeldzug: Nachschub', () => {
   test('Landbonus: +1 je 2 Gebiete über 3, als eigene Zeile und mit nächstem Schritt', () => {
     expect([1, 3, 4, 5, 6, 7, 9].map(landNachschub)).toEqual([0, 0, 0, 1, 1, 2, 3]);
@@ -956,6 +1050,7 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
 
   test('schwache Hauptstadt hat Vorrang, unter ähnlich guten Zielen wechselt die Wahl', () => {
     const { G, B, from, other } = setup();
+    B.mission = { id: 'landnahme', target: 7 };
     G.turn = 2;
     alive().forEach((t) => G.owner[t] === B.neutral && (G.armies[t] = 50));
     const wahl = (cap: number, rest: number) => {

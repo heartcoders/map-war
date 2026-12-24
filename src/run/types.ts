@@ -171,6 +171,8 @@ export interface RegionGoal {
 
 export interface MissionOffer {
   id: MissionId;
+  /** Schwierigkeit 1 bis 3 auf der Karte dieses Gefechts (fehlt in alten Spielständen) */
+  kronen?: number;
   /** Landnahme: geforderte Gebiete */
   target?: number;
   /** Region: Zielregion (fehlt in alten Spielständen) */
@@ -199,6 +201,8 @@ export interface BattleResult {
   missionDone: boolean;
   /** Belohnungs-Relikt (Mission Region) */
   relic?: string;
+  /** Belohnung der Belagerung: Befehlskarte */
+  order?: string;
   /** Grund einer Niederlage: Hauptstadt gefallen oder Pflichtmission verfehlt */
   reason?: 'hauptstadt' | 'pflicht';
   /** Aufschlüsselung des Golds aus dem Gefecht (fehlt in alten Spielständen) */

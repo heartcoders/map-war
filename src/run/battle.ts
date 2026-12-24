@@ -6,11 +6,12 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
+import { aufstellung } from './aufstellung.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
@@ -29,7 +30,7 @@ const run = (): Run => S.run!;
 /** Karte erzeugen, Gebiete verteilen und das Gefecht beginnen. */
 export function startBattle() {
   const R = run(), n = R.n, e = eff(R), boss = isBoss(n, R.length), elite = isElite(n, R.length);
-  const { P, r, seed, ids, coast, nFac, names, style, capital, mine } = battleLayout(R);
+  const L = battleLayout(R), { P, seed, ids, coast, nFac, names, style, capital, mine } = L, A = aufstellung(R, L), { horde, neutral, boss: bossP } = A;
   P.name = `Gefecht ${n}: ${P.R[0]?.name || 'Grenzland'}`;
   if (typeof document !== 'undefined') {
     // Bild für Anzeige und Spielstand (ohne DOM, z. B. in Tests, nicht nötig)
@@ -41,11 +42,8 @@ export function startBattle() {
   const terrain = terrainOf(P, seed);
   const players = [{ name: volkOf(R.volk).name, ai: false }];
   for (let i = 0; i < nFac; i++) players.push({ name: names[i]!, ai: true });
-  const horde = players.length;
   players.push({ name: HORDE_NAME, ai: true });
-  const neutral = players.length;
   players.push({ name: NEUTRAL_NAME, ai: true });
-  const bossP = boss ? players.length : -1;
   const bossId = bossOf(R);
   if (boss) players.push({ name: BOSSES[bossId].name, ai: true });
 
@@ -53,68 +51,9 @@ export function startBattle() {
   const G: Game = (S.G = blankGame(players));
   G.dsty = G.players.map((pl, i) => (pl.ai ? DICE_STYLES[style[i - 1]!]! : null));
 
-  const dCap = distFrom(P, capital);
-  for (const t of mine) G.owner[t] = ME;
-
-  // Heer verteilen: 40 % in die Hauptstadt, der Rest gleichmäßig
-  const total = Math.max(mine.length, e.heer), capA = Math.max(1, Math.ceil(total * 0.4)), rest = total - capA;
-  G.armies[capital] = capA;
-  mine.slice(1).forEach((t, i, a) => (G.armies[t] = Math.max(1, Math.floor(rest / a.length) + (i < rest % a.length ? 1 : 0))));
-
-  let free = ids.filter((t) => G.owner[t] < 0);
-  // Boss: ein großer Stapel auf dem fernsten Gebiet
-  if (boss) {
-    const far = free.slice().sort((a, b) => dCap[b]! - dCap[a]!)[0]!;
-    G.owner[far] = bossP;
-    G.armies[far] = Math.round(BOSS_BASE + BOSS_PER_N * n);
-    free = free.filter((t) => t !== far);
-  }
-  // Horde beginnt auf einem fernen Küstengebiet
-  const hordeStart = free.filter((t) => coast[t]).sort((a, b) => dCap[b]! - dCap[a]!)[0];
-  if (hordeStart !== undefined) {
-    G.owner[hordeStart] = horde;
-    G.armies[hordeStart] = waveSize(n, 1, elite);
-    free = free.filter((t) => t !== hordeStart);
-  }
-  // Fraktionen wachsen von fernen Startpunkten aus
-  const seeds: number[] = [], seedD: number[][] = [];
-  const score = (t: number) => dCap[t]! + Math.min(9, ...seedD.map((d) => d[t]!)) * 1.5;
-  for (let f = 0; f < nFac && free.length; f++) {
-    const s = free.slice().sort((a, b) => score(b) - score(a))[0]!;
-    seeds.push(s);
-    seedD.push(distFrom(P, s));
-    G.owner[s] = 1 + f;
-    free = free.filter((t) => t !== s);
-  }
-  // Jede Fraktion bekommt etwa ein Viertel der Karte, weg von deiner Hauptstadt
-  const quota = Math.max(2, Math.round(ids.length * (nFac === 1 ? 0.3 : 0.25)));
-  for (let guard = 0; free.length && guard < 200; guard++) {
-    let grew = false;
-    for (let f = 0; f < nFac; f++) {
-      const own = ids.filter((t) => G.owner[t] === 1 + f);
-      if (own.length >= quota) continue;
-      const cand = free.filter((t) => P.adj[t]!.some((v) => own.includes(v))).sort((a, b) => dCap[b]! - dCap[a]!);
-      const t = cand[0];
-      if (t === undefined) continue;
-      G.owner[t] = 1 + f;
-      free = free.filter((x) => x !== t);
-      grew = true;
-    }
-    if (!grew) break;
-  }
-  // Der Rest sind Freie Lande: schwach besetzt, ziehen nie
-  for (const t of free) {
-    G.owner[t] = neutral;
-    G.armies[t] = NEUTRAL_BASE + Math.floor(n / NEUTRAL_STEP);
-  }
+  G.owner = A.owner.slice();
+  G.armies = A.armies.slice();
   const diff = aiDiff(n, R.length, elite);
-  for (let f = 0; f < nFac; f++) {
-    const own = ids.filter((t) => G.owner[t] === 1 + f);
-    own.forEach((t) => (G.armies[t] = 1));
-    let extra = Math.round(own.length * (AI_START + AI_START_PER_N * n) * diff);
-    const bord = own.filter((t) => P.adj[t]!.some((v) => G.owner[v] !== 1 + f)), pick = bord.length ? bord : own;
-    while (extra-- > 0) G.armies[pick[(r() * pick.length) | 0]!]!++;
-  }
 
   const m = R.mission ?? defaultMission(R);
   // Dieselbe Berechnung wie beim Angebot, die Karte des Gefechts hat aber das letzte Wort
@@ -359,6 +298,9 @@ export function nachschubText(): string {
   return `${incomeParts(ME).map(([q, v], i) => `${q} ${i ? (v < 0 ? `−${-v}` : `+${v}`) : v}`).join(', ')} · noch ${k} ${k === 1 ? 'Gebiet' : 'Gebiete'} bis +1 Nachschub`;
 }
 
+/** Läuft die Mission Belagerung? Dann zielen Fraktionen auf die Hauptstadt und bekommen mehr Nachschub. */
+export const belagert = () => B()?.mission.id === 'halten';
+
 /** Nachschub nach Quelle: Basis, Ausbau oder Schwierigkeit, Regionen */
 function incomeParts(p: number): [string, number][] {
   const b = B()!, G = S.G!, out: [string, number][] = [];
@@ -373,6 +315,8 @@ function incomeParts(p: number): [string, number][] {
     const base = Math.max(aiIncomeMin(b.n), Math.floor(terrOf(p).length / 3)), f = b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1), v = Math.round(base * f);
     out.push(['Basis', base]);
     if (v !== base) out.push([`Stärke ×${dec(f)}`, v - base]);
+    const s = belagert() ? Math.round(base * f * SIEGE_INCOME) - v : 0;
+    if (s) out.push([MISSIONS.halten.name, s]);
   }
   S.P!.R.forEach((reg, i) => {
     const m = regMembers(i);

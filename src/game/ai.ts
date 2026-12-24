@@ -3,10 +3,10 @@ import { PCOL } from '../look.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
-import { ME, announceBoss, attackable, bossMove, inGrace, isFaction, worthIt } from '../run/battle.ts';
+import { ME, announceBoss, attackable, belagert, bossMove, inGrace, isFaction, worthIt } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
 import { relicTier } from '../run/run.ts';
-import { AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_ZIEL_STREUUNG } from '../run/data.ts';
+import { AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_ZIEL_STREUUNG, SIEGE_LUST } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -23,6 +23,8 @@ function regWant(e: number, p: number) {
  * am größten ist; Gebiete neben deiner Hauptstadt haben Vorrang. -1, wenn es keine Grenze zu dir gibt.
  */
 export const aiFront = (p: number) => frontPick(p).t;
+/** Belagerung: die Hauptstadt zieht alle Fraktionen noch stärker an */
+const siegeLust = () => (belagert() ? SIEGE_LUST : 0);
 /** Durchbruchsgebiet mit Ziel und Wertung */
 function frontPick(p: number) {
   const G = S.G!, P = S.P!, B = G.battle;
@@ -31,7 +33,7 @@ function frontPick(p: number) {
   for (const t of terrOf(p))
     for (const e of P.adj[t]!) {
       if (G.owner[e] !== ME) continue;
-      const s = G.armies[t]! - G.armies[e]! + (P.adj[B.capital]!.includes(t) ? AI_CAPITAL_BIAS : 0) + Math.random() * 0.3;
+      const s = G.armies[t]! - G.armies[e]! + (P.adj[B.capital]!.includes(t) ? AI_CAPITAL_BIAS + siegeLust() : 0) + Math.random() * 0.3;
       if (s > bs) {
         bs = s;
         best = t;
@@ -71,7 +73,7 @@ export function attackTargets(p: number) {
       if (G.owner[e] === p || (fac && inGrace(e)) || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!;
       if (!worthIt(a, d)) continue;
-      out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST : 0) });
+      out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) });
     }
   }
   return out.sort((x, y) => y.s - x.s);

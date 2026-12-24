@@ -33,9 +33,10 @@ import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance } from '../src/run/battle.ts';
 import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, actRange, isPflicht, merkmalOf, paarErlaubt, paarName } from '../src/run/data.ts';
-import { distFrom } from '../src/run/mapgen.ts';
+import { kronen, missionLast } from '../src/run/kronen.ts';
+import { distFrom, previewRegion } from '../src/run/mapgen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
-import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
+import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, landTarget, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
 import type { MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
@@ -262,6 +263,9 @@ async function fight() {
 }
 
 interface One {
+  /** Last und Kronen der Mission beim Angebot */
+  last: number;
+  kronen: number;
   mission: string;
   outcome: Outcome;
   earned: number;
@@ -285,10 +289,13 @@ async function play(n: number, seed: number): Promise<One | null> {
   run.missions = rollMissions(run, rng(seed + 1));
   run.mission = run.missions.length ? null : defaultMission(run);
   if (MISSION) run.missions = [{ id: MISSION }];
+  if (MISSION && run.missions[0]!.id === 'landnahme') run.missions[0]!.target = landTarget(n);
+  if (MISSION === 'region') run.missions[0]!.region = previewRegion(run);
   chooseMission(run, MISSION ? 0 : seed % 2);
+  const last = run.mission!.id === 'boss' ? 0 : missionLast(run, run.mission!), kr = kronen(run, run.mission!);
   if (!(await fight())) return null;
   const G = S.G!;
-  return { mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0, fair: fair() };
+  return { last, kronen: kr, mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0, fair: fair() };
 }
 
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)} %`.padStart(6);
@@ -482,5 +489,9 @@ for (const n of NS) {
   );
 }
 details(all.map((x) => x.fair));
+console.log('\nKronen: Erfolg je Mission und angezeigter Schwierigkeit');
+for (const id of [...new Set(all.map((x) => x.mission))].sort())
+  console.log(`${id.padEnd(10)} ${[1, 2, 3].map((k) => { const r = all.filter((x) => x.mission === id && x.kronen === k); return `${k}: ${pct(r.filter((x) => x.outcome === 'sieg').length, r.length)} von ${String(r.length).padStart(4)}`; }).join(' · ')}`);
+if (process.argv.includes('--last')) for (const x of all) console.log('LAST', x.mission, x.last.toFixed(3), x.outcome);
 Math.random = realRandom;
 process.exit(0);

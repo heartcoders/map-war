@@ -351,6 +351,12 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 .prog .bossline svg{width:15px;height:15px;color:#ff8a7a}
 .prog .bossline span{color:var(--mute)}
 .foe{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;align-items:center;font-size:14px;color:#ff9a8a}.foe .tag{border-color:#ff8a7a88;margin:0}
+.rcard.mission>span{display:block;text-align:left}
+.rcard.mission>span>small{display:block;opacity:.75}
+.rcard .kronen{display:flex!important;align-items:center;gap:4px}
+.rcard .kronen small{margin-right:4px}
+.rcard .kronen i{display:inline-flex;opacity:.28}.rcard .kronen i.an{opacity:1;color:#f2c14e}
+.rcard .kronen svg{width:18px;height:18px;fill:currentColor}
 .hist{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:6px 0}
 .hist .h{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-size:12px;border:1px solid var(--line2)}
 .hist .sieg{background:#2f6b3a}.hist .teil{background:#6b5a22}.hist .niederlage{background:#7a2a24}
