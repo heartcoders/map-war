@@ -636,11 +636,97 @@ Mit 0,09 liegt das Landvolk bei Elite 5, Boss 10 und Siegen im Ziel. Zwei Lücke
 
 **Lange Eroberungsketten** sind nur noch bei der Aschenhorde ein Problem (10 / 8 % der Gefechte, mit 0,09 noch 8 / 5 %). Mit Nachschub ×1,2 verschwindet es (3 / 2 %), dann braucht es keine Grenze. Bleibt sie bei ×1,5, wäre eine Möglichkeit: Ein Stapel erobert höchstens 3 Gebiete je Zug. Das ist nicht gemessen und würde angekündigt werden müssen. Die Bots spielen vorsichtiger als ein Mensch, echte Ketten können häufiger sein.
 
+## Messung: Mehr Missionen (Schritte 1 bis 6)
+
+Dezember 2026. `bun scripts/sim.ts --run`, je 200 Seeds, alles freigeschaltet, kein Merkmal, Bot `halter` / Bot `region`. Bei 200 Seeds schwankt ein Wert um etwa ±3 bis 7 Prozentpunkte. „Vorher“ ist der Stand vor diesem Umbau mit denselben Seeds. Beide Bots spielen die neuen Missionen gezielt und nutzen nur, was ein Mensch sieht, auch im Nebel.
+
+| Volk | | Ziel | vorher | **jetzt** | Vorschläge 1 und 2 |
+| --- | --- | --- | --- | --- | --- |
+| **Landvolk** | Gefecht 5 erreicht | 60–85 % | 93 / 95 % | 93 / 91 % | 93 / 92 % |
+|  | Elite 5 überstanden | 35–60 % | 64 / 62 % | 52 / 50 % | 51 / 51 % |
+|  | Boss 10 überstanden | 10–30 % | 32 / 29 % | 30 / 26 % | 31 / 26 % |
+|  | Run gewonnen | < 10 % | 4 / 6 % | 4 / 5 % | 3 / 4 % |
+|  | Gold Akt 1 | 12–18 | 13,1 / 14,4 | 14,3 / 14,6 | 14,6 / 14,6 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,11 / 1,11 | 1,18 / 1,22 | 1,19 / 1,21 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 2 / 2 % | 5 / 5 % | 5 / 5 % |
+| **Steinvolk** | Gefecht 5 erreicht | 60–85 % | 99 / 98 % | 99 / 98 % | 99 / 99 % |
+|  | Elite 5 überstanden | 35–60 % | 72 / 73 % | 63 / 66 % | 64 / 67 % |
+|  | Boss 10 überstanden | 10–30 % | 42 / 46 % | 40 / 46 % | 41 / 47 % |
+|  | Run gewonnen | < 10 % | 9 / 12 % | 5 / 6 % | 4 / 3 % |
+|  | Gold Akt 1 | 12–18 | 17,9 / 18,4 | 17,5 / 18,9 | 17,7 / 19,0 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,18 / 1,18 | 1,24 / 1,26 | 1,24 / 1,26 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 4 / 2 % | 8 / 7 % | 8 / 8 % |
+| **Aschenhorde** | Gefecht 5 erreicht | 60–85 % | 93 / 95 % | 98 / 95 % | 98 / 97 % |
+|  | Elite 5 überstanden | 35–60 % | 67 / 69 % | 72 / 70 % | 75 / 71 % |
+|  | Boss 10 überstanden | 10–30 % | 50 / 43 % | 53 / 49 % | 56 / 48 % |
+|  | Run gewonnen | < 10 % | 8 / 7 % | 8 / 6 % | 7 / 4 % |
+|  | Gold Akt 1 | 12–18 | 23,2 / 22,5 | 23,6 / 23,1 | 23,6 / 24,1 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 2,13 / 2,09 | 2,18 / 2,15 | 2,15 / 2,19 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 10 / 8 % | 18 / 16 % | 18 / 17 % |
+
+- **Landvolk** liegt jetzt bei Elite 5, Boss 10 und Gold im Ziel, vorher lag Elite 5 darüber. „Gefecht 5 erreicht“ bleibt mit gut 90 % zu hoch.
+- **Steinvolk und Aschenhorde** sind weiter zu stark, vor allem gegen den Boss in Gefecht 10. Die Vorschläge dazu stehen unter „Gegner halten mit“.
+- **Lange Ketten** kommen öfter vor als vorher. Die Bots ziehen für die neuen Missionen mit einem großen Stapel auf ein Ziel zu, vorher verteilten sie sich mehr.
+
+### Angebot, Erfolg und Wert je Mission
+
+Normale Gefechte, ohne Elite. „Angeboten“ ist der Anteil an den Gefechten, ab denen es die Mission gibt. „Wert“ ist Gold plus Waren zum Shop-Preis, der Söldner-Rabatt ist nicht enthalten.
+
+| Mission | angeboten | Erfolg Landvolk | Steinvolk | Aschenhorde | Wert je Versuch Landvolk | Steinvolk | Aschenhorde | Wert bei Erfolg |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Belagerung | 49–50 % | 99 / 98 % | 99 / 99 % | 96 / 95 % | 17,9 / 17,1 | 19,0 / 19,0 | 19,1 / 18,6 | 18–20 |
+| Schlüsselorte | 50–51 % | 36 / 38 % | 52 / 54 % | 74 / 78 % | 6,2 / 6,5 | 9,9 / 9,7 | 13,3 / 13,7 | 17–19 |
+| Landnahme | 23–24 % | 37 / 35 % | 51 / 54 % | 67 / 64 % | 4,3 / 3,9 | 5,9 / 6,3 | 8,3 / 7,9 | 11–12 |
+| Region | 23–25 % | 6 / 27 % | 9 / 35 % | 29 / 49 % | 1,6 / 7,5 | 2,6 / 11,4 | 9,1 / 14,9 | 27–33 |
+| Hauptstadtsturm | 25–27 % | 34 / 37 % | 48 / 51 % | 79 / 82 % | 8,7 / 10,0 | 13,6 / 13,5 | 20,4 / 21,7 | 26–28 |
+| Blitzkrieg | 25–27 % | 19 / 16 % | 32 / 38 % | 54 / 55 % | 2,0 / 1,7 | 3,5 / 4,1 | 6,0 / 6,0 | 10–11 |
+| Karawane | 23–25 % | 68 / 61 % | 74 / 72 % | 77 / 76 % | 5,0 / 4,8 | 5,5 / 6,1 | 8,2 / 7,6 | 7–11 |
+
+- **Region:** Sie muss jetzt verdient werden. Seit vorher ist der Erfolg kaum gefallen (Landvolk 8 / 22 % → 6 / 27 %, Steinvolk 12 / 34 % → 8 / 35 %, Aschenhorde 22 / 42 % → 29 / 49 %; Anteile über alle Gefechte samt Elite), das geschenkte Relikt gibt es nicht mehr.
+- **Söldner-Rabatt des Blitzkriegs:** bringt im nächsten Gefecht im Schnitt 2 bis 4,5 Gold.
+- **Modifikatoren** ändern den Erfolg der Bots kaum. Nebel, Winter und Reiche Ernte liegen meist innerhalb von 10 Prozentpunkten um den Wert ohne Modifikator. Nebel trifft die Bots nicht, weil sie ohnehin nur auf Nachbarn schauen; einen Menschen trifft er stärker.
+
+### Elitegefechte
+
+Erfolg in den Elitegefechten 5 und 15, in Klammern die Zahl der Versuche. Der Bot nimmt dort die Belagerung, wenn sie angeboten wird, sonst die Mission mit weniger Kronen.
+
+| Mission | Landvolk | Steinvolk | Aschenhorde |
+| --- | --- | --- | --- |
+| Belagerung | 95 % (101) / 91 % (105) | 98 % (113) / 98 % (118) | 94 % (126) / 92 % (119) |
+| Schlüsselorte | 15 % (116) / 16 % (112) | 22 % (134) / 26 % (137) | 46 % (129) / 50 % (121) |
+| Hauptstadtsturm | 43 % (7) / 0 % (3) | 11 % (9) / 50 % (10) | 83 % (6) / 69 % (13) |
+
+**Das ist das wichtigste Ergebnis:** Ob ein Run das Elitegefecht übersteht, hängt fast nur davon ab, welche ruhige Mission angeboten wird. Mit der Belagerung ist es fast sicher, mit Schlüsselorten übersteht es das Landvolk nur in etwa jedem siebten Versuch. Der Durchschnitt liegt im Ziel, aber das Los entscheidet, nicht das Spiel.
+
+### Schwierigkeit in Kronen
+
+Die Schwellen der vier neuen Missionen (`KRONEN_AB`) sind nach den Erfolgsquoten gesetzt, das ändert nur die Anzeige. Bot `halter`, alle drei Völker, Gefechte 1 bis 14, ohne Shop:
+
+| Mission | 1 Krone | 2 Kronen | 3 Kronen |
+| --- | --- | --- | --- |
+| Hauptstadtsturm | 49 % | 18 % | 6 % |
+| Blitzkrieg | 34 % | 28 % | 2 % |
+| Karawane | 70 % | 41 % | 19 % |
+| Schlüsselorte | 36 % | 23 % | 5 % |
+
+### Vorschläge, nicht umgesetzt
+
+1. **Karawane lohnt sich zu wenig:** Sie gelingt oft, bringt aber nur 7 bis 11 Gold. Mit `KARAWANE_GOLD` 1 → 2 und `KARAWANE_GOLD_MAX` 12 → 20 sind es 13 bis 18. Die Run-Ziele ändern sich kaum (Spalte „Vorschläge 1 und 2“; dort war auch `STURM_PER_N` 1,5 eingestellt, siehe 4).
+2. **Blitzkrieg ist für Landvolk zu schwer und zu billig:** Mit `BLITZ_ZIEL` 5 → 4 steigt der Erfolg beim Landvolk von 19 / 16 auf 31 / 27 %, beim Steinvolk von 32 / 38 auf 45 / 52 %.
+3. **Elite und Belagerung:** Die Belagerung ist fast geschenkt und bringt trotzdem 17 bis 20 Gold an Wert. Zwei Wege sind gemessen und lösen es nicht:
+   - In Elitegefechten immer die Belagerung anbieten: Elite 5 steigt auf 85 bis 99 %, Boss 10 auf 41 bis 70 %. Viel zu leicht.
+   - `SIEGE_INCOME` 1,25 → 1,75: Die Belagerung gelingt in normalen Gefechten weiter in 93 bis 99 %.
+
+   Offen und nicht gemessen: in Elitegefechten 4 statt 5 Punkte für die Schlüsselorte, und eine Belagerung, bei der auch die Nachbargebiete der Hauptstadt zählen.
+4. **Hauptstadtsturm so lassen:** `STURM_PER_N` 1 → 1,5 bremst die Aschenhorde kaum (79 / 82 → 71 / 72 %), trifft aber Landvolk (34 / 37 → 26 / 24 %) und Steinvolk (48 / 51 → 29 / 33 %) hart.
+
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
 Reihenfolge: Erst Paket 1 umsetzen und einige Runs testen, bis es sich wirklich schwer anfühlt. Danach kommen die Missionen (Paket 2), weil sie das Spiel schwerer machen. Neue Relikte (Paket 3) kommen zuletzt, sonst wird das Spiel nur noch leichter.
 
 ### Paket 2: Missionen mit steigenden Zielen
+
+> **Teilweise ersetzt (Dezember 2026).** Hauptstadtsturm, Blitzkrieg, Karawane, Schlüsselorte, die Auswahl und die Modifikatoren Nebel, Winter und Reiche Ernte sind umgesetzt, mit anderen Zahlen als in diesem Entwurf: Besatzung 4 + Gefecht statt 8 + 3·n, eigener Pool und eigene Chancen. Es gilt „Stand im Prototyp“ in [kronenfeldzug.md](kronenfeldzug.md), gemessen unter „Mehr Missionen“ oben. Offen bleiben Thronsturz, Ausbruch, Vorhut, Sturmflut und Hungersnot.
 
 Jede Mission hat ein Ziel, das mit der Gefechtsnummer wächst. Das ersetzt die steigende Punktzahl aus Balatro. Das Ziel steht vor der Wahl als Zahl da, z. B. „Hauptstadt von Haus Vorrn: 23 Armeen“.
 

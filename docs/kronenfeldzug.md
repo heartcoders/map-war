@@ -128,10 +128,13 @@ Vor jedem normalen Gefecht wählst du eine von 2 angebotenen Missionen. So entsc
 | Belagerung | Hauptstadt bis zum Zuglimit gegen stärkere Angriffe halten | Gold und eine Befehlskarte |
 | Landnahme | am Ende mindestens X Gebiete besitzen | viel Gold |
 | Region | eine Bonus-Region am Ende komplett besitzen | seltenes Relikt |
-| Königsmord | den gegnerischen General-Stapel vernichten | General-Angebot im Shop |
-| Festung erobern | eine stark befestigte Festung einnehmen | Episch-Angebot im Shop |
-| Karawane | einen Stapel quer über die Karte bringen | Gold je ankommender Armee |
-| Ausbruch | mit möglichst vielen Armeen den Kartenrand erreichen | Bonus-Beförderung |
+| Schlüsselorte | zwei markierte Orte halten und dort 5 Punkte sammeln | ein zufälliger Bau |
+| Hauptstadtsturm | die markierte Hauptstadt einer Fraktion erobern | einer von 2 Generälen |
+| Blitzkrieg | schon nach Runde 3 X Gebiete besitzen | Gold und billigere Söldner im nächsten Gefecht |
+| Karawane | die Karawane quer über die Karte bringen | Gold je ankommender Armee |
+| Königsmord (Idee) | den gegnerischen General-Stapel vernichten | General-Angebot im Shop |
+| Festung erobern (Idee) | eine stark befestigte Festung einnehmen | Episch-Angebot im Shop |
+| Ausbruch (Idee) | mit möglichst vielen Armeen den Kartenrand erreichen | Bonus-Beförderung |
 
 Optional kann es Nebenziele geben, z. B. „Verliere kein Gebiet“, die zusätzliches Gold bringen.
 
@@ -247,8 +250,16 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Fraktionen halten ihr Land** (`src/game/ai.ts`): Neben einem feindlichen Stapel ab 3 Armeen (`AI_STAPEL_AB`) lassen sie 2 stehen (`AI_GARNISON`), auch nach einer Eroberung. Höchstens 70 % des Nachschubs gehen auf den Hauptstapel (`AI_HAUPT_ANTEIL`), der Rest an bedrohte Grenzen. Ist dein Stapel nebenan mindestens doppelt so groß (`AI_UEBERMACHT`), versperren sie ihm den Weg, wenn deine Siegchance dadurch unter 50 % fällt (`AI_BLOCK_AB`), sonst geben sie das Gebiet auf. Der Boss zählt nicht als Bedrohung.
 - **Nachschub durch Land:** +1 je 3 Gebiete über 3 (`NACH_LAND_AB`, `NACH_LAND_JE`), nach allen Faktoren dazugezählt, für dich und die Fraktionen gleich. Im Log steht der Posten als „Land“. Eigene Zeile mit dem nächsten Schritt: „Basis 3, Land +1 · noch 1 Gebiet bis +1 Nachschub“.
 - **Söldner:** beim Verstärken Armeen für Gold anheuern, die erste im Gefecht für 3, jede weitere +1, höchstens 3 je Runde (`SOELDNER_…`). Du setzt sie wie normale Armeen, das Log nennt sie.
-- **Missionen:** Belagerung (4 Gold und eine zufällige Befehlskarte, intern weiter `halten`), Landnahme (10 Gold), Region (5 Gold und ein seltenes Relikt), Gold jeweils + n/2. Bei der Belagerung zielen die Fraktionen bevorzugt auf deine Hauptstadt (`SIEGE_LUST`) und bekommen +25 % Nachschub (`SIEGE_INCOME`). Die Karten nennen Ziel, was es schwer macht, Belohnung, Folge und Schwierigkeit in 1–3 Kronen; die Kronen kommen aus der echten Karte (`src/run/kronen.ts`): fehlende Gebiete, Verteidiger im Weg, Stapel nahe der Hauptstadt. Teilerfolg bringt keinen Missionsbonus und eine Beförderung mit nur 2 Optionen (Landvolk 3). In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
-- **Zielregion:** die Mission Region hat ein festes Ziel, das schon beim Angebot mit Name, Größe, Bonus und Gebieten feststeht (`previewRegion`): die Region mit den wenigsten Gebieten, die dir noch fehlen, bei Gleichstand die mit deinem größeren Anteil. Nur sie zählt, das ganze Gefecht lang. Auf der Karte hat sie einen dünnen gestrichelten Goldumriss und eine sehr leichte goldene Schraffur mit langsamem Schimmer (bei reduzierter Bewegung still). Die Missionszeile („Fenien 2/7“) listet beim Antippen, was fehlt, und hebt es hervor; Wellen dorthin sagen „liegt in deiner Zielregion“; das Ergebnis nennt die fehlenden Gebiete. Der Kartenschalter „Regionen“ färbt die Karte nach Regionen statt nach Besitzern und zeigt je Region Name, Bonus und deinen Anteil („+3 · 2/6“) statt der Gebietsnamen; Wappen und Armeen bleiben, das Gefecht läuft normal weiter. Außerdem nennt jeder Tipp auf ein Gebiet Region, Bonus und deinen Anteil.
+- **Missionen:** Belagerung (4 Gold und eine zufällige Befehlskarte, intern weiter `halten`), Landnahme (10 Gold), Region (5 Gold und ein seltenes Relikt), Gold jeweils + n/2. Bei der Belagerung zielen die Fraktionen bevorzugt auf deine Hauptstadt (`SIEGE_LUST`) und bekommen +25 % Nachschub (`SIEGE_INCOME`). Die Schwierigkeit in 1–3 Kronen kommt aus der echten Karte (`src/run/kronen.ts`): fehlende Gebiete, Verteidiger im Weg, Stapel nahe der Hauptstadt. Teilerfolg bringt keinen Missionsbonus und eine Beförderung mit nur 2 Optionen (Landvolk 3). In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
+- **Zielregion:** die Mission Region hat ein festes Ziel, das schon beim Angebot mit Name, Größe, Bonus und Gebieten feststeht (`previewRegion`). Sie muss verdient sein: Zu Beginn gehört dir höchstens ein Drittel (`REGION_ANTEIL_MAX`), und mindestens 2 Gebiete fehlen (`REGION_FEHLT_MIN`). Unter diesen Regionen ist es die mit den wenigsten fehlenden Gebieten. Passt keine, kommt eine andere Mission. Nur sie zählt, das ganze Gefecht lang. Auf der Karte hat sie einen dünnen gestrichelten Goldumriss und eine sehr leichte goldene Schraffur mit langsamem Schimmer (bei reduzierter Bewegung still). Die Missionszeile („Fenien 2/7“) listet beim Antippen, was fehlt, und hebt es hervor; Wellen dorthin sagen „liegt in deiner Zielregion“; das Ergebnis nennt die fehlenden Gebiete. Der Kartenschalter „Regionen“ färbt die Karte nach Regionen statt nach Besitzern und zeigt je Region Name, Bonus und deinen Anteil („+3 · 2/6“) statt der Gebietsnamen; Wappen und Armeen bleiben, das Gefecht läuft normal weiter. Außerdem nennt jeder Tipp auf ein Gebiet Region, Bonus und deinen Anteil.
+- **Vier neue Missionen** (`src/run/missionen.ts`). Die markierten Orte stehen schon beim Angebot fest, Karte und Gefecht nutzen dieselben. Fortschritt mit Einzelheiten beim Antippen, Markierungen auf der Karte, Log, Export und Rückschau gehören dazu.
+  - **Hauptstadtsturm** (ab Gefecht 3): Hauptstadt der nächsten Fraktion, mindestens 2 Schritte entfernt, Besatzung 4 + Gefecht (`STURM_BASIS`, `STURM_PER_N`), +1 Verteidigung. Erobern genügt, halten musst du sie nicht. Die Fraktion füllt die Besatzung auf und greift aus ihr nur an, wenn ihr sonst nichts gehört. Andere Fraktionen wollen sie auch. Belohnung: einer von 2 Generälen; sind alle Plätze voll, verkaufst du einen oder verzichtest.
+  - **Blitzkrieg** (ab Gefecht 3): 5 + ein Fünftel der Gefechtsnummer Gebiete nach Runde 3 (`BLITZ_…`), dann endet das Gefecht. Die Gegner ziehen in Runde 3 noch. Belohnung: 8 Gold + n/2, und jeder Söldner kostet im nächsten Gefecht 1 Gold weniger.
+  - **Karawane** (ab Gefecht 6): von deiner Hauptstadt zum fernsten Gebiet, mindestens 3 Schritte. Sie zieht mit, wenn du aus ihrem Gebiet eroberst oder verschiebst, höchstens 2 Gebiete je Zug. Der Schalter „Karawane zieht mit“ ist an, wenn der Schritt näher zum Ziel führt. Fällt ihr Gebiet, ist die Mission verfehlt, ein Elitegefecht endet dann sofort. Belohnung: 1 Gold je ankommender Armee, höchstens 12 (`KARAWANE_…`).
+  - **Schlüsselorte** (ab Gefecht 1): zwei Orte, jeder bringt zu Beginn deines Zuges 1 Punkt, 5 Punkte genügen (`SCHLUESSEL_…`). Belohnung: ein zufälliger Bau oder eine Stufe mehr; passt keiner mehr, die Hälfte seines Preises in Gold.
+- **Missionswahl:** immer eine ruhige (Belagerung, Schlüsselorte) und eine gewagte Mission (alle anderen, `MISSION_STIL`), nur was auf der Karte des Gefechts möglich ist. Es kommt die, die am längsten nicht angeboten wurde (`run.angebote`): Nichts wiederholt sich im nächsten Gefecht, solange es eine andere gibt, und jede mögliche Mission kommt in 5 Gefechten mindestens einmal.
+- **Modifikatoren** (`GEFECHT_MODS`, je Angebot ausgelost, 25 % ab Gefecht 3, 50 % ab Gefecht 8, nie vor Bossen): **Nebel** zeigt gegnerische Armeen nur neben deinem Land, Besitzer bleiben sichtbar. **Winter:** alle verschieben nur 1 Gebiet weit. **Reiche Ernte:** +2 Nachschub für dich und jede Fraktion.
+- **Missionskarten:** Name, Kronen, Ziel in einer Zeile, Belohnung und Modifikator. „Mehr“ öffnet, was sie schwer macht, die Gebiete, die Folge, die genaue Regel des Modifikators und die Ereignisse. Beendet Scheitern den Feldzug, steht das rot auf der Karte, in Elitegefechten einmal darüber. Beide Karten und der Startknopf passen auf 390×844 ohne Scrollen. Nichts ist vorausgewählt. Regel und Konter des Bosses öffnen sich dort per Tipp auf seinen Namen.
 - **Namen:** Sperrliste (`NAME_BLOCK` in `src/util.ts`) gegen Namen aus fremden Welten, gesperrte werden neu gewürfelt. Gilt auch für neue Karten der freien Partie.
 - **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird, in Akt 2 immer ein anderer als in Akt 1. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
 - **Beförderung:** 1 aus 4 Werten nach einem Sieg, 1 aus 2 nach einem Teilerfolg (Landvolk je 1 mehr).
@@ -313,7 +324,7 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 
 ### Balancing und Simulation
 
-`bun scripts/sim.ts --run` spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop: vorsichtiger Spieler-Bot (Reserve in der Hauptstadt), Mission zufällig, in Elitegefechten Halten, wenn angeboten. Die Beförderung wählt er zufällig, im Shop kauft er immer das billigste bezahlbare Relikt oder den billigsten General, ohne Neuwürfeln. Gemessen über 200 Seeds; „vorher“ sind die Regeln nach Balancing-Paket 1 mit derselben Simulation.
+`bun scripts/sim.ts --run` spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop: vorsichtiger Spieler-Bot (Reserve in der Hauptstadt), Mission zufällig, in Elitegefechten Halten, wenn angeboten, sonst die mit weniger Kronen. Die Beförderung wählt er zufällig, im Shop kauft er immer das billigste bezahlbare Relikt oder den billigsten General, ohne Neuwürfeln. Gemessen über 200 Seeds; „vorher“ sind die Regeln nach Balancing-Paket 1 mit derselben Simulation.
 
 | Meilenstein | Ziel | vorher | jetzt |
 | --- | --- | --- | --- |
@@ -442,10 +453,12 @@ Die Ziele gelten für `halter`; `ki` schützt seine Hauptstadt nicht und lag sch
 
 **Gegner halten mit** (Dezember 2026): Landbonus, Verteidigung der Fraktionen, Bauten mit Stufen und der Vorschlag für die Gegnerstärke stehen in [balancing.md](balancing.md#messung-gegner-halten-mit-schritte-1-bis-5).
 
+**Mehr Missionen** (Dezember 2026): Wie oft jede Mission angeboten wird, Erfolg, Wert der Belohnung, Wirkung auf die Run-Ziele und Vorschläge stehen in [balancing.md](balancing.md#messung-mehr-missionen-schritte-1-bis-6). `--missionen` vergleicht alle sieben, `--mission sturm --mod winter` spielt eine feste Mission mit Modifikator.
+
 ### Noch nicht umgesetzt
 
 - Völker Steppenreiter, Hainhüter, Silberbund, Totenschwur, Küstenfahrer
-- Missionen Königsmord, Festung erobern, Karawane, Ausbruch und Nebenziele (Paket 2)
+- Missionen Königsmord, Festung erobern, Ausbruch und Nebenziele; Modifikatoren Vorhut, Sturmflut und Hungersnot (Paket 2)
 - Weitere Relikte und Bauten (Paket 3); im Prototyp gibt es die Unterzahl-Richtung als Vorlage
 - Bosse Brutmutter, Drache, Usurpator
 - Meta-Fortschritt: Gefahrenstufen, Endlos-Modus

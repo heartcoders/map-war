@@ -416,7 +416,7 @@ export const SIEGE_LUST = 4;
  * Bis zur ersten Schwelle eine Krone, bis zur zweiten zwei, darüber drei. Abgestimmt auf die Erfolgsquoten der Simulation (scripts/sim.ts).
  */
 export const KRONEN_AB: Record<Exclude<MissionId, 'boss'>, readonly [number, number]> = {
-  halten: [2.6, 4], landnahme: [0.32, 0.5], region: [0.35, 0.6], sturm: [0.35, 0.6], blitz: [0.32, 0.5], karawane: [0.35, 0.6], schluessel: [0.35, 0.6],
+  halten: [2.6, 4], landnahme: [0.32, 0.5], region: [0.35, 0.6], sturm: [0.27, 0.42], blitz: [0.32, 0.43], karawane: [0.45, 0.7], schluessel: [0.31, 0.46],
 };
 /** Belagerung: Umkreis um die Hauptstadt (Schritte), in dem Fraktionsarmeen voll zählen; weiter weg zählen sie halb */
 export const KRONEN_NAH = 2;
