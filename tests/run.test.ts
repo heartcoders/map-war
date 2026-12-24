@@ -5,12 +5,12 @@ import {
   ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, canHire, hire, soeldnerPreis, landNachschub, bisLandbonus, nachschubText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { MISSIONS, SIEGE_INCOME, FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { MISSIONS, SIEGE_INCOME, FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_MAX_TIER, BUILDING_SLOTS, buildingOf, HELDENLIED_CAP, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { vorschau } from '../src/run/aufstellung.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
-  missionFolge, missionLohn, rollMissions, rollBosses, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
+  missionFolge, missionLohn, rollMissions, rollBosses, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellBuilding, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
@@ -361,11 +361,11 @@ describe('Kronenfeldzug: Unterzahl', () => {
 });
 
 describe('Kronenfeldzug: Bauten', () => {
-  const setup = (bs: string[]) => {
+  const setup = (bs: string[], tier = 1) => {
     opt.dice = 'tray';
     const run = (S.run = newRun(13));
     chooseVolk(run, 'land', rng(1));
-    run.buildings = bs.slice();
+    run.buildings = bs.map((id) => ({ id, tier, paid: 8 }));
     run.missions = [{ id: 'halten' }];
     chooseMission(run, 0);
     startBattle();
@@ -375,17 +375,80 @@ describe('Kronenfeldzug: Bauten', () => {
   };
   const foeNext = (t: number) => S.P!.adj[t]!.find((v) => S.G!.owner[v] !== ME)!;
 
-  test('Shop: höchstens 3 Bauten, Doppelte erlaubt, alte Spielstände ohne Bauten', () => {
+  const imShop = (ids: string[]) => {
     const run = newRun(5);
     chooseVolk(run, 'land', rng(1));
     run.gold = 1000;
-    run.shop = [0, 1, 2, 3].map(() => ({ kind: 'building' as const, id: 'mine', rarity: 0 as const, price: 8 }));
-    for (let i = 0; i < BUILDING_SLOTS; i++) expect(buy(run, i)).toBe(true);
-    expect(run.buildings).toEqual(['mine', 'mine', 'mine']);
-    expect(canBuy(run, 3)).toBe('Alle Plätze für Bauten sind belegt');
-    const old = run as unknown as Record<string, unknown>;
-    delete old.buildings;
-    expect(migrateRun(run).buildings).toEqual([]);
+    run.shop = ids.map((id) => ({ kind: 'building' as const, id, rarity: 0 as const, price: 8 }));
+    return run;
+  };
+
+  test('Shop: 2 Plätze, ein zweiter Kauf hebt die Stufe statt einen Platz zu belegen, bei Stufe III ist Schluss', () => {
+    const run = imShop(['mine', 'festung', 'heldenmal', 'mine', 'mine', 'mine']);
+    expect([buy(run, 0), buy(run, 1)]).toEqual([true, true]);
+    expect(run.buildings).toHaveLength(BUILDING_SLOTS);
+    expect(canBuy(run, 2)).toBe('Alle Plätze für Bauten sind belegt');
+    expect([buy(run, 3), buy(run, 4)]).toEqual([true, true]);
+    expect(run.buildings).toEqual([{ id: 'mine', tier: BUILDING_MAX_TIER, paid: 24 }, { id: 'festung', tier: 1, paid: 8 }]);
+    expect(canBuy(run, 5)).toBe('Höchste Stufe');
+    // Verkaufen bringt die Hälfte dessen, was er gekostet hat
+    const g = run.gold;
+    sellBuilding(run, 0);
+    expect(run.gold - g).toBe(12);
+    expect(run.buildings.map((o) => o.id)).toEqual(['festung']);
+    expect(canBuy(run, 2)).toBeNull();
+  });
+
+  test('alte Spielstände: Doppelte werden Stufen, das vierte Exemplar bringt den halben Preis, drei verschiedene bleiben', () => {
+    const alt = (L?: string[]) => {
+      const run = imShop([]);
+      (run as unknown as { buildings?: string[] }).buildings = L;
+      return migrateRun(JSON.parse(JSON.stringify(run)) as typeof run);
+    };
+    const p = priceOf(newRun(5).n, 'building', buildingOf('mine').rarity);
+    expect(alt().buildings).toEqual([]);
+    const m = alt(['mine', 'festung', 'mine', 'heldenmal']);
+    expect(m.buildings.map((o) => [o.id, o.tier])).toEqual([['mine', 2], ['festung', 1], ['heldenmal', 1]]);
+    expect([m.buildings[0]!.paid, m.gold]).toEqual([2 * p, 1000]);
+    const v = alt(['mine', 'mine', 'mine', 'mine']);
+    expect(v.buildings).toEqual([{ id: 'mine', tier: 3, paid: 3 * p }]);
+    expect(v.gold).toBe(1000 + Math.floor(p / 2));
+    // Ein zweites Laden ändert nichts
+    expect(migrateRun(JSON.parse(JSON.stringify(v)) as typeof v)).toEqual(v);
+  });
+
+  test('alte Spielstände im laufenden Gefecht: ein stehendes Exemplar gewinnt, danach eines, das noch zu setzen ist', () => {
+    const legen = (L: string[], place: number[], razed: boolean[]) => {
+      const run = imShop([]), b = { place, razed };
+      (run as unknown as { buildings: string[] }).buildings = L;
+      migrateRun(run, b);
+      expect([b.place.length, b.razed.length]).toEqual([run.buildings.length, run.buildings.length]);
+      return [b.place, b.razed];
+    };
+    expect(legen(['mine', 'festung', 'mine'], [4, 5, 6], [true, false, false])).toEqual([[6, 5], [false, false]]);
+    expect(legen(['mine', 'mine'], [4, -1], [true, false])).toEqual([[-1], [false]]);
+    expect(legen(['mine', 'mine'], [4, 6], [true, true])).toEqual([[4], [true]]);
+    expect(legen(['mine', 'heldenmal'], [4, -2], [false, false])).toEqual([[4, -2], [false, false]]);
+  });
+
+  test('Festung ab Stufe II: Armeen beim Setzen, Verteidigung bleibt gleich', () => {
+    for (const tier of [1, 2, 3]) {
+      const { G, B } = setup(['festung'], tier), vor = G.armies[B.capital]!;
+      autoPlace();
+      expect(G.armies[B.capital]! - vor).toBe([0, 2, 3][tier - 1]!);
+      expect(modRoll(foeNext(B.capital), B.capital, resolve([6, 5], [3, 2])).dd).toEqual([5, 3]);
+    }
+  });
+
+  test('Heldenmal: +1 / +2 / +3 nach Stufe', () => {
+    for (const tier of [1, 2, 3]) {
+      const { G, B } = setup(['heldenmal'], tier);
+      autoPlace();
+      const a = B.place![0]!, d = foeNext(a);
+      G.armies[a] = 4;
+      G.armies[d] = 9;
+      expect(modRoll(a, d, resolve([3, 2, 1], [6, 6])).ad.reduce((x, y) => x + y, 0)).toBe(6 + tier);
+    }
   });
 
   test('Bauphase zu Beginn: nur eigene Gebiete, einer je Gebiet, Automatisch setzt die Festung in die Hauptstadt', () => {
@@ -408,7 +471,7 @@ describe('Kronenfeldzug: Bauten', () => {
     const { G, B } = setup(['festung']);
     autoPlace();
     const t = B.capital, a = foeNext(t);
-    expect(buildingAt(t, 'festung')).toBe(true);
+    expect(buildingAt(t, 'festung')).toBe(1);
     // Hauptstadt +1 und Festung +2, verteilt auf die höchsten Würfel
     expect(modRoll(a, t, resolve([6, 5], [3, 2])).dd).toEqual([5, 3]);
     expect(B.trig!.festung).toBe(1);
@@ -418,7 +481,7 @@ describe('Kronenfeldzug: Bauten', () => {
     onConquer(own, 1, -1);
     expect(B.razed![0]).toBe(true);
     G.owner[own] = ME;
-    expect(buildingAt(own, 'festung')).toBe(false);
+    expect(buildingAt(own, 'festung')).toBe(0);
   });
 
   test('Heldenmal: +1 Angriff nur bei Angriffen in Unterzahl von hier', () => {
@@ -434,22 +497,19 @@ describe('Kronenfeldzug: Bauten', () => {
     expect(modRoll(a, d, resolve([4, 2], [6, 6])).ad).toEqual([4, 2]);
   });
 
-  test('Mine: +3 Gold am Gefechtsende, wenn das Gebiet noch dir gehört', () => {
-    for (const lose of [false, true]) {
-      const { run, G, B } = setup(['mine', 'mine']);
+  test('Mine: 3 / 5 / 6 Gold nach Stufe am Gefechtsende, wenn das Gebiet noch dir gehört', () => {
+    for (const tier of [1, 2, 3]) for (const lose of [false, true]) {
+      const { run, G, B } = setup(['festung', 'mine'], tier);
       autoPlace();
-      // Die erste Mine steht in der Hauptstadt, die zweite fällt
-      const m2 = B.place![1]!;
-      expect(B.place![0]).toBe(B.capital);
+      const m = B.place![1]!, mg = [3, 5, 6][tier - 1]!;
       if (lose) {
-        G.owner[m2] = 1;
-        onConquer(m2, 1, -1);
+        G.owner[m] = 1;
+        onConquer(m, 1, -1);
       }
       const e0 = B.earned;
       finishBattle('teil');
-      const k = lose ? 1 : 2;
-      expect(run.result!.parts!.extra).toEqual([[k > 1 ? `Minen: ${k} × ${MINE_GOLD}` : 'Mine', k * MINE_GOLD]]);
-      expect(B.earned - e0).toBe(B.pay!.land + k * MINE_GOLD);
+      expect(run.result!.parts!.extra ?? []).toEqual(lose ? [] : [[`Mine ${'I'.repeat(tier)}`, mg]]);
+      expect(B.earned - e0).toBe(B.pay!.land + (lose ? 0 : mg));
     }
   });
 });
@@ -1219,7 +1279,7 @@ describe('Kronenfeldzug: Analyse-Log', () => {
     try {
       const run = S.run?.logs && S.run.seed === seed ? S.run : (S.run = newRun(seed));
       if (run.stage === 'volk') chooseVolk(run, 'stein', rng(seed));
-      Object.assign(run, { n, relics: [{ id: 'altekarte', tier: 2, paid: 8 }], buildings: ['festung'], missions: [{ id: 'region' }] });
+      Object.assign(run, { n, relics: [{ id: 'altekarte', tier: 2, paid: 8 }], buildings: [{ id: 'festung', tier: 1, paid: 0 }], missions: [{ id: 'region' }] });
       chooseMission(run, 0);
       startBattle();
       const G = S.G!;

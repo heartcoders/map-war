@@ -137,7 +137,7 @@ describe('Schmale Zeile und Boni', () => {
       for (const berg of [false, true]) for (const bau of [false, true]) for (const relikt of [false, true]) for (const haupt of [false, true]) {
         B.terrain[a] = berg ? 'berg' : 'flach';
         B.capital = haupt ? a : haupt0 === a ? -1 : haupt0;
-        run.buildings = bau ? ['festung'] : [];
+        run.buildings = bau ? [{ id: 'festung', tier: 1, paid: 0 }] : [];
         B.place = bau ? [a] : [];
         B.razed = [false];
         run.stats.verteidigung = def0 + (relikt ? 1 : 0);

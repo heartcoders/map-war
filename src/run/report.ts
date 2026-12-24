@@ -2,13 +2,13 @@ import { S, alive, regMembers } from '../state.ts';
 import type { Roll } from '../types.ts';
 import {
   AI_CAPITAL_BIAS, BOSSES, FOE_MODS, LOG_KEEP, MISSIONS, REBEL_ARMIES, UNREST_ARMIES, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
-  actOf, buildingOf, CLASS_NAMES, generalOf, landRate, merkmalOf, orderOf, relicOf, SET_BONUS, volkOf,
+  actOf, CLASS_NAMES, generalOf, landRate, merkmalOf, orderOf, relicOf, SET_BONUS, volkOf,
 } from './data.ts';
 import { goalTiles, missing, zugLimit } from './battle.ts';
 import { istThron } from './boss.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
 import { rueckschau } from './rueckschau.ts';
-import { eff } from './run.ts';
+import { bauName, eff } from './run.ts';
 import type { BattleResult, RepEnd, RepHead, Report } from './types.ts';
 
 /* ---------- Analyse-Log: alles, was man braucht, um ein Gefecht ohne das Spiel zu beurteilen ---------- */
@@ -50,7 +50,7 @@ export function repStart(gseed: number, gold: number): Report {
     relikte: R.relics.map((o) => `${relicOf(o.id).name} ${ROMAN[o.tier - 1]}${o.grow ? `, +${o.grow} Gold` : ''}`),
     generaele: R.generals.map((g) => `${generalOf(g.id).name} ${ROMAN[g.tier - 1]}`),
     sets: Object.entries(e.sets).map(([c, lv]) => `${CLASS_NAMES[c as keyof typeof CLASS_NAMES]} ${lv} (${SET_BONUS[c as keyof typeof SET_BONUS].text})`),
-    bauten: R.buildings.map((id) => buildingOf(id).name), befehle: R.orders.map((id) => orderOf(id).name),
+    bauten: R.buildings.map(bauName), befehle: R.orders.map((id) => orderOf(id).name),
     mission: missionGoal(), gegnerboni: b.foe.map((f) => `${FOE_MODS[f].name} (${FOE_MODS[f].text})`), diff: b.diff, limit: b.limit,
     konstanten: { WAVE_BASE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_ELITE, UNREST_FROM_ROUND, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, REBEL_ARMIES, AI_CAPITAL_BIAS },
     spieler: G.players.map((_, p) => who(p)), hauptstadt: b.capital,
@@ -110,7 +110,7 @@ export function repRound() {
   if (!b.rep) return;
   const notes = (t: number) => {
     const o = t === b.capital ? ['Hauptstadt'] : [];
-    b.place?.forEach((p, i) => p === t && !b.razed![i] && o.push(buildingOf(S.run!.buildings[i]!).name));
+    b.place?.forEach((p, i) => p === t && !b.razed![i] && o.push(bauName(S.run!.buildings[i]!)));
     if (istThron(t)) o.push('Thron');
     if (b.unrest.some((u) => u.t === t)) o.push('Unruhe');
     return o.length ? ` (${o.join(', ')})` : '';

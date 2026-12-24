@@ -33,19 +33,25 @@
  * „Je Gefecht“ (immer am Ende): verlorene Gebiete nach Ursache, abgewehrte Wellen, Angriffe auf dich, Runde des Hauptstadtverlusts,
  *   Nachschub je Runde, Gold, und je Mission Erfolg, Belohnung und Hauptstadtverluste.
  * „Wechsel“: durchschnittliche Besitzerwechsel je Gebiet im Gefecht.
+ * „Verhältnis“: dein Nachschub durch den der stärksten Fraktion (meiste Armeen zu Beginn der Runde), über alle Runden, in denen beide am Zug waren.
+ * „Kette“: Eroberungen hintereinander in einem Zug, jede von dem Gebiet aus, das gerade erobert wurde.
+ * --json gibt mit --run nur die Kennzahlen als JSON aus.
+ * Karten hängen nur vom Seed ab und liegen im Temp-Ordner, unter dem Hash des Kartencodes; --ohne-speicher erzeugt sie jedes Mal neu.
  * „Überstanden“: der Run geht weiter (Sieg oder Teilerfolg; in Elite- und Bossgefechten nur Sieg).
  * „Gold im Sieg“: Gold aus dem Gefecht samt Missionsbonus, nur über die Siege gemittelt.
  */
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, siegChance, startBattle, welleChance, zugLimit } from '../src/run/battle.ts';
 import { bekannteThrone, moeglicheOrte, throne } from '../src/run/boss.ts';
 import { BOSSES, BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
-import { distFrom, previewRegion } from '../src/run/mapgen.ts';
+import { distFrom, karten, previewRegion } from '../src/run/mapgen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
 import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, landTarget, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
-import type { Run } from '../src/run/types.ts';
+import type { RepEv, Run } from '../src/run/types.ts';
 import type { BossId, MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -56,7 +62,7 @@ const arg = (k: string, d: string) => {
 };
 /** Bossgefechte haben kein Zuglimit: nach so vielen Runden bricht die Simulation ab */
 const BOSS_RUNDEN = 40;
-const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), BOT = arg('bot', 'halter'), PROFIL = arg('profil', 'alles'), PROMO = !process.argv.includes('--ohne-befoerderung');
+const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), JSON_AUS = process.argv.includes('--json'), NS = arg('n', '1,3,5,10').split(',').map(Number), BOT = arg('bot', 'halter'), PROFIL = arg('profil', 'alles'), PROMO = !process.argv.includes('--ohne-befoerderung');
 
 let VOLK = arg('volk', 'land') as VolkId, MERKMAL = arg('merkmal', '') as MerkmalId | '';
 if (MERKMAL && !merkmalOf(MERKMAL)) throw new Error(`Merkmal ${MERKMAL} gibt es nicht`);
@@ -68,6 +74,27 @@ function start(run: Run, r: () => number) {
 }
 
 opt.dice = 'tray';
+
+/* ---------- Kartenspeicher: Kartenbau kostet sonst über 80 % der Zeit ---------- */
+
+if (!process.argv.includes('--ohne-speicher')) {
+  const src = `${import.meta.dir}/../src/`, h = new Bun.CryptoHasher('sha1'), erzeugen = karten.neu;
+  for (const f of [...readdirSync(`${src}core`).sort().map((x) => `core/${x}`), 'run/mapgen.ts', 'state.ts', 'util.ts']) h.update(readFileSync(src + f));
+  const dir = `${tmpdir()}/kartenkrieg-sim-${h.digest('hex').slice(0, 12)}`;
+  mkdirSync(dir, { recursive: true });
+  karten.neu = (seed, name) => {
+    const f = `${dir}/${seed}.json`;
+    try {
+      return JSON.parse(readFileSync(f, 'utf8'));
+    } catch {
+      const { P, coast } = erzeugen(seed, name), k = { P: { ...P, px: null, lab: null, dist: undefined }, coast };
+      // Erst schreiben, dann umbenennen: andere Prozesse sehen nie eine halbe Datei
+      writeFileSync(`${f}.${process.pid}`, JSON.stringify(k));
+      renameSync(`${f}.${process.pid}`, f);
+      return { P, coast };
+    }
+  };
+}
 
 /** Seeds auf mehrere Prozesse verteilen und deren Rohdaten einsammeln */
 async function spread<T>(work: () => Promise<T>): Promise<T[]> {
@@ -329,6 +356,33 @@ async function botTurn() {
   endTurn();
 }
 
+/** Längste Eroberungskette von mir (oder den Fraktionen) in einem Zug */
+function kette(ev: RepEv[], meine: boolean) {
+  const L: Record<string, number> = {};
+  for (const e of ev) if (e.k === 'erobert' && (e.p === ME) === meine) L[`${e.r}:${e.p}:${e.d!.d}`] = (L[`${e.r}:${e.p}:${e.d!.a}`] ?? 0) + 1;
+  return Math.max(0, ...Object.values(L));
+}
+/** Deine Eroberungen von Fraktionen: [alle, davon mit nur 1 Verteidiger zu Beginn des Angriffs] */
+function duenn(ev: RepEv[], horde: number): [number, number] {
+  const erst: Record<string, number> = {}, L: number[] = [];
+  for (const e of ev) {
+    const k = `${e.r}:${e.d?.a}-${e.d?.d}`;
+    if (e.k === 'angriff' && e.p === ME) erst[k] ??= (e.d!.vorher as number[])[1]!;
+    if (e.k === 'erobert' && e.p === ME && (e.d!.von as number) > ME && (e.d!.von as number) < horde) L.push(erst[k]!);
+  }
+  return [L.length, L.filter((x) => x === 1).length];
+}
+/** Nachschub der stärksten Fraktion je Runde, 0 ohne Zug; stärkste = meiste Armeen zu Beginn der Runde */
+function nachFraktion(ev: RepEv[], horde: number, runden: number) {
+  const out = Array.from({ length: runden }, () => 0);
+  let stark = -1;
+  for (const e of ev) {
+    if (e.k === 'summe') stark = (e.d!.spieler as { p: number; armeen: number }[]).filter((x) => x.p > ME && x.p < horde).reduce((a, x) => (x.armeen > a.armeen ? x : a), { p: -1, armeen: 0 }).p;
+    if (e.k === 'nachschub' && e.p === stark) out[e.r - 1] = e.d!.summe as number;
+  }
+  return out;
+}
+
 /** Kennzahlen des letzten Gefechts aus dem Analyse-Log: Hauptstadtverlust (Runde, 0 = steht noch), Verluste nach Ursache, Nachschub je Runde */
 function fair() {
   const G = S.G!, B = G.battle!, ev = B.rep?.ev ?? [], res = S.run!.result;
@@ -340,6 +394,7 @@ function fair() {
     n: B.n, mission: B.mission.id, outcome: B.outcome!, gold: (res?.earned ?? 0) + (res?.bonus ?? 0) + (res?.sold ?? 0), bonus: res?.bonus ?? 0, relikt: res?.relic ?? '',
     ware: (res?.relic ? priceOf(B.n, 'relic', relicOf(res.relic).rarity) : 0) + (res?.order ? priceOf(B.n, 'order', orderOf(res.order).rarity) : 0),
     cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, zugLimit(B)), swaps: k / alive().length, nach,
+    nachF: nachFraktion(ev, B.horde, nach.length), kette: kette(ev, true), ketteF: kette(ev, false), duenn: duenn(ev, B.horde), mine: res?.parts?.extra?.filter(([q]) => q.startsWith('Mine')).reduce((a, x) => a + x[1], 0) ?? 0,
     welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
     unruhe: ev.filter((e) => e.k === 'unruhe' && e.d!.armeen === 0).length, fraktion: ev.filter((e) => e.k === 'erobert' && e.p !== ME && e.d!.von === ME).length,
     soeldner: ev.filter((e) => e.k === 'soeldner').length,
@@ -429,6 +484,27 @@ const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)}
 const pct1 = (a: number, b: number) => `${((a / Math.max(1, b)) * 100).toFixed(1)} %`.padStart(6);
 const num = (v: number) => v.toFixed(1).padStart(6);
 
+/** Nachschub im Vergleich, Eroberungsketten und Gold */
+function vergleich(F: Fair[]) {
+  const mw = (L: number[]) => L.reduce((a, x) => a + x, 0) / Math.max(1, L.length), R = [0, 1, 2, 3, 4];
+  // Nur Runden, in denen beide Nachschub bekamen
+  const V = F.map((x) => x.nach.reduce<[number, number]>(([a, b], v, i) => (v && x.nachF[i] ? [a + v, b + x.nachF[i]!] : [a, b]), [0, 0])).filter((x) => x[1]).map(([a, b]) => a / b);
+  return {
+    gefechte: F.length, du: R.map((i) => mw(F.map((x) => x.nach[i]!).filter(Boolean))), fraktion: R.map((i) => mw(F.map((x) => x.nachF[i]!).filter(Boolean))),
+    verhaeltnis: mw(V), ueber15: V.filter((x) => x > 1.5).length / Math.max(1, V.length), kette: mw(F.map((x) => x.kette)), kette4: F.filter((x) => x.kette >= 4).length / Math.max(1, F.length), ketteMax: Math.max(0, ...F.map((x) => x.kette)),
+    fEroberungen: mw(F.map((x) => x.duenn[0])), duenn: F.reduce((a, x) => a + x.duenn[1], 0) / Math.max(1, F.reduce((a, x) => a + x.duenn[0], 0)),
+    ketteF: mw(F.map((x) => x.ketteF)), gold: mw(F.filter((x) => x.outcome !== 'niederlage').map((x) => x.gold)), goldMax: Math.max(0, ...F.map((x) => x.gold)), mineMax: Math.max(0, ...F.map((x) => x.mine)),
+  };
+}
+function zeigeVergleich(titel: string, F: Fair[]) {
+  const v = vergleich(F), f = (L: number[]) => L.map((x) => x.toFixed(1)).join(' / ');
+  console.log(`\n${titel} (${v.gefechte} Gefechte)`);
+  for (const [k, x] of [
+    ['Nachschub Runde 1 bis 5: du', f(v.du)], ['Nachschub Runde 1 bis 5: stärkste Fraktion', f(v.fraktion)], ['Verhältnis im Schnitt (über 1,5)', `${v.verhaeltnis.toFixed(2)} (${pct(v.ueber15, 1).trim()})`],
+    ['Längste Kette im Schnitt: du / Fraktionen', `${v.kette.toFixed(1)} / ${v.ketteF.toFixed(1)}`], ['Kette von 4 oder mehr (längste)', `${pct(v.kette4, 1).trim()} (${v.ketteMax})`], ['Von Fraktionen erobert, davon mit 1 Armee', `${v.fEroberungen.toFixed(2)}, ${pct(v.duenn, 1).trim()}`], ['Gold überstanden (höchstes), höchste Minen', `${v.gold.toFixed(1)} (${v.goldMax}), ${v.mineMax}`],
+  ]) console.log(`${k!.padEnd(46)} ${x}`);
+}
+
 /** Ausführliche Kennzahlen je Gefecht und je Mission */
 function details(F: Fair[]) {
   const mw = (f: (x: Fair) => number, xs = F) => xs.reduce((a, x) => a + f(x), 0) / Math.max(1, xs.length), z = (v: number) => v.toFixed(2), rd = F[0]?.nach.map((_, i) => i + 1) ?? [];
@@ -481,7 +557,7 @@ function tally() {
   for (const [k, v] of Object.entries(S.G?.battle?.trig || {})) TRIG[k] = (TRIG[k] || 0) + v;
 }
 function owned(run: Run) {
-  for (const id of new Set([...run.relics.map((r) => r.id), ...run.buildings])) OWNED[id] = (OWNED[id] || 0) + 1;
+  for (const id of new Set([...run.relics.map((r) => r.id), ...run.buildings.map((o) => o.id)])) OWNED[id] = (OWNED[id] || 0) + 1;
 }
 
 async function playRun(seed: number, bis = Infinity): Promise<RunOut> {
@@ -590,7 +666,7 @@ if (process.argv.includes('--missionen')) {
 }
 
 if (process.argv.includes('--run')) {
-  if (!RAW) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}${MERKMAL ? `, Merkmal ${MERKMAL}` : ''}, Bot ${BOT}, Profil ${PROFIL}, Beförderung zufällig, Shop: billigstes Angebot\n`);
+  if (!RAW && !JSON_AUS) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}${MERKMAL ? `, Merkmal ${MERKMAL}` : ''}, Bot ${BOT}, Profil ${PROFIL}, Beförderung zufällig, Shop: billigstes Angebot\n`);
   const runs: RunOut[] = [];
   const add = (to: Record<string, number>, from: Record<string, number>) => Object.entries(from).forEach(([k, v]) => (to[k] = (to[k] || 0) + v));
   const parts = await spread(async () => {
@@ -607,6 +683,11 @@ if (process.argv.includes('--run')) {
   const survive = (n: number) => ok.filter((x) => x.reached > n || (x.reached === n && (x.won || x.gold.some((g) => g.n === n)))).length;
   const gAll = ok.flatMap((x) => x.gold), gAct1 = gAll.filter((g) => g.n <= act1), avg = (xs: { g: number }[]) => xs.reduce((a, x) => a + x.g, 0) / Math.max(1, xs.length);
   const at5 = ok.filter((x) => x.reached >= 5);
+  if (JSON_AUS) {
+    const boss = Object.fromEntries((Object.keys(BOSSES) as BossId[]).map((id) => [id, [10, 20].map((n) => fairs.filter((x) => x.boss === id && x.n === n)).map((L) => [L.filter((x) => !x.an).length, L.length])]));
+    console.log(JSON.stringify({ N, g5: reach(5) / N, elite5: survive(5) / N, boss10: survive(10) / N, sieg: ok.filter((x) => x.won).length / N, gold: avg(gAct1), abbruch: runs.length - N, zuLang, boss, alle: vergleich(fairs.filter((x) => !x.boss)), elite: vergleich(fairs.filter((x) => x.n === 5)) }));
+    process.exit(0);
+  }
   const rows: [string, string][] = [
     ['Gefecht 1 überstanden', pct(survive(1), N)],
     ...[3, 5, 6, 10, 11, 20].map((n) => [`Gefecht ${n} erreicht`, pct(reach(n), N)] as [string, string]),
@@ -629,6 +710,8 @@ if (process.argv.includes('--run')) {
   ];
   for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
   details(fairs);
+  zeigeVergleich('Alle Gefechte ohne Boss', fairs.filter((x) => !x.boss));
+  zeigeVergleich('Elitegefecht 5', fairs.filter((x) => x.n === 5));
   bossTabelle(fairs);
   console.log('\nRelikte und Bauten: in wie vielen Runs gekauft, Auslöser gesamt');
   for (const id of [...new Set([...Object.keys(OWNED), ...Object.keys(TRIG)])].sort()) console.log(`${id.padEnd(14)} ${String(OWNED[id] || 0).padStart(5)} Runs ${String(TRIG[id] || 0).padStart(7)} Auslöser`);

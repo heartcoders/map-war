@@ -131,7 +131,7 @@ export function zaehleGefecht(run: Run, outcome: Outcome, b: Pick<Battle, 'erob'
 export function behalten(run: Run) {
   const p = profil(), w = p.werte;
   const keys = [
-    `volk:${run.volk}`, `merkmal:${run.merkmal}`, ...(run.wahl ?? []).flatMap((p) => [`volk:${p.volk}`, `merkmal:${p.merkmal}`, `building:${p.bau}`]), ...run.relics.map((r) => `relic:${r.id}`), ...run.buildings.map((id) => `building:${id}`), ...run.shop.map((o) => `${o.kind}:${o.id}`),
+    `volk:${run.volk}`, `merkmal:${run.merkmal}`, ...(run.wahl ?? []).flatMap((p) => [`volk:${p.volk}`, `merkmal:${p.merkmal}`, `building:${p.bau}`]), ...run.relics.map((r) => `relic:${r.id}`), ...run.buildings.map((o) => `building:${o.id}`), ...run.shop.map((o) => `${o.kind}:${o.id}`),
     ...(run.pending ? [`relic:${run.pending.id}`] : []), ...(run.result?.relic ? [`relic:${run.result.relic}`] : []),
   ];
   const tab = UNLOCKS.flatMap((u) => u.lohn.map(lohnKey));

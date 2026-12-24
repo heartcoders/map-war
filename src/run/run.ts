@@ -1,12 +1,12 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BEWEG_ERSATZ_HEER, BUILDINGS, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
+  BEWEG_ERSATZ_HEER, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
 import { previewRegion } from './mapgen.ts';
 import { istFrei } from './profil.ts';
-import type { BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+import type { Battle, BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedBuilding, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
 
@@ -37,7 +37,7 @@ export function rollPaare(r: Rnd = Math.random): Paar[] {
 /** Paar für den ganzen Run festlegen; „Baumeisterlich“ bringt den ausgelosten Bau mit. */
 export function choosePaar(run: Run, p: Paar, r: Rnd = Math.random) {
   run.merkmal = p.merkmal;
-  run.buildings = p.bau ? [p.bau] : [];
+  run.buildings = p.bau ? [{ id: p.bau, tier: 1, paid: priceOf(run.n, 'building', buildingOf(p.bau).rarity) }] : [];
   chooseVolk(run, p.volk, r);
 }
 
@@ -50,12 +50,12 @@ export function chooseVolk(run: Run, id: VolkId, r: Rnd = Math.random) {
   prepareBattle(run, r);
 }
 
-/** Alte Spielstände: fehlende Felder mit Standardwerten ergänzen. */
-export function migrateRun(run: Run) {
+/** Alte Spielstände: fehlende Felder mit Standardwerten ergänzen. b: laufendes Gefecht, dessen gesetzte Bauten mit zusammengelegt werden. */
+export function migrateRun(run: Run, b?: Pick<Battle, 'place' | 'razed'>) {
   run.foe = run.foe || [];
   run.bosses = run.bosses || [];
   run.pending = run.pending ?? null;
-  run.buildings = run.buildings || [];
+  legeBautenZusammen(run, b);
   run.logs = run.logs || [];
   run.neu = run.neu || [];
   // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
@@ -75,6 +75,31 @@ export function migrateRun(run: Run) {
   // Angebote ohne feste Zielregion nachtragen
   if (run.stage === 'mission') for (const m of run.missions) if (m.id === 'region') m.region ??= previewRegion(run);
   return run;
+}
+
+/**
+ * Früher eine Liste von Ids mit Doppelten: gleiche Bauten werden zu einer höheren Stufe, was darüber hinausgeht, bringt den halben Preis.
+ * Im laufenden Gefecht gilt der Ort eines Exemplars, das noch steht, sonst eines, das noch gesetzt werden kann. Mehr verschiedene Bauten als Plätze darfst du behalten.
+ */
+function legeBautenZusammen(run: Run, b?: Pick<Battle, 'place' | 'razed'>) {
+  const old = (run.buildings ?? []) as (OwnedBuilding | string)[];
+  run.buildings = old.filter((x) => typeof x !== 'string');
+  if (run.buildings.length === old.length) return;
+  const orte: number[][] = [];
+  old.forEach((x, i) => {
+    const o = typeof x === 'string' ? { id: x, tier: 1, paid: priceOf(run.n, 'building', buildingOf(x).rarity) } : x, j = run.buildings.findIndex((y) => y.id === o.id), have = run.buildings[j];
+    if (!have) orte[run.buildings.push(o) - 1] = [i];
+    else {
+      (orte[j] ??= []).push(i);
+      if (have.tier < BUILDING_MAX_TIER) (have.tier++, (have.paid += o.paid));
+      else run.gold += Math.floor(o.paid / 2);
+    }
+  });
+  if (!b?.place) return;
+  // Rang: steht noch, noch zu setzen, sonst gefallen oder ungenutzt
+  const { place, razed = [] } = b, rang = (i: number) => (place[i]! >= 0 && !razed[i] ? 2 : place[i] === -1 ? 1 : 0), wahl = orte.map((L) => L.reduce((x, y) => (rang(y) > rang(x) ? y : x)));
+  b.place = wahl.map((i) => place[i] ?? -2);
+  b.razed = wahl.map((i) => !!razed[i]);
 }
 
 /** Boss des aktuellen Akts auslosen, falls noch keiner feststeht. Kein Boss kommt in einem Run zweimal. */
@@ -237,7 +262,7 @@ export const defMax = (run: Run) => Math.min(DEF_MAX, DEF_MAX_WUERFEL * (volkOf(
 export function defHinweis(run: Run, o: { kind: OfferKind | 'promo'; id: string }): string {
   const vor = eff(run).verteidigung, neu: Run = { ...run, stats: { ...run.stats }, relics: run.relics.map((x) => ({ ...x })), generals: run.generals.map((x) => ({ ...x })) };
   let nach = vor;
-  if (o.kind === 'building') nach += o.id === 'festung' ? FESTUNG_DEF : 0;
+  if (o.kind === 'building') nach += o.id === 'festung' && !buildingTier(run, 'festung') ? FESTUNG_DEF : 0;
   else {
     if (o.kind === 'promo') neu.stats[o.id as StatKey] += PROMO_STEP[o.id as StatKey];
     if (o.kind === 'general') neu.generals.push({ id: o.id, tier: 1 });
@@ -295,6 +320,11 @@ function randomRelic(run: Run, rarity: Rarity, r: Rnd) {
 
 /** Stufe eines Relikts im Besitz (0 = nicht vorhanden) */
 export const relicTier = (run: Run, id: string) => run.relics.find((o) => o.id === id)?.tier ?? 0;
+
+/** Stufe eines Baus im Besitz (0 = nicht vorhanden) */
+export const buildingTier = (run: Run, id: string) => run.buildings.find((o) => o.id === id)?.tier ?? 0;
+/** Name eines Baus mit Stufe, z. B. „Mine II“ */
+export const bauName = (o: OwnedBuilding) => `${buildingOf(o.id).name} ${'I'.repeat(o.tier)}`;
 
 /** Relikt hinzufügen: neues Relikt, höhere Stufe eines vorhandenen oder 'voll' (nichts geändert). */
 export function addRelic(run: Run, id: string, paid: number): 'neu' | 'stufe' | 'voll' | 'max' {
@@ -442,7 +472,11 @@ export function canBuy(run: Run, i: number): string | null {
   if (run.gold < o.price) return 'Zu wenig Gold';
   if (o.kind === 'general' && run.generals.length >= GENERAL_SLOTS && !run.generals.some((g) => g.id === o.id && g.tier === 1))
     return 'Alle Plätze für Generäle sind belegt';
-  if (o.kind === 'building' && run.buildings.length >= buildingSlots(run)) return 'Alle Plätze für Bauten sind belegt';
+  if (o.kind === 'building') {
+    const t = buildingTier(run, o.id);
+    if (t >= BUILDING_MAX_TIER) return 'Höchste Stufe';
+    if (!t && run.buildings.length >= buildingSlots(run)) return 'Alle Plätze für Bauten sind belegt';
+  }
   if (o.kind === 'relic') {
     const have = run.relics.find((r) => r.id === o.id);
     if (have && have.tier >= RELIC_MAX_TIER) return 'Höchste Stufe';
@@ -461,7 +495,11 @@ export function buy(run: Run, i: number) {
     run.generals.push({ id: o.id, tier: 1 });
     mergeGenerals(run);
   } else if (o.kind === 'relic') addRelic(run, o.id, o.price);
-  else if (o.kind === 'building') run.buildings.push(o.id);
+  else if (o.kind === 'building') {
+    const have = run.buildings.find((x) => x.id === o.id);
+    if (have) (have.tier++, (have.paid += o.price));
+    else run.buildings.push({ id: o.id, tier: 1, paid: o.price });
+  }
   else run.orders.push(o.id);
   return true;
 }
@@ -474,11 +512,11 @@ export function sellGeneral(run: Run, i: number) {
   run.generals.splice(i, 1);
 }
 
-/** Bau verkaufen (halber Preis), um einen Platz freizumachen. */
+/** Bau verkaufen: bringt wie ein Relikt die Hälfte dessen, was er gekostet hat. */
 export function sellBuilding(run: Run, i: number) {
-  const id = run.buildings[i];
-  if (!id) return;
-  run.gold += Math.floor(priceOf(run.n, 'building', buildingOf(id).rarity) / 2);
+  const o = run.buildings[i];
+  if (!o) return;
+  run.gold += Math.floor(o.paid / 2);
   run.buildings.splice(i, 1);
 }
 

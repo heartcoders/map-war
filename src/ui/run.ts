@@ -4,13 +4,13 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, defHinweis, defMax, hakenText, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, buildingTier, chooseMission, choosePaar, defHinweis, defMax, hakenText, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { ART_NAMES, detailInfo } from '../run/info.ts';
 import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
@@ -183,8 +183,8 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
     return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: S.run ? hakenText(S.run, o.id, t) : x.haken };
   }
   if (o.kind === 'building') {
-    const b = buildingOf(o.id);
-    return { name: b.name, sub: 'jedes Gefecht neu gesetzt', text: b.text };
+    const b = buildingOf(o.id), have = S.run ? buildingTier(S.run, o.id) : 0, t = Math.min(BUILDING_MAX_TIER, have + 1);
+    return { name: b.name, sub: !have ? 'jedes Gefecht neu gesetzt' : have < t ? `du hast Stufe ${ROMAN[have - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : `du hast Stufe ${ROMAN[have - 1]}`, text: b.text(t) };
   }
   const c = orderOf(o.id);
   return { name: c.name, sub: 'einmalig', text: c.text };
@@ -321,15 +321,15 @@ export function openArmy() {
       <h4>Bauten ${run.buildings.length}/${buildingSlots(run)}</h4>
       ${run.buildings.length
         ? run.buildings.map(
-            (id, i) => html`<div class="gen">
-              <button class="linkb" @click=${act(() => openDetail({ kind: 'building', id }, openArmy))}><b>${buildingOf(id).name}</b></button>
-              <span class="mute">${buildingOf(id).text}</span>
+            (o, i) => html`<div class="gen">
+              <button class="linkb" @click=${act(() => openDetail({ kind: 'building', id: o.id, tier: o.tier }, openArmy))}><b>${buildingOf(o.id).name} <small>${ROMAN[o.tier - 1]}</small></b></button>
+              <span class="mute">${buildingOf(o.id).text(o.tier)}</span>
               ${run.stage === 'shop'
                 ? html`<button class="chip" @click=${act(() => {
                     sellBuilding(run, i);
                     upd();
                     openArmy();
-                  })}>Verkaufen</button>`
+                  })}>Verkaufen (+${Math.floor(o.paid / 2)})</button>`
                 : ''}
             </div>`,
           )
@@ -388,7 +388,7 @@ function volkScreen(run: Run) {
         return html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
           <b>${paarName(x.volk, x.merkmal)}</b>
           ${wirkung(v.name, v)}${wirkung(m.name, m)}
-          ${x.bau ? html`<span>Dein Bau: ${buildingOf(x.bau).name}, ${buildingOf(x.bau).text}</span>` : ''}
+          ${x.bau ? html`<span>Dein Bau: ${buildingOf(x.bau).name}, ${buildingOf(x.bau).text(1)}</span>` : ''}
           <small class="stil">${v.stil}; ${m.stil}</small>
         </button>`;
       })}

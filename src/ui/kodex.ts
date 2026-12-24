@@ -38,7 +38,7 @@ export function openKodex() {
       <h4>Relikte ${frei('relic', RELICS)}</h4>
       ${RELICS.map((r) => eintrag('relic', r.id, r.name, () => tippbar({ kind: 'relic', id: r.id }, r.name, RARITY_NAMES[r.rarity], r.text)))}
       <h4>Bauten ${frei('building', BUILDINGS)}</h4>
-      ${BUILDINGS.map((b) => eintrag('building', b.id, b.name, () => tippbar({ kind: 'building', id: b.id }, b.name, RARITY_NAMES[b.rarity], b.text)))}
+      ${BUILDINGS.map((b) => eintrag('building', b.id, b.name, () => tippbar({ kind: 'building', id: b.id }, b.name, RARITY_NAMES[b.rarity], b.text(1))))}
       <h4>Generäle ${GENERALS.length}/${GENERALS.length}</h4>
       ${GENERALS.map((g) => tippbar({ kind: 'general', id: g.id }, g.name, `${CLASS_NAMES[g.cls]} · ${RARITY_NAMES[g.rarity]}`, g.text(1)))}`,
     ['Schließen'],

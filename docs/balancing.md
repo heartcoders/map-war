@@ -520,6 +520,122 @@ Gegen die zu hohen Werte nach C7 (Bots `halter` / `region`, 200 Seeds):
 
 Diese Werte stammen noch vom alten Boss. Am meisten hilft `AI_ANGRIFF_AB` 0,45 mit `AI_ABBRUCH_UNTER` 0,2: Das Landvolk rückt näher an seine Ziele, ohne dass sein Gold unter 12 fällt. Die beiden anderen Varianten drücken das Gold des Landvolks unter 12. Steinvolk und Aschenhorde brauchen eigene Werte, keine der Varianten bringt sie in die Zielbereiche.
 
+## Messung: Gegner halten mit (Schritte 1 bis 5)
+
+Dezember 2026. `bun scripts/sim.ts --run`, je 200 Seeds, alles freigeschaltet, kein Merkmal. Jede Zelle nennt Bot `halter` / Bot `region`. Bei 200 Seeds schwankt ein Wert um etwa ±3 bis 7 Prozentpunkte. Abgebrochen wurden 3 bis 14 Bossgefechte je 200 Runs, weil sie über 40 Runden dauerten.
+
+| Schritt | Änderung | Konstanten |
+| --- | --- | --- |
+| 1 | Simulation misst Nachschub je Runde für dich und die stärkste Fraktion, die längste Eroberungskette in einem Zug, das Gold und die Ergebnisse je Boss | – |
+| 2 | Fraktionen bekommen den Landbonus wie du, statt Gebiete / 3. Das +1 nach einem Ausscheiden (C7) ist entfernt | `NACH_LAND_AB`, `NACH_LAND_JE` |
+| 3 | Fraktionen lassen an bedrohten Grenzen 2 Armeen stehen, setzen höchstens 70 % des Nachschubs auf den Hauptstapel und versperren übermächtigen Stapeln den Weg | `AI_GARNISON`, `AI_STAPEL_AB`, `AI_HAUPT_ANTEIL`, `AI_UEBERMACHT`, `AI_BLOCK_AB` |
+| 4 | Jeder Bau nur einmal, mit Stufen I bis III; 2 statt 3 Plätze | `BUILDING_SLOTS`, `BUILDING_MAX_TIER`, `MINE_GOLD`, `HELDENMAL_ATK`, `FESTUNG_ARMEEN` |
+| 5 | nur Vorschlag, nicht im Code | `AI_GROWTH` |
+
+| Volk | | Ziel | vorher | Schritt 2 | Schritt 3 | Schritt 4 | mit `AI_GROWTH` 0,09 (Vorschlag) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Landvolk** | Gefecht 5 erreicht | 60–85 % | 90 / 94 % | 89 / 93 % | 93 / 95 % | 93 / 95 % | 91 / 92 % |
+|  | Elite 5 überstanden | 35–60 % | 58 / 64 % | 57 / 61 % | 64 / 61 % | 64 / 62 % | 58 / 57 % |
+|  | Boss 10 überstanden | 10–30 % | 26 / 27 % | 26 / 28 % | 31 / 28 % | 32 / 29 % | 20 / 23 % |
+|  | Run gewonnen | < 10 % | 2 / 4 % | 2 / 2 % | 3 / 6 % | 4 / 6 % | 1 / 2 % |
+|  | Gold Akt 1 | 12–18 | 12,6 / 13,3 | 12,0 / 13,2 | 12,8 / 13,9 | 13,1 / 14,4 | 9,7 / 11,2 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,15 / 1,15 | 1,10 / 1,09 | 1,10 / 1,11 | 1,11 / 1,11 | 0,94 / 0,96 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 2 / 1 % | 2 / 1 % | 2 / 2 % | 2 / 2 % | 1 / 1 % |
+|  | Höchstes Minengold | 6 | 6 / 9 | 6 / 9 | 9 / 9 | 6 / 6 | 6 / 6 |
+| **Steinvolk** | Gefecht 5 erreicht | 60–85 % | 99 / 99 % | 98 / 98 % | 99 / 98 % | 99 / 98 % | 98 / 96 % |
+|  | Elite 5 überstanden | 35–60 % | 69 / 72 % | 69 / 73 % | 73 / 73 % | 72 / 73 % | 69 / 67 % |
+|  | Boss 10 überstanden | 10–30 % | 39 / 46 % | 38 / 41 % | 45 / 48 % | 42 / 46 % | 36 / 34 % |
+|  | Run gewonnen | < 10 % | 6 / 7 % | 5 / 4 % | 9 / 10 % | 9 / 12 % | 3 / 3 % |
+|  | Gold Akt 1 | 12–18 | 16,6 / 18,3 | 16,4 / 17,4 | 17,8 / 18,3 | 17,9 / 18,4 | 15,0 / 15,0 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,23 / 1,24 | 1,21 / 1,21 | 1,19 / 1,17 | 1,18 / 1,18 | 1,02 / 1,02 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 4 / 3 % | 4 / 3 % | 4 / 2 % | 4 / 2 % | 2 / 1 % |
+|  | Höchstes Minengold | 6 | 9 / 9 | 9 / 9 | 6 / 9 | 6 / 6 | 6 / 6 |
+| **Aschenhorde** | Gefecht 5 erreicht | 60–85 % | 94 / 92 % | 94 / 91 % | 93 / 95 % | 93 / 95 % | 92 / 93 % |
+|  | Elite 5 überstanden | 35–60 % | 68 / 68 % | 67 / 69 % | 67 / 70 % | 67 / 69 % | 62 / 65 % |
+|  | Boss 10 überstanden | 10–30 % | 45 / 49 % | 45 / 47 % | 49 / 44 % | 50 / 43 % | 38 / 44 % |
+|  | Run gewonnen | < 10 % | 4 / 6 % | 5 / 6 % | 11 / 5 % | 8 / 7 % | 2 / 4 % |
+|  | Gold Akt 1 | 12–18 | 23,3 / 23,0 | 23,3 / 22,5 | 22,8 / 22,0 | 23,2 / 22,5 | 20,8 / 20,8 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 2,19 / 2,15 | 2,20 / 2,10 | 2,14 / 2,10 | 2,13 / 2,09 | 1,86 / 1,78 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 12 / 7 % | 12 / 8 % | 11 / 7 % | 10 / 8 % | 8 / 5 % |
+|  | Höchstes Minengold | 6 | 9 / 9 | 9 / 9 | 9 / 9 | 6 / 6 | 6 / 6 |
+
+„Nachschub du / stärkste Fraktion“ gilt über ein ganzes Gefecht, gemittelt über alle Gefechte ohne Bosse. „Ketten“ ist der Anteil dieser Gefechte, in denen ein Stapel in einem Zug mindestens 4 Gebiete nacheinander erobert.
+
+**Siege gegen den Boss in Gefecht 10** (in Klammern: Zahl der Gefechte)
+
+| Volk | Boss | vorher | Schritt 2 | Schritt 3 | Schritt 4 | `AI_GROWTH` 0,09 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Landvolk** | Kriegsherr | 61 (38) / 55 (40) % | 62 (37) / 66 (38) % | 65 (37) / 54 (39) % | 68 (38) / 63 (40) % | 51 (37) / 58 (36) % |
+|  | Nebelkönig | 67 (33) / 68 (38) % | 62 (37) / 63 (38) % | 67 (43) / 71 (35) % | 67 (46) / 66 (35) % | 44 (36) / 56 (36) % |
+|  | Zwillingskönige | 18 (34) / 15 (39) % | 18 (34) / 15 (40) % | 19 (32) / 23 (39) % | 16 (31) / 24 (41) % | 14 (29) / 14 (28) % |
+| **Steinvolk** | Kriegsherr | 73 (41) / 82 (45) % | 81 (42) / 74 (43) % | 77 (47) / 85 (46) % | 76 (46) / 85 (47) % | 74 (42) / 64 (44) % |
+|  | Nebelkönig | 73 (49) / 85 (48) % | 71 (45) / 87 (45) % | 80 (49) / 81 (54) % | 76 (45) / 78 (51) % | 64 (44) / 72 (47) % |
+|  | Zwillingskönige | 21 (42) / 24 (45) % | 17 (42) / 19 (48) % | 28 (40) / 29 (42) % | 24 (41) / 24 (41) % | 22 (36) / 13 (38) % |
+| **Aschenhorde** | Kriegsherr | 95 (42) / 93 (41) % | 95 (42) / 93 (42) % | 93 (41) / 88 (40) % | 95 (42) / 88 (40) % | 85 (40) / 90 (41) % |
+|  | Nebelkönig | 95 (42) / 94 (48) % | 88 (43) / 96 (47) % | 90 (48) / 90 (49) % | 89 (47) / 88 (49) % | 84 (37) / 88 (43) % |
+|  | Zwillingskönige | 20 (41) / 33 (40) % | 20 (40) / 22 (41) % | 34 (38) / 18 (40) % | 38 (37) / 18 (40) % | 21 (33) / 28 (32) % |
+
+**Was die Zahlen sagen**
+
+- **Die Schritte 2 bis 4 machen das Spiel nicht schwerer.** Fast alle Werte bleiben in der Schwankung, einige steigen leicht. Der gewünschte Gegendruck muss aus Schritt 5 kommen.
+- **Schritt 2 wirkt klein, weil Fraktionen selten viel Land halten.** Der Nachschub der stärksten Fraktion steigt in Runde 5 um höchstens 0,7. Das +1 nach einem Ausscheiden änderte daneben fast nichts und ist deshalb weg.
+- **Schritt 3 beseitigt die leeren Gebiete, nicht die Siege.** Von Fraktionen erobertes Land mit nur 1 Armee sinkt beim Landvolk von 64 / 59 auf 36 / 32 %, beim Steinvolk von 55 / 50 auf 31 / 28 %, bei der Aschenhorde von 51 / 47 auf 31 / 28 %. Dafür greifen die Fraktionen etwas schwächer an.
+- **Zurückziehen ist nicht eingebaut.** Im Versuch verschenkten die Fraktionen damit Land: Das Landvolk verlor 4,5 statt 3,2 Gebiete je Gefecht. Sie versperren den Weg, beim Verstärken und mit ihrer Verschiebung.
+- **Schritt 4:** Minen zahlen höchstens 6 statt 9 Gold.
+
+### Vorschlag für die Gegnerstärke (nicht umgesetzt)
+
+**`AI_GROWTH` von 0,03 auf 0,09.** Alle Werte unten sind in Kopien außerhalb des Projekts gemessen, im Code gilt weiter 0,03.
+
+| Volk | | Ziel | heute (0,03) | `AI_GROWTH` 0,05 | 0,07 | **0,09** | 0,12 | 0,18 | `AI_INCOME_MIN` 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Landvolk** | Gefecht 5 erreicht | 60–85 % | 93 / 95 % | 92 / 93 % | 92 / 94 % | 91 / 92 % | 91 / 90 % | 90 / 90 % | 93 / 95 % | 93 / 95 % |
+|  | Elite 5 überstanden | 35–60 % | 64 / 62 % | 62 / 60 % | 59 / 62 % | 58 / 57 % | 58 / 55 % | 57 / 55 % | 62 / 62 % | 62 / 62 % |
+|  | Boss 10 überstanden | 10–30 % | 32 / 29 % | 27 / 26 % | 21 / 21 % | 20 / 23 % | 16 / 21 % | 11 / 15 % | 28 / 30 % | 25 / 23 % |
+|  | Run gewonnen | < 10 % | 4 / 6 % | 2 / 1 % | 1 / 2 % | 1 / 2 % | 0 / 1 % | 0 / 0 % | 2 / 2 % | 1 / 2 % |
+|  | Gold Akt 1 | 12–18 | 13,1 / 14,4 | 11,5 / 13,2 | 10,8 / 12,4 | 9,7 / 11,2 | 8,9 / 10,3 | 7,9 / 9,0 | 12,1 / 13,7 | 11,2 / 12,2 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,11 / 1,11 | 1,02 / 1,05 | 0,99 / 1,05 | 0,94 / 0,96 | 0,92 / 0,93 | 0,88 / 0,91 | 1,00 / 1,02 | 0,96 / 1,00 |
+
+Mit 0,09 liegt das Landvolk bei Elite 5, Boss 10 und Siegen im Ziel. Zwei Lücken bleiben:
+
+- **„Gefecht 5 erreicht“ bleibt bei rund 91 %.** Keiner der getesteten Werte bringt es unter 85 %: `AI_INCOME_MIN` greift erst ab Gefecht 5, und `AI_GROWTH` ist in den ersten Gefechten fast wirkungslos. Dafür wäre `AI_INCOME_MIN_START` der Hebel, aber der kostet zu viel Gold (Tabelle unten). Einfacher ist es, das Ziel für Gefecht 5 anzuheben.
+- **Das Gold des Landvolks fällt unter 12.** Wer das vermeiden will, nimmt 0,05: Dann liegt Elite 5 mit 62 / 60 % knapp über dem Ziel.
+
+| Volk | | Ziel | nur 0,09 | dazu `AI_INCOME_MIN_START` 3 |
+| --- | --- | --- | --- | --- |
+| **Landvolk** | Gefecht 5 erreicht | 60–85 % | 91 / 92 % | 84 / 88 % |
+|  | Elite 5 überstanden | 35–60 % | 58 / 57 % | 55 / 57 % |
+|  | Boss 10 überstanden | 10–30 % | 20 / 23 % | 12 / 13 % |
+|  | Run gewonnen | < 10 % | 1 / 2 % | 0 / 0 % |
+|  | Gold Akt 1 | 12–18 | 9,7 / 11,2 | 6,0 / 6,6 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 0,94 / 0,96 | 0,60 / 0,60 |
+
+**Steinvolk**, Vorschlag: Grundwert Verteidigung 0 statt 1, der Bergbonus bleibt. Boss 10 und Siege liegen dann im Ziel, Elite 5 bleibt 5 Punkte darüber.
+
+| Volk | | Ziel | nur 0,09 | **Grundwert Verteidigung 0** | Heeresgröße 7 | Nachschub 2 | ohne Bergbonus |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Steinvolk** | Gefecht 5 erreicht | 60–85 % | 98 / 96 % | 94 / 95 % | 99 / 99 % | 99 / 99 % | 98 / 97 % |
+|  | Elite 5 überstanden | 35–60 % | 69 / 67 % | 65 / 65 % | 68 / 70 % | 68 / 69 % | 68 / 67 % |
+|  | Boss 10 überstanden | 10–30 % | 36 / 34 % | 27 / 27 % | 30 / 32 % | 15 / 22 % | 34 / 34 % |
+|  | Run gewonnen | < 10 % | 3 / 3 % | 2 / 2 % | 3 / 1 % | 1 / 1 % | 5 / 2 % |
+|  | Gold Akt 1 | 12–18 | 15,0 / 15,0 | 12,5 / 12,8 | 12,6 / 13,0 | 8,4 / 9,5 | 14,3 / 14,4 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,02 / 1,02 | 0,98 / 1,00 | 0,97 / 0,93 | 0,69 / 0,70 | 1,01 / 1,01 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 2 / 1 % | 2 / 1 % | 1 / 1 % | 1 / 0 % | 2 / 1 % |
+
+**Aschenhorde**, Vorschlag: Nachschub ×1,2 statt ×1,5 (`nachMul`, der Text „+50 % Nachschub“ muss dann mit). Alles außer „Gefecht 5 erreicht“ liegt dann im Ziel, auch der Nachschub gegenüber der stärksten Fraktion.
+
+| Volk | | Ziel | nur 0,09 | ×1,3 | **×1,2** |
+| --- | --- | --- | --- | --- | --- |
+| **Aschenhorde** | Gefecht 5 erreicht | 60–85 % | 92 / 93 % | 93 / 92 % | 90 / 90 % |
+|  | Elite 5 überstanden | 35–60 % | 62 / 65 % | 59 / 59 % | 57 / 58 % |
+|  | Boss 10 überstanden | 10–30 % | 38 / 44 % | 35 / 34 % | 29 / 26 % |
+|  | Run gewonnen | < 10 % | 2 / 4 % | 2 / 1 % | 1 / 1 % |
+|  | Gold Akt 1 | 12–18 | 20,8 / 20,8 | 17,4 / 17,5 | 16,0 / 16,4 |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,86 / 1,78 | 1,44 / 1,43 | 1,37 / 1,38 |
+|  | Ketten ab 4 Eroberungen | < 5 % | 8 / 5 % | 4 / 2 % | 3 / 2 % |
+
+**Lange Eroberungsketten** sind nur noch bei der Aschenhorde ein Problem (10 / 8 % der Gefechte, mit 0,09 noch 8 / 5 %). Mit Nachschub ×1,2 verschwindet es (3 / 2 %), dann braucht es keine Grenze. Bleibt sie bei ×1,5, wäre eine Möglichkeit: Ein Stapel erobert höchstens 3 Gebiete je Zug. Das ist nicht gemessen und würde angekündigt werden müssen. Die Bots spielen vorsichtiger als ein Mensch, echte Ketten können häufiger sein.
+
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
 Reihenfolge: Erst Paket 1 umsetzen und einige Runs testen, bis es sich wirklich schwer anfühlt. Danach kommen die Missionen (Paket 2), weil sie das Spiel schwerer machen. Neue Relikte (Paket 3) kommen zuletzt, sonst wird das Spiel nur noch leichter.

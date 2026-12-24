@@ -131,18 +131,18 @@ describe('Merkmale: Wirkung und Schwäche', () => {
     expect(B.rep!.ev.some((e) => e.k === 'welle' && e.m.includes('Verschanzt'))).toBe(true);
   });
 
-  test('Baumeisterlich: Bau zum Start, 4 Plätze für Bauten, 4 für Relikte', () => {
+  test('Baumeisterlich: Bau zum Start, 3 Plätze für Bauten, 4 für Relikte', () => {
     const run = newRun(1);
     choosePaar(run, { volk: 'land', merkmal: 'baumeisterlich', bau: 'mine' }, rng(1));
-    expect(run.buildings).toEqual(['mine']);
+    expect(run.buildings).toMatchObject([{ id: 'mine', tier: 1 }]);
     expect([buildingSlots(run), relicSlots(run)]).toEqual([BUILDING_SLOTS + 1, RELIC_SLOTS - 1]);
     Object.assign(run, { gold: 999, stage: 'shop' });
-    run.shop = [{ kind: 'relic', id: 'trommel', rarity: 0, price: 1 }, { kind: 'building', id: 'mine', rarity: 0, price: 1 }];
+    run.shop = [{ kind: 'relic', id: 'trommel', rarity: 0, price: 1 }, { kind: 'building', id: 'dritter', rarity: 0, price: 1 }];
     run.relics = ['muenze', 'waage', 'steuerbuch'].map((id) => ({ id, tier: 1, paid: 0 }));
-    run.buildings = ['mine', 'mine', 'mine'];
+    run.buildings = ['mine', 'festung'].map((id) => ({ id, tier: 1, paid: 0 }));
     expect([canBuy(run, 0), canBuy(run, 1)]).toEqual([null, null]);
     run.relics.push({ id: 'rekruten', tier: 1, paid: 0 });
-    run.buildings.push('mine');
+    run.buildings.push({ id: 'heldenmal', tier: 1, paid: 0 });
     expect(canBuy(run, 0)).toBe('Reliktleiste voll');
     expect(canBuy(run, 1)).toBe('Alle Plätze für Bauten sind belegt');
   });

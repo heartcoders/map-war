@@ -84,8 +84,6 @@ export const NEUTRAL_STEP = 4;
 /** Startbesatzung der KI je Gebiet: AI_START + AI_START_PER_N · Gefecht (mal Schwierigkeit) */
 export const AI_START = 1;
 export const AI_START_PER_N = 0.2;
-/** Scheidet eine Fraktion aus, bekommt die stärkste übrige so viel mehr Nachschub je Zug */
-export const AI_NACHRUECKEN = 1;
 /** Mindest-Nachschub einer KI-Fraktion pro Zug (vor der Schwierigkeit) */
 export const AI_INCOME_MIN = 4;
 /** Einstieg: Mindest-Nachschub beginnt in Gefecht 1 bei AI_INCOME_MIN_START und steigt je Gefecht um 1 bis AI_INCOME_MIN */
@@ -122,6 +120,16 @@ export const AI_ZIEL_STREUUNG = 0.25;
 export const AI_ANGRIFF_AB = 0.55;
 /** … und brechen einen laufenden Angriff darunter ab */
 export const AI_ABBRUCH_UNTER = 0.3;
+/** Fraktionen lassen neben einem gegnerischen Stapel möglichst so viele Armeen im Gebiet … */
+export const AI_GARNISON = 2;
+/** … und ab so vielen Armeen zählt ein Nachbar als Stapel */
+export const AI_STAPEL_AB = 3;
+/** Höchstens dieser Anteil des Nachschubs geht an den Hauptstapel einer Fraktion */
+export const AI_HAUPT_ANTEIL = 0.7;
+/** Ein Stapel von dir gilt als übermächtig, wenn er mindestens so viele Armeen je Verteidiger hat … */
+export const AI_UEBERMACHT = 2;
+/** … Fraktionen stellen sich ihm in den Weg, wenn deine Siegchance dadurch unter diesen Wert fällt. Sonst halten sie nur die Garnison. */
+export const AI_BLOCK_AB = 0.5;
 /** Schonrunde: so viele Runden lang greift niemand deine Hauptstadt an */
 export const CAPITAL_GRACE_ROUNDS = 1;
 /** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */
@@ -173,7 +181,7 @@ export const REBEL_ARMIES = 2;
 
 /* ---------- Nachschub, der wächst ---------- */
 
-/** So viele Gebiete zählen nicht für den Landbonus … */
+/** So viele Gebiete zählen nicht für den Landbonus, für dich und die Fraktionen gleich … */
 export const NACH_LAND_AB = 3;
 /** … und je so viele weitere bringen +1 Nachschub */
 export const NACH_LAND_JE = 3;
@@ -365,21 +373,25 @@ export const DEF_MAX_WUERFEL = 2;
 
 /* ---------- Bauten ---------- */
 
-/** Plätze für Bauten */
-export const BUILDING_SLOTS = 3;
+/** Plätze für Bauten: weniger, als es Bauten gibt, damit du wählen musst */
+export const BUILDING_SLOTS = 2;
+/** Höchste Stufe eines Baus; ein zweiter Kauf hebt die Stufe statt einen Platz zu belegen */
+export const BUILDING_MAX_TIER = 3;
 /** Verteidigung deiner Hauptstadt */
 export const HAUPTSTADT_DEF = 1;
-/** Festung: zusätzliche Verteidigung im Gebiet */
+/** Festung: zusätzliche Verteidigung im Gebiet, auf jeder Stufe gleich, weil mehr an DEF_MAX verfallen würde */
 export const FESTUNG_DEF = 2;
-/** Mine: Gold am Gefechtsende, wenn das Gebiet noch dir gehört */
-export const MINE_GOLD = 3;
-/** Heldenmal: zusätzlicher Angriff bei Angriffen in Unterzahl von hier aus */
-export const HELDENMAL_ATK = 1;
+/** Festung: Armeen, die beim Setzen dazukommen, nach Stufe I/II/III */
+export const FESTUNG_ARMEEN = [0, 2, 3] as const;
+/** Mine: Gold am Gefechtsende, wenn das Gebiet noch dir gehört, nach Stufe I/II/III */
+export const MINE_GOLD = [3, 5, 6] as const;
+/** Heldenmal: zusätzlicher Angriff bei Angriffen in Unterzahl von hier aus, nach Stufe I/II/III (jeder Punkt geht auf den nächsten Würfel) */
+export const HELDENMAL_ATK = [1, 2, 3] as const;
 
 export const BUILDINGS: BuildingDef[] = [
-  { id: 'heldenmal', name: 'Heldenmal', rarity: 0, mark: 'H', text: `+${HELDENMAL_ATK} Angriff, wenn du von hier aus in Unterzahl angreifst` },
-  { id: 'mine', name: 'Mine', rarity: 0, mark: 'M', text: `+${MINE_GOLD} Gold am Gefechtsende, wenn das Gebiet noch dir gehört` },
-  { id: 'festung', name: 'Festung', rarity: 1, mark: 'F', text: `+${FESTUNG_DEF} Verteidigung in diesem Gebiet, auch gegen Wellen` },
+  { id: 'heldenmal', name: 'Heldenmal', rarity: 0, mark: 'H', text: (t) => `+${HELDENMAL_ATK[t - 1]} Angriff, wenn du von hier aus in Unterzahl angreifst` },
+  { id: 'mine', name: 'Mine', rarity: 0, mark: 'M', text: (t) => `+${MINE_GOLD[t - 1]} Gold am Gefechtsende, wenn das Gebiet noch dir gehört` },
+  { id: 'festung', name: 'Festung', rarity: 1, mark: 'F', text: (t) => `+${FESTUNG_DEF} Verteidigung in diesem Gebiet, auch gegen Wellen${FESTUNG_ARMEEN[t - 1] ? `, und ${FESTUNG_ARMEEN[t - 1]} Armeen zusätzlich beim Setzen` : ''}` },
 ];
 export const buildingOf = (id: string) => BUILDINGS.find((b) => b.id === id)!;
 /** Zusatz zu jedem Bau */
