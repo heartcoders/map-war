@@ -31,7 +31,7 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance } from '../src/run/battle.ts';
+import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance } from '../src/run/battle.ts';
 import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, actRange, isPflicht, merkmalOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
@@ -121,7 +121,7 @@ function pick(): [number, number] | null {
       const ratio = av / G.armies[d]!, last = G.turn >= B.limit;
       // In der letzten Runde zählt jedes Gebiet: dann auch knappe Angriffe
       if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9) || (way && last && av >= 1))) continue;
-      const s = ratio + (G.owner[d] === B.neutral ? 0.5 : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
+      const s = ratio + (G.owner[d] === B.neutral ? 0.5 + landZug() : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
       if (s > bs) {
         bs = s;
         best = [a, d];
@@ -131,12 +131,24 @@ function pick(): [number, number] | null {
   return best;
 }
 
+/**
+ * Söldner: wenn die Hauptstadt mehr braucht, als der Nachschub hergibt, sonst nur,
+ * solange danach noch ein gewöhnliches Angebot im Shop bezahlbar bleibt.
+ */
+function soeldnerBot(need: number) {
+  const n = S.G!.battle!.n;
+  while (!canHire() && (need > S.G!.left || kriegsgold() - soeldnerPreis() >= priceOf(n, 'relic', 0))) hire();
+}
+/** Land holen: Zuschlag für jedes Ziel, solange die Mission Land braucht oder der Landbonus in der nächsten Runde noch zählt */
+const landZug = () => (ALT ? 0 : S.G!.turn < S.G!.battle!.limit || (S.G!.battle!.mission.id === 'landnahme' && !missionDone()) ? 0.5 : 0);
+
 /** Wellen abwehren: ab dieser Chance und mit höchstens so vielen zusätzlichen Armeen */
 const WEHR_AB = 0.5, WEHR_MAX = 4;
 
 async function botTurn() {
   const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME);
   G.fast = true;
+  if (!ALT) soeldnerBot(reserve(cap) + 1 - G.armies[cap]!);
   // Verstärken: erst die Hauptstadt absichern, dann alles auf die beste Angriffsstelle
   let left = G.left;
   const need = reserve(cap) + 1 - G.armies[cap]!;
@@ -221,6 +233,7 @@ function fair() {
     cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, B.limit), swaps: k / alive().length, nach,
     welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
     unruhe: ev.filter((e) => e.k === 'unruhe' && e.d!.armeen === 0).length, fraktion: ev.filter((e) => e.k === 'erobert' && e.p !== ME && e.d!.von === ME).length,
+    soeldner: ev.filter((e) => e.k === 'soeldner').length,
     angriffe: new Set(ev.filter((e) => e.k === 'angriff' && e.p !== ME && e.d!.ziel === ME).map((e) => `${e.r}:${e.p}:${e.d!.a}-${e.d!.d}`)).size,
   };
 }
@@ -292,6 +305,7 @@ function details(F: Fair[]) {
     ['Angriffe der Gegner auf dich', z(mw((x) => x.angriffe))],
     [`Hauptstadt fällt in Runde ${rd.join(' / ')}`, rd.map((r) => pct1(F.filter((x) => x.cap === r).length, F.length).trim()).join(' / ')],
     [`Nachschub in Runde ${rd.join(' / ')}`, rd.map((r) => { const da = F.filter((x) => x.nach[r - 1]! > 0); return mw((x) => x.nach[r - 1]!, da).toFixed(1); }).join(' / ')],
+    ['Söldner angeheuert', z(mw((x) => x.soeldner))],
     ['Gold (Gebiete, Beute, Sold, Bonus)', mw((x) => x.gold).toFixed(1)],
   ]) console.log(`${k!.padEnd(46)} ${v}`);
   console.log('\nMission    | Gefechte | Erfolg | Hauptstadt verloren | Bonus im Schnitt | Bonus bei Erfolg | Gold gesamt');
