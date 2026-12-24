@@ -887,6 +887,8 @@ function landWave(t: number, size: number): boolean {
     a -= r.la;
     d -= r.ld;
   }
+  // Die Karte steht noch beim letzten Zug der Gegner: dorthin fahren, wo dein Land angegriffen wurde
+  if (own === ME) bus.follow(t);
   if (d > 0) {
     G.armies[t] = d;
     repWave(t, own, size, before, `zurückgeschlagen, ${d} bleiben`, fights, mods);

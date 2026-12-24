@@ -429,7 +429,7 @@ function missionScreen(run: Run) {
                 <span><small>Ziel</small>${missionText(m)}${m.region ? `: ${m.region.gebiete.join(', ')}. ${m.region.own} von ${m.region.gebiete.length} gehören dir schon` : ''}</span>
                 <span><small>Schwer, weil</small>${MISSIONS[m.id].schwer}</span>
                 <span class="plus"><small>Belohnung</small>${lohnText(run, m)}</span>
-                <span class="minus"><small>Wenn nicht</small>${missionFolge(run, m)}</span>
+                <span class="minus"><small>Folge</small>${missionFolge(run, m)}</span>
                 ${kronenZeile(m.kronen ?? kronen(run, m))}
               </button>`,
             )}

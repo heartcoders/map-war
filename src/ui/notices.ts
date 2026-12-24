@@ -70,7 +70,8 @@ export class KkInfo extends LightElement {
     applyInsets();
   }
   protected override render() {
-    return this.text.split('\n').map((z) => html`<p class=${this.about < 0 ? 'lang' : ''}>${z}</p>`);
+    // Zahl und Prozentzeichen bleiben in einer Zeile
+    return this.text.replaceAll(' %', '\u00a0%').split('\n').map((z) => html`<p class=${this.about < 0 ? 'lang' : ''}>${z}</p>`);
   }
 }
 customElements.define('kk-info', KkInfo);

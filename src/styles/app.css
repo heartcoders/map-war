@@ -180,6 +180,7 @@ body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:calc(28px + env(safe
 .hint .full{flex-basis:100%}
 .hint .klein{font-size:13px;opacity:.9}
 .pill.soeldner{min-height:44px}
+.pill.soeldner svg{width:18px;height:18px;fill:none;stroke:#f2c14e}
 .pill:disabled{opacity:.55}
 .hint.last{color:#ffd27a;font-weight:600}
 #table{position:absolute;inset:0;pointer-events:none;z-index:5;perspective:800px;overflow:hidden}
@@ -346,7 +347,8 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 .prog .cell.elite i,.prog .cell.boss i{display:block;font-style:normal;font-size:clamp(7px,2.1vw,8.5px);letter-spacing:0;line-height:1}
 .pflicht{margin:0;padding:6px 12px;border:1px solid #ff8a7a;border-radius:var(--r);color:#ffb0a4;font-weight:600;font-size:14px}
 .prog .cell.cur{outline:2px solid var(--ink);outline-offset:1px;color:var(--ink)}
-.prog .cell.sieg{background:#2f6b3a;color:#fff}.prog .cell.teil{background:#6b5a22;color:#fff}.prog .cell.niederlage{background:#7a2a24;color:#fff}
+/* gleiche Bedeutung wie im Verlauf (.hist): gefüllt = Sieg, halb und gestrichelt = Teilerfolg */
+.prog .cell.sieg{background:#e9c46a;color:#2a1d08}.prog .cell.teil{background:linear-gradient(90deg,#3f6f8f 50%,transparent 50%);border:1px dashed #8fc1e0;color:#fff}.prog .cell.niederlage{background:#3a1512;color:#ffb3a8}
 .prog .bossline{display:inline-flex;gap:6px;align-items:center;min-height:32px;font-size:13px;text-transform:none;letter-spacing:0;border-color:#ff8a7a66}
 .prog .bossline svg{width:15px;height:15px;color:#ff8a7a}
 .prog .bossline span{color:var(--mute)}
@@ -371,7 +373,7 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 .neu{border-color:#b8975a;animation:trayIn .5s cubic-bezier(.2,1.2,.4,1)}
 .neu h2,.ziele h2{margin:0 0 4px;font:700 13px var(--head);letter-spacing:.08em;text-transform:uppercase;color:#ecd9a8}
 /* Freischaltung zum Antippen */
-.lohn{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:7px 0}
+.lohn{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 12px}
 .neu .lohn+.lohn,.ziele div+div{border-top:1px solid var(--line)}
 .lohn>span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .lohn small{color:var(--mute);font-size:12.5px}.lohn b{font:700 17px var(--head);color:#f6e8bd}.lohn em{font-style:normal;font-size:14px;line-height:1.35}
