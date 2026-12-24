@@ -167,6 +167,236 @@ Die ursprünglichen Ziele galten je Gefecht. Das war ein Fehler: Das Überleben 
 
 Die Schwierigkeit gehört in Akt 2 und zu den Bossen. Der Meta-Fortschritt schaltet nur Inhalte frei, deshalb muss der Grund-Run allein funktionieren. Ergebnisse stehen in `docs/kronenfeldzug.md` unter „Balancing und Simulation“.
 
+## Messung: Bedrohung, Ereignisse, Nachschub, Missionen
+
+Dezember 2026. `bun scripts/sim.ts --run`, 200 Seeds, alles freigeschaltet, kein Merkmal. „Vorher“ ist der Stand vor diesem Umbau, danach je eine Spalte nach Teil 2 (Angriffe ohne Ansage), 3 (Ereignisse), 4 (Land und Söldner) und 5 (Missionen). Die Bots haben jede neue Regel mit dem jeweiligen Teil gelernt: Hauptstadt gegen sichtbare Stapel bewachen, Wellen abwehren, Söldner anheuern, Land holen. **Nichts wurde nachjustiert.** Die Ziele wurden am Landvolk mit dem Bot `halter` eingestellt.
+
+**Landvolk, Bot `halter`**
+
+| | Ziel | vorher | Teil 2 | Teil 3 | Teil 4 | Teil 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 97 % | 99 % | 95 % | 94 % | 93 % |
+| Gefecht 5 erreicht | 60–75 % | 65 % | 90 % | 79 % | 83 % | 75 % |
+| Elite 5 überstanden | 35–50 % | 39 % | 65 % | 56 % | 61 % | 45 % |
+| Boss 10 überstanden | 10–20 % | 17 % | 25 % | 23 % | 29 % | 17 % |
+| Run gewonnen | < 5 % | 4 % | 7 % | 7 % | 10 % | 5 % |
+| Gold Akt 1 (Söldner abgezogen) | 12–18 | 18,4 | 19,4 | 29,9 | 20,3 | 18,6 |
+| Verloren an Wellen / Unruhe / Gegner | – | 0,94 / 0,31 / 2,59 | 0,86 / 0,22 / 3,36 | 0,25 / 0,02 / 5,00 | 0,25 / 0,01 / 4,78 | 0,22 / 0,02 / 4,60 |
+| Angriffe auf dich je Gefecht | – | 3,58 | 4,72 | 6,97 | 6,79 | 6,27 |
+| Hauptstadt fällt in Runde 1 / 2 / 3 / 4 / 5 | – | 0,0 % / 0,5 % / 3,9 % / 1,9 % / 2,4 % | 0,0 % / 2,4 % / 0,8 % / 0,7 % / 0,2 % | 0,0 % / 3,2 % / 1,3 % / 0,7 % / 0,1 % | 0,0 % / 2,8 % / 1,0 % / 0,7 % / 0,3 % | 0,0 % / 4,7 % / 1,5 % / 0,9 % / 0,8 % |
+| Nachschub in Runde 1 / 2 / 3 / 4 / 5 | – | 6,2 / 6,2 / 6,2 / 6,2 / 6,3 | 5,9 / 5,9 / 5,9 / 5,9 / 6,0 | 6,8 / 6,9 / 6,8 / 6,9 / 7,1 | 6,6 / 7,1 / 7,1 / 7,5 / 8,0 | 5,9 / 6,3 / 6,4 / 6,6 / 7,0 |
+
+**Landvolk, Bot `region`**
+
+| | Ziel | vorher | Teil 2 | Teil 3 | Teil 4 | Teil 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 88 % | 98 % | 96 % | 96 % | 95 % |
+| Gefecht 5 erreicht | 60–75 % | 30 % | 85 % | 89 % | 90 % | 85 % |
+| Elite 5 überstanden | 35–50 % | 17 % | 59 % | 63 % | 67 % | 52 % |
+| Boss 10 überstanden | 10–20 % | 7 % | 30 % | 26 % | 31 % | 23 % |
+| Run gewonnen | < 5 % | 3 % | 8 % | 11 % | 7 % | 8 % |
+| Gold Akt 1 (Söldner abgezogen) | 12–18 | 27,0 | 27,0 | 29,4 | 21,2 | 19,0 |
+| Verloren an Wellen / Unruhe / Gegner | – | 1,02 / 0,27 / 2,66 | 1,10 / 0,19 / 3,79 | 0,22 / 0,02 / 4,41 | 0,22 / 0,01 / 4,68 | 0,20 / 0,01 / 4,48 |
+| Angriffe auf dich je Gefecht | – | 4,18 | 5,43 | 6,50 | 6,53 | 6,42 |
+| Hauptstadt fällt in Runde 1 / 2 / 3 / 4 / 5 | – | 0,0 % / 2,3 % / 5,9 % / 4,2 % / 6,7 % | 0,0 % / 2,8 % / 1,4 % / 0,5 % / 0,6 % | 0,0 % / 2,0 % / 1,1 % / 0,9 % / 0,4 % | 0,0 % / 2,9 % / 0,9 % / 0,6 % / 0,5 % | 0,0 % / 2,9 % / 1,3 % / 1,4 % / 0,7 % |
+| Nachschub in Runde 1 / 2 / 3 / 4 / 5 | – | 5,6 / 5,6 / 5,7 / 5,8 / 5,9 | 6,8 / 6,9 / 6,9 / 6,9 / 6,9 | 6,8 / 6,9 / 6,9 / 7,1 / 7,3 | 6,6 / 7,0 / 7,1 / 7,3 / 7,8 | 6,0 / 6,4 / 6,5 / 6,7 / 7,1 |
+
+**Landvolk, Bot `ki`**
+
+| | Ziel | vorher | Teil 2 | Teil 3 | Teil 4 | Teil 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 57 % | 55 % | 48 % | 50 % | 45 % |
+| Gefecht 5 erreicht | 60–75 % | 3 % | 2 % | 0 % | 2 % | 1 % |
+| Elite 5 überstanden | 35–50 % | 1 % | 1 % | 0 % | 1 % | 1 % |
+| Boss 10 überstanden | 10–20 % | 0 % | 1 % | 0 % | 1 % | 1 % |
+| Run gewonnen | < 5 % | 0 % | 0 % | 0 % | 0 % | 1 % |
+| Gold Akt 1 (Söldner abgezogen) | 12–18 | 24,3 | 28,8 | 30,2 | 35,4 | 35,8 |
+| Verloren an Wellen / Unruhe / Gegner | – | 0,76 / 0,52 / 2,03 | 0,76 / 0,39 / 1,76 | 0,05 / 0,06 / 1,90 | 0,07 / 0,10 / 1,89 | 0,05 / 0,09 / 1,76 |
+| Angriffe auf dich je Gefecht | – | 2,55 | 2,39 | 2,46 | 2,57 | 2,60 |
+| Hauptstadt fällt in Runde 1 / 2 / 3 / 4 / 5 | – | 0,0 % / 10,6 % / 17,3 % / 10,8 % / 12,9 % | 0,0 % / 23,1 % / 13,0 % / 12,5 % / 5,7 % | 0,0 % / 28,5 % / 14,4 % / 9,7 % / 6,2 % | 0,0 % / 28,0 % / 15,1 % / 7,7 % / 6,3 % | 0,0 % / 28,2 % / 17,1 % / 8,1 % / 6,3 % |
+| Nachschub in Runde 1 / 2 / 3 / 4 / 5 | – | 3,7 / 3,8 / 3,8 / 3,8 / 3,9 | 3,8 / 3,8 / 3,9 / 4,1 / 4,1 | 3,6 / 3,6 / 3,8 / 4,1 / 4,8 | 3,6 / 4,2 / 4,7 / 5,7 / 7,6 | 3,8 / 4,3 / 5,0 / 6,4 / 8,3 |
+
+**Steinvolk, Bot `halter`**
+
+| | Ziel | vorher | Teil 2 | Teil 3 | Teil 4 | Teil 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 100 % | 99 % | 99 % | 100 % | 100 % |
+| Gefecht 5 erreicht | 60–75 % | 97 % | 97 % | 99 % | 99 % | 98 % |
+| Elite 5 überstanden | 35–50 % | 72 % | 70 % | 78 % | 83 % | 80 % |
+| Boss 10 überstanden | 10–20 % | 45 % | 50 % | 55 % | 63 % | 60 % |
+| Run gewonnen | < 5 % | 25 % | 26 % | 30 % | 39 % | 35 % |
+| Gold Akt 1 (Söldner abgezogen) | 12–18 | 31,3 | 33,4 | 49,6 | 31,1 | 29,8 |
+| Verloren an Wellen / Unruhe / Gegner | – | 0,74 / 0,70 / 1,64 | 0,79 / 0,67 / 2,04 | 0,18 / 0,04 / 2,69 | 0,18 / 0,03 / 2,75 | 0,17 / 0,03 / 2,66 |
+| Angriffe auf dich je Gefecht | – | 4,58 | 5,96 | 7,53 | 7,27 | 7,42 |
+| Hauptstadt fällt in Runde 1 / 2 / 3 / 4 / 5 | – | 0,0 % / 0,1 % / 0,1 % / 0,3 % / 0,2 % | 0,0 % / 0,6 % / 0,2 % / 0,0 % / 0,0 % | 0,0 % / 0,6 % / 0,1 % / 0,1 % / 0,1 % | 0,0 % / 0,6 % / 0,1 % / 0,1 % / 0,0 % | 0,0 % / 0,7 % / 0,1 % / 0,1 % / 0,1 % |
+| Nachschub in Runde 1 / 2 / 3 / 4 / 5 | – | 7,7 / 7,7 / 7,8 / 7,9 / 7,9 | 8,0 / 8,1 / 8,1 / 8,2 / 8,3 | 8,5 / 8,6 / 8,7 / 9,0 / 9,4 | 8,5 / 9,3 / 9,8 / 11,0 / 12,2 | 8,4 / 9,1 / 9,5 / 10,7 / 12,0 |
+
+**Steinvolk, Bot `region`**
+
+| | Ziel | vorher | Teil 2 | Teil 3 | Teil 4 | Teil 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 100 % | 99 % | 100 % | 100 % | 100 % |
+| Gefecht 5 erreicht | 60–75 % | 93 % | 98 % | 99 % | 99 % | 98 % |
+| Elite 5 überstanden | 35–50 % | 74 % | 79 % | 81 % | 88 % | 88 % |
+| Boss 10 überstanden | 10–20 % | 56 % | 62 % | 60 % | 65 % | 65 % |
+| Run gewonnen | < 5 % | 35 % | 41 % | 39 % | 43 % | 42 % |
+| Gold Akt 1 (Söldner abgezogen) | 12–18 | 41,5 | 39,8 | 45,6 | 29,7 | 29,0 |
+| Verloren an Wellen / Unruhe / Gegner | – | 0,98 / 0,50 / 1,54 | 0,78 / 0,59 / 1,88 | 0,14 / 0,04 / 2,27 | 0,17 / 0,03 / 2,55 | 0,16 / 0,03 / 2,53 |
+| Angriffe auf dich je Gefecht | – | 5,02 | 6,06 | 7,04 | 7,04 | 7,19 |
+| Hauptstadt fällt in Runde 1 / 2 / 3 / 4 / 5 | – | 0,0 % / 0,2 % / 0,4 % / 0,8 % / 0,3 % | 0,0 % / 0,5 % / 0,0 % / 0,1 % / 0,1 % | 0,0 % / 0,5 % / 0,2 % / 0,1 % / 0,0 % | 0,0 % / 0,6 % / 0,0 % / 0,1 % / 0,1 % | 0,0 % / 0,6 % / 0,1 % / 0,1 % / 0,0 % |
+| Nachschub in Runde 1 / 2 / 3 / 4 / 5 | – | 8,4 / 8,5 / 8,6 / 8,8 / 9,0 | 8,4 / 8,4 / 8,5 / 8,6 / 8,8 | 8,6 / 8,7 / 8,8 / 9,2 / 9,7 | 8,5 / 9,2 / 9,6 / 10,6 / 11,8 | 8,5 / 9,1 / 9,5 / 10,5 / 11,6 |
+
+**Steinvolk, Bot `ki`**
+
+| | Ziel | vorher | Teil 2 | Teil 3 | Teil 4 | Teil 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | ≥ 95 % | 89 % | 85 % | 83 % | 83 % | 78 % |
+| Gefecht 5 erreicht | 60–75 % | 35 % | 18 % | 23 % | 34 % | 27 % |
+| Elite 5 überstanden | 35–50 % | 20 % | 11 % | 16 % | 22 % | 16 % |
+| Boss 10 überstanden | 10–20 % | 13 % | 10 % | 14 % | 17 % | 12 % |
+| Run gewonnen | < 5 % | 6 % | 6 % | 7 % | 10 % | 7 % |
+| Gold Akt 1 (Söldner abgezogen) | 12–18 | 40,4 | 38,7 | 51,4 | 55,2 | 54,9 |
+| Verloren an Wellen / Unruhe / Gegner | – | 0,78 / 2,05 / 1,22 | 0,67 / 1,96 / 1,17 | 0,09 / 0,30 / 1,12 | 0,13 / 0,30 / 1,29 | 0,12 / 0,30 / 1,21 |
+| Angriffe auf dich je Gefecht | – | 4,03 | 4,60 | 5,08 | 5,19 | 4,66 |
+| Hauptstadt fällt in Runde 1 / 2 / 3 / 4 / 5 | – | 0,0 % / 5,3 % / 4,2 % / 3,5 % / 3,1 % | 0,0 % / 8,0 % / 5,6 % / 4,0 % / 3,9 % | 0,0 % / 8,8 % / 4,0 % / 3,4 % / 2,2 % | 0,0 % / 8,5 % / 3,3 % / 2,5 % / 1,3 % | 0,0 % / 9,9 % / 4,6 % / 2,8 % / 2,4 % |
+| Nachschub in Runde 1 / 2 / 3 / 4 / 5 | – | 6,4 / 6,6 / 6,6 / 6,8 / 6,8 | 6,1 / 6,3 / 6,4 / 6,7 / 6,7 | 6,9 / 7,1 / 7,5 / 8,3 / 9,3 | 7,1 / 8,2 / 9,5 / 11,4 / 13,4 | 7,0 / 8,2 / 9,5 / 11,4 / 13,5 |
+
+**Missionen in ganzen Runs** (Erfolg / Missionsgold im Schnitt / Hauptstadt verloren)
+
+| Volk, Bot | Mission | vorher | Teil 2 | Teil 3 | Teil 4 | Teil 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Landvolk, `halter` | Belagerung (früher Halten) | 91 % / 5,9 / 9 % | 96 % / 6,4 / 4 % | 95 % / 6,5 / 5 % | 96 % / 6,7 / 4 % | 86 % / 5,6 / 14 % |
+| Landvolk, `halter` | Landnahme | 13 % / 1,5 / 8 % | 14 % / 1,7 / 4 % | 34 % / 4,4 / 5 % | 42 % / 5,6 / 2 % | 38 % / 4,7 / 3 % |
+| Landvolk, `halter` | Region | 2 % / 0,2 / 10 % | 2 % / 0,2 / 2 % | 11 % / 1,0 / 5 % | 15 % / 1,4 / 5 % | 13 % / 1,1 / 5 % |
+| Landvolk, `region` | Belagerung (früher Halten) | 78 % / 4,8 / 22 % | 95 % / 6,6 / 5 % | 96 % / 6,8 / 4 % | 96 % / 6,7 / 4 % | 88 % / 6,0 / 12 % |
+| Landvolk, `region` | Landnahme | 31 % / 3,9 / 22 % | 27 % / 3,6 / 6 % | 38 % / 5,2 / 4 % | 39 % / 5,1 / 4 % | 39 % / 5,0 / 2 % |
+| Landvolk, `region` | Region | 27 % / 2,1 / 15 % | 20 % / 1,7 / 3 % | 32 % / 2,8 / 2 % | 32 % / 2,7 / 5 % | 29 % / 2,3 / 2 % |
+| Landvolk, `ki` | Belagerung (früher Halten) | 42 % / 1,9 / 58 % | 42 % / 1,9 / 58 % | 38 % / 1,6 / 63 % | 39 % / 1,7 / 61 % | 30 % / 1,4 / 70 % |
+| Landvolk, `ki` | Landnahme | 29 % / 3,0 / 47 % | 25 % / 2,6 / 54 % | 40 % / 4,1 / 56 % | 42 % / 4,5 / 56 % | 43 % / 4,6 / 56 % |
+| Landvolk, `ki` | Region | 8 % / 0,4 / 49 % | 2 % / 0,1 / 51 % | 22 % / 1,1 / 57 % | 29 % / 1,6 / 55 % | 31 % / 2,0 / 53 % |
+| Steinvolk, `halter` | Belagerung (früher Halten) | 99 % / 7,6 / 1 % | 99 % / 7,7 / 1 % | 99 % / 8,0 / 1 % | 99 % / 8,2 / 1 % | 98 % / 8,0 / 2 % |
+| Steinvolk, `halter` | Landnahme | 42 % / 5,8 / 1 % | 46 % / 6,4 / 1 % | 74 % / 10,6 / 0 % | 78 % / 11,2 / 1 % | 77 % / 10,9 / 1 % |
+| Steinvolk, `halter` | Region | 11 % / 1,2 / 1 % | 13 % / 1,1 / 1 % | 33 % / 3,2 / 1 % | 44 % / 4,3 / 1 % | 44 % / 4,2 / 1 % |
+| Steinvolk, `region` | Belagerung (früher Halten) | 98 % / 8,1 / 2 % | 99 % / 8,2 / 1 % | 99 % / 8,1 / 1 % | 98 % / 8,2 / 2 % | 99 % / 8,3 / 1 % |
+| Steinvolk, `region` | Landnahme | 69 % / 9,8 / 2 % | 65 % / 9,4 / 1 % | 77 % / 11,1 / 1 % | 79 % / 11,4 / 0 % | 79 % / 11,4 / 1 % |
+| Steinvolk, `region` | Region | 59 % / 6,0 / 1 % | 48 % / 4,7 / 0 % | 65 % / 6,3 / 1 % | 65 % / 6,2 / 1 % | 67 % / 6,4 / 0 % |
+| Steinvolk, `ki` | Belagerung (früher Halten) | 82 % / 5,2 / 18 % | 77 % / 5,0 / 23 % | 79 % / 5,3 / 21 % | 82 % / 5,9 / 18 % | 70 % / 4,9 / 30 % |
+| Steinvolk, `ki` | Landnahme | 59 % / 7,5 / 18 % | 62 % / 7,9 / 25 % | 79 % / 10,5 / 18 % | 83 % / 11,2 / 14 % | 84 % / 10,9 / 15 % |
+| Steinvolk, `ki` | Region | 17 % / 1,2 / 14 % | 18 % / 1,3 / 18 % | 53 % / 4,4 / 18 % | 54 % / 4,5 / 17 % | 58 % / 4,8 / 14 % |
+
+**Was die Zahlen sagen**
+
+- **Landvolk, `halter`:** Gefecht 5, Elite 5 und Boss 10 liegen im Ziel. Knapp daneben: Gefecht 1 mit 93 % (Ziel 95 %), Run gewonnen mit 5 % (Ziel darunter) und Gold mit 18,6 (Ziel 12–18).
+- **Mehr Angriffe, trotzdem kein härteres Spiel nach Teil 2:** Die Gegner nehmen mehr Land, verteilen ihre Stapel aber dabei, deshalb fällt die Hauptstadt seltener. Erst die Belagerung (Teil 5) holt die Schwierigkeit zurück.
+- **Ereignisse:** Wellen und Unruhe kosten nur noch etwa ein Fünftel des Landes von vorher. Unruhe ist fast verschwunden (Landvolk 0,02 Gebiete je Gefecht), weil selten ein schwaches Gebiet ohne Gegner nebenan existiert.
+- **Steinvolk** bleibt mit 35–42 % gewonnenen Runs weit über dem Ziel. Das war vorher schon so (25–35 %) und ist etwas stärker geworden.
+
+**Regel oder Spielweise?** Dieselben Regeln nach Teil 5 mit Bots, die die neuen Regeln nicht kennen (`--alt`):
+
+| | Landvolk `halter` neu / alt | Landvolk `region` neu / alt | Steinvolk `halter` neu / alt | Steinvolk `region` neu / alt |
+| --- | --- | --- | --- | --- |
+| Gefecht 1 überstanden | 93 % / 93 % | 95 % / 66 % | 100 % / 99 % | 100 % / 91 % |
+| Gefecht 5 erreicht | 75 % / 76 % | 85 % / 5 % | 98 % / 98 % | 98 % / 50 % |
+| Elite 5 überstanden | 45 % / 45 % | 52 % / 2 % | 80 % / 77 % | 88 % / 32 % |
+| Boss 10 überstanden | 17 % / 20 % | 23 % / 2 % | 60 % / 55 % | 65 % / 20 % |
+| Run gewonnen | 5 % / 5 % | 8 % / 1 % | 35 % / 30 % | 42 % / 13 % |
+| Gold Akt 1 (Söldner abgezogen) | 18,6 / 30,1 | 19,0 / 29,8 | 29,8 / 50,9 | 29,0 / 46,2 |
+
+Der alte Bot `region` bewacht die Hauptstadt nur gegen Ansagen. Ohne Ansagen erreicht er mit dem Landvolk Gefecht 5 in 5 % statt 85 % der Runs. Wer auf die sichtbaren Stapel nebenan achtet, überlebt also; wer es nicht tut, verliert. Söldner senken das Gold in Akt 1 um rund 11 bis 21, am Überleben ändern sie bei `halter` fast nichts.
+
+### Wie oft halten 3 / 4 / 5 Verteidiger eine Welle?
+
+Ohne Bau, Merkmal und Gelände. Landvolk hat Bonus 0, Steinvolk +2. E = Elite.
+
+| Gefecht | Größe bei Landung in Runde 2 / 3 / 4 | Landvolk: Runde 2 · 3 · 4 | Steinvolk: Runde 2 · 3 · 4 |
+| --- | --- | --- | --- |
+| 2 | 5 / 6 / 8 | 23 / 36 / 49 % · 14 / 26 / 36 % · 5 / 11 / 18 % | 63 / 77 / 87 % · 52 / 69 / 80 % · 35 / 51 / 65 % |
+| 3 | 6 / 7 / 9 | 14 / 26 / 36 % · 9 / 17 / 26 % · 3 / 7 / 13 % | 52 / 69 / 80 % · 43 / 59 / 73 % · 28 / 43 / 58 % |
+| 4 | 6 / 8 / 9 | 14 / 26 / 36 % · 5 / 11 / 18 % · 3 / 7 / 13 % | 52 / 69 / 80 % · 35 / 51 / 65 % · 28 / 43 / 58 % |
+| 5 E | 9 / 11 / 13 | 3 / 7 / 13 % · 1 / 3 / 6 % · 0 / 1 / 2 % | 28 / 43 / 58 % · 18 / 30 / 43 % · 11 / 20 / 31 % |
+| 6 | 8 / 9 / 11 | 5 / 11 / 18 % · 3 / 7 / 13 % · 1 / 3 / 6 % | 35 / 51 / 65 % · 28 / 43 / 58 % · 18 / 30 / 43 % |
+| 7 | 8 / 10 / 11 | 5 / 11 / 18 % · 2 / 5 / 8 % · 1 / 3 / 6 % | 35 / 51 / 65 % · 22 / 36 / 50 % · 18 / 30 / 43 % |
+| 8 | 9 / 11 / 12 | 3 / 7 / 13 % · 1 / 3 / 6 % · 1 / 2 / 4 % | 28 / 43 / 58 % · 18 / 30 / 43 % · 14 / 25 / 37 % |
+| 9 | 10 / 11 / 13 | 2 / 5 / 8 % · 1 / 3 / 6 % · 0 / 1 / 2 % | 22 / 36 / 50 % · 18 / 30 / 43 % · 11 / 20 / 31 % |
+| 10 | 11 / 12 / 14 | 1 / 3 / 6 % · 1 / 2 / 4 % · 0 / 1 / 2 % | 18 / 30 / 43 % · 14 / 25 / 37 % · 8 / 16 / 26 % |
+| 11 | 11 / 13 / 14 | 1 / 3 / 6 % · 0 / 1 / 2 % · 0 / 1 / 2 % | 18 / 30 / 43 % · 11 / 20 / 31 % · 8 / 16 / 26 % |
+| 12 | 12 / 13 / 15 | 1 / 2 / 4 % · 0 / 1 / 2 % · 0 / 0 / 1 % | 14 / 25 / 37 % · 11 / 20 / 31 % · 6 / 13 / 22 % |
+| 13 | 13 / 14 / 16 | 0 / 1 / 2 % · 0 / 1 / 2 % · 0 / 0 / 1 % | 11 / 20 / 31 % · 8 / 16 / 26 % · 5 / 10 / 18 % |
+| 14 | 13 / 15 / 16 | 0 / 1 / 2 % · 0 / 0 / 1 % · 0 / 0 / 1 % | 11 / 20 / 31 % · 6 / 13 / 22 % · 5 / 10 / 18 % |
+| 15 E | 18 / 20 / 22 | 0 / 0 / 0 % · 0 / 0 / 0 % · 0 / 0 / 0 % | 3 / 6 / 12 % · 2 / 4 / 8 % · 1 / 2 / 5 % |
+| 16 | 15 / 16 / 18 | 0 / 0 / 1 % · 0 / 0 / 1 % · 0 / 0 / 0 % | 6 / 13 / 22 % · 5 / 10 / 18 % · 3 / 6 / 12 % |
+| 17 | 15 / 17 / 18 | 0 / 0 / 1 % · 0 / 0 / 0 % · 0 / 0 / 0 % | 6 / 13 / 22 % · 4 / 8 / 15 % · 3 / 6 / 12 % |
+| 18 | 16 / 18 / 19 | 0 / 0 / 1 % · 0 / 0 / 0 % · 0 / 0 / 0 % | 5 / 10 / 18 % · 3 / 6 / 12 % · 2 / 5 / 10 % |
+| 19 | 17 / 18 / 20 | 0 / 0 / 0 % · 0 / 0 / 0 % · 0 / 0 / 0 % | 4 / 8 / 15 % · 3 / 6 / 12 % · 2 / 4 / 8 % |
+| 20 | 18 / 19 / 21 | 0 / 0 / 0 % · 0 / 0 / 0 % · 0 / 0 / 0 % | 3 / 6 / 12 % · 2 / 5 / 10 % · 1 / 3 / 6 % |
+
+4 Verteidiger halten bei Bonus 0 / +1 / +2 / +3:
+
+| Wellengröße | 0 | +1 | +2 | +3 |
+| --- | --- | --- | --- | --- |
+| 3 | 69 % | 84 % | 92 % | 98 % |
+| 4 | 52 % | 72 % | 86 % | 95 % |
+| 5 | 36 % | 58 % | 77 % | 91 % |
+| 6 | 26 % | 46 % | 69 % | 86 % |
+| 7 | 17 % | 34 % | 59 % | 80 % |
+| 8 | 11 % | 26 % | 51 % | 74 % |
+| 9 | 7 % | 19 % | 43 % | 68 % |
+| 10 | 5 % | 14 % | 36 % | 62 % |
+| 11 | 3 % | 10 % | 30 % | 56 % |
+| 12 | 2 % | 7 % | 25 % | 50 % |
+| 13 | 1 % | 5 % | 20 % | 44 % |
+| 14 | 1 % | 3 % | 16 % | 39 % |
+
+**Vorschlag:** Ohne Bonus halten 4 Verteidiger etwa jede zweite Welle der **Größe 4**, mit +1 Größe 5–6, mit +2 Größe 8. Heute kommt schon in Gefecht 2 Größe 5–8. Passen würde Größe ≈ 2,5 + 0,2·n + 0,5·(Runde − 1), also 3–4 in Gefecht 2 und 5–6 in Gefecht 10; Elite ×1,3 bleibt. Für das Steinvolk wären diese Wellen leicht. Eine Größe, die für beide passt, gibt es nicht.
+
+### Missionen im Vergleich
+
+`bun scripts/sim.ts --missionen`, 200 Gefechte je Zeile, gleiche Seeds für alle Missionen. „Belohnung“ und „Gesamt“ zählen Gold plus Befehlskarte und Relikt zum Shoppreis; eine Niederlage zählt bei „Gesamt“ 0. Die schlechtere Beförderung nach einem Teilerfolg ist nicht eingerechnet. Werte: Bot `region` / Bot `halter`.
+
+| Volk | Gefechte | Mission | Erfolg | Run zu Ende | Belohnung | Gesamt |
+| --- | --- | --- | --- | --- | --- | --- |
+| Landvolk | 1–4 | Belagerung | 85 % / 86 % | 15 % / 14 % | 10,8 / 10,8 | 18,5 / 18,3 |
+| Landvolk | 1–4 | Landnahme | 24 % / 23 % | 6 % / 6 % | 2,5 / 2,4 | 12,1 / 11,4 |
+| Landvolk | 1–4 | Region | 18 % / 6 % | 6 % / 7 % | 3,8 / 1,3 | 12,1 / 10,7 |
+| Landvolk | 6–9 | Belagerung | 78 % / 80 % | 22 % / 21 % | 16,1 / 16,2 | 20,4 / 19,9 |
+| Landvolk | 6–9 | Landnahme | 4 % / 2 % | 8 % / 8 % | 0,5 / 0,2 | 6,8 / 5,6 |
+| Landvolk | 6–9 | Region | 5 % / 1 % | 8 % / 9 % | 1,9 / 0,2 | 8,2 / 5,2 |
+| Steinvolk | 1–4 | Belagerung | 98 % / 98 % | 2 % / 2 % | 12,3 / 12,2 | 26,3 / 25,8 |
+| Steinvolk | 1–4 | Landnahme | 61 % / 60 % | 0 % / 0 % | 6,6 / 6,5 | 23,1 / 22,5 |
+| Steinvolk | 1–4 | Region | 40 % / 14 % | 0 % / 0 % | 8,8 / 3,3 | 21,3 / 19,4 |
+| Steinvolk | 6–9 | Belagerung | 98 % / 98 % | 2 % / 2 % | 20,2 / 20,0 | 31,6 / 30,3 |
+| Steinvolk | 6–9 | Landnahme | 24 % / 22 % | 1 % / 1 % | 3,2 / 3,0 | 17,4 / 15,6 |
+| Steinvolk | 6–9 | Region | 22 % / 6 % | 0 % / 0 % | 8,6 / 2,3 | 20,0 / 15,5 |
+| Aschenhorde | 1–4 | Belagerung | 91 % / 92 % | 9 % / 8 % | 11,6 / 11,7 | 28,0 / 27,7 |
+| Aschenhorde | 1–4 | Landnahme | 56 % / 56 % | 5 % / 4 % | 5,9 / 5,9 | 25,8 / 25,6 |
+| Aschenhorde | 1–4 | Region | 45 % / 17 % | 3 % / 5 % | 10,0 / 3,7 | 23,8 / 22,3 |
+| Aschenhorde | 6–9 | Belagerung | 89 % / 92 % | 12 % / 9 % | 18,2 / 19,0 | 29,1 / 29,4 |
+| Aschenhorde | 6–9 | Landnahme | 17 % / 14 % | 8 % / 5 % | 2,3 / 2,0 | 17,6 / 15,4 |
+| Aschenhorde | 6–9 | Region | 22 % / 5 % | 3 % / 4 % | 8,6 / 1,8 | 21,6 / 15,6 |
+
+**Die Belagerung ist für jedes Volk und in beiden Abschnitten die beste Wahl.** Im Spieltest war es vorher die Landnahme, das Verhältnis hat sich also umgekehrt. Für die Gefechte 1–4 ist der Abstand bei Steinvolk und Aschenhorde kleiner (8–15 %), in 6–9 groß. Dort liegt es vor allem an Landnahme und Region, die fast nie gelingen (Landvolk 1–5 %). Beim Landvolk endet der Run mit der Belagerung dafür zwei- bis dreimal so oft (14–22 % statt 6–9 %). Menschen dürften Landnahme und Region besser spielen als die Bots, die Richtung sollte ein Spieltest bestätigen.
+
+### Was durch weniger Ereignisse schwach wird
+
+| Inhalt | Lage | Vorschlag |
+| --- | --- | --- |
+| Merkmal **Wachsam** | Stärke fast wertlos: Unruhe kostet nur noch 0,01–0,04 Gebiete je Gefecht, der Nachteil −1 Nachschub bleibt | andere Stärke, z. B. „+2 Verteidigung gegen Wellen“ oder Wellen zwei Runden vorher sehen |
+| Gegner-Bonus **Schleichpfade** | wirkt höchstens zweimal je Gefecht, und Küste gibt es ohnehin genug | Wellen zusätzlich um 30 % größer |
+| General **Sturmrufer** | hält Wellen nie auf: Der Schutz endet mit der Runde, die Welle landet zu Beginn der nächsten. Das war schon vorher so | Schutz bis zum Beginn deines nächsten Zuges |
+| Bau **Festung**, Merkmal **Verschanzt** | der Zusatz „auch gegen Wellen“ zählt selten, gegen die häufigeren Angriffe der Fraktionen sind beide mehr wert | so lassen |
+| Gegner-Bonus **Belagerungstürme** | wirkt gegen Angriffe und Wellen, bleibt stark | so lassen |
+| Karte **Waffenruhe** | löscht keinen angesagten Angriff mehr, setzt aber weiter einen ganzen Zug aus; bei der Belagerung besonders wertvoll | so lassen |
+| **Elitewellen** (×1,3) | seltener, dafür für das Landvolk mit 4 Armeen kaum zu halten (1–7 %) | mit der Wellengröße oben lösen |
+| Drei Ereignisse ab Gefecht 11 | passen nur als Welle, Unruhe, Welle in die Runden 1–3; findet die Unruhe kein Gebiet, bleiben zwei | Zeitplan ab Gefecht 11 auf zwei Ereignisse senken, dann variiert er wieder |
+
+### Offene Vorschläge (nicht umgesetzt)
+
+1. Wellen kleiner machen (Formel oben).
+2. Landnahme ab Gefecht 6 erreichbarer machen: Ziel bei 6 Gebieten lassen, statt es alle 5 Gefechte um 1 zu erhöhen.
+3. Belagerung etwas härter oder karger: `SIEGE_INCOME` 1,25 → 1,4 oder 2 statt 4 Gold.
+4. Wachsam, Schleichpfade und Sturmrufer wie in der Tabelle.
+5. Steinvolk gesondert einstellen, es liegt in allen Meilensteinen weit über den Zielen.
+
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
 Reihenfolge: Erst Paket 1 umsetzen und einige Runs testen, bis es sich wirklich schwer anfühlt. Danach kommen die Missionen (Paket 2), weil sie das Spiel schwerer machen. Neue Relikte (Paket 3) kommen zuletzt, sonst wird das Spiel nur noch leichter.
