@@ -30,7 +30,7 @@ export function applyInsets() {
   const scr = document.body.dataset.scr, top = scr === 'title' ? 0 : $('top')?.offsetHeight || 0,
     il = scr === 'edit' ? $('rail')?.offsetWidth || 0 : rand('sal'),
     bot = scr === 'game' ? $('cmd') : scr === 'edit' ? $('prop') : null,
-    ibc = Math.max(0, bot ? bot.offsetHeight + (scr === 'edit' ? 12 : -22) : 0),
+    ibc = Math.max(0, bot ? bot.offsetHeight + (scr === 'edit' ? 4 + Math.max(8, rand('sab')) : -22) : 0),
     info = scr === 'game' ? $('info') : null,
     ib = ibc + (info && !info.hidden ? info.offsetHeight + 8 : 0);
   INS.il = il;
