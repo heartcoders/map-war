@@ -2,6 +2,7 @@ import { bus, redraw } from './bus.ts';
 import { demo, endGame, loadProj, ser, setImage } from './core/project.ts';
 import { aiTurn } from './game/ai.ts';
 import { ergaenzeGefecht } from './run/battle.ts';
+import { wandleBoss } from './run/boss.ts';
 import { behalten } from './run/profil.ts';
 import { migrateRun } from './run/run.ts';
 import { S } from './state.ts';
@@ -72,6 +73,7 @@ function restore(v: Snapshot) {
     }
     S.run = v.run ? migrateRun(v.run) : null;
     if (S.run) behalten(S.run);
+    if (S.run && S.G) wandleBoss();
     S.mode = v.mode || 'edit';
     S.titleOn = !(S.G && !S.G.over);
     redraw();

@@ -10,7 +10,7 @@ export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' |
 export type MerkmalId = 'beritten' | 'pluendernd' | 'tollkuehn' | 'wachsam' | 'verschanzt' | 'baumeisterlich';
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
 export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
-export type BossId = 'kriegsherr';
+export type BossId = 'kriegsherr' | 'nebelkoenig' | 'zwillinge';
 /** Gegner-Boni ab Akt 2 */
 export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
 export type OfferKind = 'general' | 'relic' | 'order' | 'building';
@@ -409,6 +409,7 @@ export interface Plan {
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
 export interface Battle {
   n: number;
+  /** Letzte Runde; 0 = kein Zuglimit (Bossgefecht), siehe zugLimit */
   limit: number;
   capital: number;
   mission: MissionOffer;
@@ -423,6 +424,21 @@ export interface Battle {
   /** Spielerindex des Bosses oder -1 */
   boss: number;
   bossId: BossId | null;
+  /** Throne des Bosses und ihre Startbesatzung (fehlen in alten Spielständen) */
+  throne?: number[];
+  besatzung?: number;
+  /** Zwillingskönige: der Thron, der schon gefallen ist, und die Runde, bis zu deren Zugende auch der andere fallen muss */
+  gefallen?: { t: number; bis: number };
+  /** Nebelkönig: die drei möglichen Orte seines Throns, die davon schon widerlegten, und ob du ihn gefunden hast */
+  orte?: number[];
+  widerlegt?: number[];
+  gefunden?: boolean;
+  /** Kriegsherr: der Stapel kehrt gerade um, weil du seinen Thron bedrohst */
+  umkehr?: boolean;
+  /** Verluste des Bosses bei Angriffen auf dich, die noch keine Armee auf dem Thron gekostet haben */
+  blutzoll?: number;
+  /** Bossgefecht: so viele Gebiete zählen fürs Gebietsgold, festgehalten nach der letzten Runde mit Gold */
+  landFest?: number;
   elite: boolean;
   /** Gegner-Boni in diesem Gefecht */
   foe: FoeModId[];
@@ -446,6 +462,8 @@ export interface Battle {
   pay?: Pay;
   /** Eroberungen seit deinem letzten Zugbeginn, für den Besatzungssold (fehlt in alten Spielständen) */
   taken?: number[];
+  /** Schon ausgezahlter Besatzungssold, höchstens OCCUPY_MAX (fehlt in alten Spielständen) */
+  hold?: number;
   /** Vollständiges Log dieses Gefechts mit Runde (fehlt in alten Spielständen) */
   log?: { r: number; m: string }[];
   /** Analyse-Log dieses Gefechts (fehlt in alten Spielständen) */
@@ -454,6 +472,8 @@ export interface Battle {
   diff: number;
   /** Gebiete, die in deinem letzten Zug angegriffen haben (Verschanzt) */
   angriffe?: number[];
+  /** Mehr Nachschub je Spieler, weil andere Fraktionen ausgeschieden sind (fehlt in alten Spielständen) */
+  nachruecken?: Record<number, number>;
   /** Verbleibende Verschiebungen in diesem Zug */
   moves: number;
   /** Neuwürfe in diesem Zug übrig */

@@ -1,4 +1,4 @@
-import { EVENT_BUDGET_FROM, EVENT_REST, UNREST_FROM_ROUND, UNREST_ROUNDS } from './data.ts';
+import { BOSS_EREIGNIS_ALLE, EVENT_BUDGET_FROM, EVENT_REST, UNREST_FROM_ROUND, UNREST_ROUNDS } from './data.ts';
 import type { Roll } from '../types.ts';
 import type { EreignisArt, Termin } from './types.ts';
 
@@ -7,7 +7,7 @@ import type { EreignisArt, Termin } from './types.ts';
 /** So viele Ereignisse hat Gefecht n höchstens */
 export const eventBudget = (n: number) => EVENT_BUDGET_FROM.filter((f) => n >= f).length;
 /** Späteste Runde für eine Ankündigung: danach bleiben dir noch EVENT_REST Züge */
-export const letzteAnsage = (limit: number) => Math.max(0, limit - EVENT_REST);
+export const letzteAnsage = (limit: number) => (limit ? Math.max(0, limit - EVENT_REST) : Infinity);
 
 /** Passen die Termine zusammen? Höchstens einer je Runde, nie Wellen in zwei Runden hintereinander, nie zwei Unruhen zugleich. */
 export function planGueltig(L: Termin[]) {
@@ -25,8 +25,15 @@ function plaene(k: number, bis: number, ab = 1): Termin[][] {
   return out.filter(planGueltig);
 }
 
-/** Zeitplan eines Gefechts auslosen. Lässt das Zuglimit zu wenig Platz, gibt es weniger Ereignisse. */
+/** Ohne Zuglimit: das nächste Ereignis, BOSS_EREIGNIS_ALLE Runden nach dem letzten */
+export function naechsterTermin(letzter: number, r: () => number): Termin {
+  const n = letzter + BOSS_EREIGNIS_ALLE;
+  return { r: n, k: n >= UNREST_FROM_ROUND && r() < 0.5 ? 'unruhe' : 'welle' };
+}
+
+/** Zeitplan eines Gefechts auslosen. Ohne Zuglimit (0) nur das erste Ereignis, die weiteren folgen mit naechsterTermin. Lässt das Zuglimit zu wenig Platz, gibt es weniger Ereignisse. */
 export function rollTermine(n: number, limit: number, r: () => number): Termin[] {
+  if (!limit) return [naechsterTermin(1 + ((r() * BOSS_EREIGNIS_ALLE) | 0) - BOSS_EREIGNIS_ALLE, r)];
   for (let k = eventBudget(n); k > 0; k--) {
     const L = plaene(k, letzteAnsage(limit));
     if (L.length) return L[(r() * L.length) | 0]!;

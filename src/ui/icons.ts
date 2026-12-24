@@ -37,6 +37,12 @@ const I = {
   lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>',
   unlock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0"/>',
   reroll: '<path d="M13 8a5 5 0 11-1.5-3.6M13 2.5v3h-3"/>',
+  info: '<path d="M8 7v5M6.6 12h2.8M6.8 7H8"/><circle cx="8" cy="4" r=".6" fill="currentColor"/>',
+  recap: '<path d="M3 8a5 5 0 105-5H4.5M6.5 1L4.3 3l2.2 2"/><path d="M8 5.5V8l1.8 1.4"/>',
+  pfeil: '<path d="M2.5 12.5C4 7 8 5 13 5M10 2l3 3-3 3"/>',
+  fit: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+  sword: '<path d="M13.5 2.5L6 10M3.8 7.2l5 5M5.8 10.2l-3.3 3.3"/>',
+  shield: '<path d="M8 1.8l5 1.9v3.8c0 3.2-2 5.4-5 6.7-3-1.3-5-3.5-5-6.7V3.7z"/>',
   storm: '<path d="M4 9a3 3 0 01.5-6 4 4 0 017.5 1.5A2.5 2.5 0 0111.5 9M8 9l-1.5 3h3L8 15"/>',
 } as const;
 export type IconName = keyof typeof I;

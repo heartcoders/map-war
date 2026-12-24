@@ -4,8 +4,9 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, defDice, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
-import { repMove, repPlace, repRoll } from '../run/report.ts';
+import { gesehen, nebel, onBossVerlust } from '../run/boss.ts';
+import { ME, ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onAusgeschieden, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
+import { rep, repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -62,6 +63,15 @@ export function log(m: string, rep = true) {
   if (!/ist am Zug/.test(m)) bus.feed(m);
 }
 
+/** Meldung zu Gebieten: Liegt eins davon im Nebel, steht sie nur im Analyse-Log. */
+export function logOrt(m: string, orte: number[], bericht = true) {
+  if (orte.every(gesehen)) log(m, bericht);
+  else if (bericht) rep('meldung', m);
+}
+
+/** Darfst du dieses Ereignis sehen? Angriffe auf dich immer, sonst nichts aus dem Nebel. */
+const sichtbar = (e: Ev) => !nebel() || e.p === ME || e.q === ME || [e.t, e.a, e.d].every((t) => t == null || gesehen(t));
+
 export function evText(e: Ev) {
   const G = g(), n = G.players[e.p]!.name, T = S.P!.T;
   if (e.type === 'rein') return `${n} verstärkt ${T[e.t!]!.name} um ${e.n}`;
@@ -112,8 +122,8 @@ export const DICE_STYLES = ['lack', 'holz', 'knochen', 'feuer', 'magie'] as cons
 /** Anschlussstellen für die Würfelanzeige (3D oder 2D). */
 export const diceHooks = {
   preload: () => {},
-  /** Würfelt mit Physik; null, wenn 3D nicht verfügbar ist. */
-  roll3D: null as null | ((a: number, d: number, dur: number) => Promise<Roll | null>),
+  /** Würfelt mit Physik; null, wenn 3D nicht verfügbar ist. werte wendet die Boni an, bevor die Sieger leuchten. */
+  roll3D: null as null | ((a: number, d: number, dur: number, werte: (r: Roll) => Roll) => Promise<Roll | null>),
   show: null as null | ((r: Roll, an: string, dn: string, dur: number) => Promise<void>),
 };
 
@@ -195,12 +205,12 @@ export function beginTurn() {
   G.move = null;
   G.turnStart = G.hist.length;
   if (!pl.ai) {
-    G.recap = G.hist.slice(pl.seen || 0).filter((e) => e.p !== G.cur);
+    G.recap = G.hist.slice(pl.seen || 0).filter((e) => e.p !== G.cur && sichtbar(e));
     G.recapN = G.recap.length;
     G.showRecap = G.recap.length > 0;
     pl.seen = G.hist.length;
   }
-  log(`${pl.name} ist am Zug (+${G.left})`, false);
+  log(`${pl.name} ist am Zug${pl.ai && nebel() ? '' : ` (+${G.left})`}`, false);
   if (pl.ai) {
     void aiTurn();
     return;
@@ -264,6 +274,7 @@ export function applyRoll(a: number, d: number, r: Roll) {
   G.armies[d]! -= r.ld;
   G.dice = r;
   recAtt(a, d, r.la, r.ld);
+  if (G.battle && r.la && G.owner[a] === G.battle.boss && G.owner[d] === ME) onBossVerlust(r.la);
   if (G.armies[d]! <= 0) {
     conquer(a, d, r.an);
     return true;
@@ -273,15 +284,15 @@ export function applyRoll(a: number, d: number, r: Roll) {
 
 export async function animRoll(a: number, d: number, dur: number) {
   const G = g();
-  if (!G.fast && opt.dice === 'table' && !reduced && diceHooks.roll3D) {
-    const tk = G.tok, r3 = await diceHooks.roll3D(a, d, dur);
-    if (r3) {
-      if (!S.G || S.G.tok !== tk) return false;
-      return applyRoll(a, d, modRoll(a, d, r3));
-    }
+  if (!G.fast && gesehen(a) && gesehen(d) && opt.dice === 'table' && !reduced && diceHooks.roll3D) {
+    const tk = G.tok, da = () => !!S.G && S.G.tok === tk;
+    // Einmal gewertet zählt der Wurf, auch wenn die Anzeige danach scheitert
+    let fertig: Roll | null = null;
+    const r3 = await diceHooks.roll3D(a, d, dur, (r) => (da() ? (fertig = modRoll(a, d, r)) : r));
+    if (r3 || fertig) return da() ? applyRoll(a, d, (fertig ?? r3)!) : false;
   }
   const r = modRoll(a, d, rollDice(a, d));
-  if (G.fast || !diceHooks.show) return applyRoll(a, d, r);
+  if (G.fast || !gesehen(a) || !gesehen(d) || !diceHooks.show) return applyRoll(a, d, r);
   const T = S.P!.T;
   await diceHooks.show(r, `${T[a]!.name} (${G.armies[a]})`, `${T[d]!.name} (${G.armies[d]})`, dur);
   return applyRoll(a, d, r);
@@ -310,7 +321,7 @@ export function conquer(a: number, d: number, an: number) {
   bus.pop(d);
   const max = G.armies[a]! - 1;
   G.move = { a, d, min: Math.min(an, max), max, v: max };
-  log(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`, false);
+  logOrt(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`, op === ME ? [] : [d], false);
   if (onConquer(d, me, a, op)) return;
   if (op >= 0 && !terrOf(op).length && !keepsAlive(op)) {
     const o = G.players[op]!;
@@ -319,6 +330,7 @@ export function conquer(a: number, d: number, an: number) {
     o.cards = [];
     rec({ type: 'elim', q: op });
     log(`${o.name} ist ausgeschieden`);
+    onAusgeschieden(op);
   }
   if (!G.battle && alive().every((t) => G.owner[t] === me)) {
     applyMove(G.move.max);
@@ -345,6 +357,7 @@ export function applyMove(v: number) {
 
 export function fortify() {
   const G = g(), v = clamp(G.fv, 1, G.armies[G.sel]! - 1);
+  infoZu();
   G.armies[G.sel]! -= v;
   G.armies[G.tgt]! += v;
   rec({ type: 'fort', a: G.sel, d: G.tgt, n: v });
@@ -388,7 +401,7 @@ export function gTap(t: number) {
   if (!G || G.over || G.busy || G.anim) return;
   const p = G.cur, P = S.P!;
   if (G.players[p]!.ai || G.move) return;
-  if (G.battle && t < 0) bus.info(-1, null);
+  if (G.battle) infoTipp(t);
   if (G.battle && placeTap(t)) {
     redraw();
     bus.dock();
@@ -413,7 +426,7 @@ export function gTap(t: number) {
         G.sel = -1;
         G.showRecap = false;
       }
-    } else if (t >= 0) bus.toast('Nur eigene Gebiete verstärken');
+    } else if (t >= 0 && !S.info.offen) bus.toast('Nur eigene Gebiete verstärken');
   } else if (G.phase === 'attack') {
     G.dice = null;
     if (t < 0) G.sel = G.tgt = -1;
@@ -434,7 +447,6 @@ export function gTap(t: number) {
       G.tgt = -1;
     } else bus.toast('Hier gibt es nichts zu verschieben');
   }
-  if (G.battle) explainMark(t);
   redraw();
   bus.dock();
   bus.save();
@@ -444,6 +456,7 @@ export async function humanAttack(blitz: boolean) {
   const G = S.G;
   if (!G || G.anim || G.sel < 0 || G.tgt < 0 || G.armies[G.sel]! < 2) return;
   const tok = G.tok, a = G.sel, d = G.tgt;
+  infoZu();
   G.anim = true;
   preAttack(a, d);
   bus.dock();
@@ -490,7 +503,7 @@ export async function replay() {
 /** Liste der Pfeile, die gerade gezeigt werden. */
 export function arrowList(): Ev[] {
   const G = g(), pl = G.players[G.cur]!;
-  if (pl.ai || G.busy) return G.hist.slice(G.turnStart || 0);
+  if (pl.ai || G.busy) return G.hist.slice(G.turnStart || 0).filter(sichtbar);
   if (G.showRecap && G.recap) return G.recap.slice(0, G.recapN);
   return [];
 }

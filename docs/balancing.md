@@ -397,6 +397,129 @@ Ohne Bau, Merkmal und Gelände. Landvolk hat Bonus 0, Steinvolk +2. E = Elite.
 4. Wachsam, Schleichpfade und Sturmrufer wie in der Tabelle.
 5. Steinvolk gesondert einstellen, es liegt in allen Meilensteinen weit über den Zielen.
 
+## Messung: Verteidigung, Gold und Fraktionen (C1 bis C7)
+
+Dezember 2026. `bun scripts/sim.ts --run`, je 200 Seeds, alles freigeschaltet, kein Merkmal, keine Abbrüche. Jede Zelle nennt Bot `halter` / Bot `region`. Bei 200 Seeds schwankt ein Wert um etwa ±3 bis 7 Prozentpunkte.
+
+| Schritt | Änderung | Konstanten |
+| --- | --- | --- |
+| C1 | Verteidigung wirkt höchstens mit 3 je Wurf und 2 je Würfel | `DEF_MAX`, `DEF_MAX_WUERFEL` |
+| C2 | Steinvolk beginnt mit Verteidigung 1 statt 2 | `VOELKER` |
+| C3 | Besatzungssold höchstens 4 Gold je Gefecht, Gebiete 1 Gold je 2 | `OCCUPY_MAX`, `LAND_JE_GOLD` |
+| C4 | Schwere Rüstung kostet 2 Heeresgröße je fehlendem Punkt Beweglichkeit | `BEWEG_ERSATZ_HEER` |
+| C5 | Fraktionen greifen ab 55 % echter Siegchance an und brechen unter 30 % ab | `AI_ANGRIFF_AB`, `AI_ABBRUCH_UNTER` |
+| C6 | Landbonus auf den Nachschub +1 je 3 statt je 2 Gebiete über 3 | `NACH_LAND_JE` |
+| C7 | Scheidet eine Fraktion aus, bekommt die stärkste übrige +1 Nachschub | `AI_NACHRUECKEN` |
+
+| Volk | | Ziel | vorher | C1 | C2 | C3 | C4 | C5 | C6 | C7 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Landvolk** | Gefecht 5 erreicht | 60–85 % | 75 / 85 % | 75 / 85 % | 75 / 85 % | 78 / 83 % | 78 / 83 % | 93 / 95 % | 91 / 95 % | 91 / 95 % |
+|  | Elite 5 überstanden | 35–60 % | 45 / 52 % | 45 / 52 % | 45 / 52 % | 43 / 48 % | 43 / 48 % | 62 / 68 % | 59 / 65 % | 59 / 65 % |
+|  | Boss 10 überstanden | 10–30 % | 17 / 23 % | 18 / 20 % | 18 / 20 % | 14 / 17 % | 14 / 17 % | 24 / 26 % | 26 / 24 % | 26 / 23 % |
+|  | Run gewonnen | < 10 % | 5 / 8 % | 1 / 3 % | 1 / 3 % | 0 / 2 % | 0 / 2 % | 4 / 4 % | 2 / 5 % | 3 / 5 % |
+|  | Gold Akt 1 | 12–18 | 18,6 / 19,0 | 18,3 / 18,6 | 18,3 / 18,6 | 13,5 / 15,2 | 13,5 / 15,2 | 12,9 / 14,3 | 12,6 / 13,0 | 12,5 / 13,0 |
+| **Steinvolk** | Gefecht 5 erreicht | 60–85 % | 98 / 98 % | 96 / 95 % | 95 / 92 % | 93 / 95 % | 93 / 95 % | 98 / 98 % | 99 / 99 % | 99 / 99 % |
+|  | Elite 5 überstanden | 35–60 % | 80 / 88 % | 73 / 72 % | 63 / 61 % | 62 / 63 % | 64 / 62 % | 70 / 72 % | 72 / 74 % | 71 / 73 % |
+|  | Boss 10 überstanden | 10–30 % | 60 / 65 % | 48 / 44 % | 34 / 35 % | 33 / 34 % | 34 / 32 % | 40 / 38 % | 39 / 39 % | 38 / 38 % |
+|  | Run gewonnen | < 10 % | 35 / 42 % | 4 / 6 % | 4 / 4 % | 2 / 2 % | 2 / 2 % | 10 / 9 % | 9 / 10 % | 8 / 11 % |
+|  | Gold Akt 1 | 12–18 | 29,8 / 29,0 | 26,4 / 26,3 | 24,7 / 24,6 | 18,5 / 19,4 | 18,7 / 19,2 | 17,8 / 18,3 | 16,5 / 18,0 | 16,4 / 17,8 |
+| **Aschenhorde** | Gefecht 5 erreicht | 60–85 % | 85 / 85 % | 84 / 85 % | 84 / 85 % | 87 / 85 % | 87 / 85 % | 94 / 92 % | 94 / 92 % | 94 / 92 % |
+|  | Elite 5 überstanden | 35–60 % | 62 / 61 % | 61 / 60 % | 61 / 60 % | 64 / 56 % | 64 / 56 % | 74 / 71 % | 69 / 68 % | 69 / 68 % |
+|  | Boss 10 überstanden | 10–30 % | 46 / 44 % | 43 / 39 % | 43 / 39 % | 37 / 32 % | 37 / 32 % | 49 / 44 % | 41 / 43 % | 41 / 43 % |
+|  | Run gewonnen | < 10 % | 27 / 29 % | 7 / 7 % | 7 / 7 % | 7 / 4 % | 7 / 4 % | 8 / 7 % | 7 / 7 % | 7 / 6 % |
+|  | Gold Akt 1 | 12–18 | 31,2 / 28,9 | 31,0 / 28,5 | 31,0 / 28,5 | 23,7 / 23,2 | 23,8 / 23,2 | 23,5 / 22,8 | 23,3 / 22,6 | 23,1 / 22,7 |
+
+**Was die Zahlen sagen**
+
+- **C1 bis C4** wirken wie gewünscht: Das Landvolk liegt danach in allen Zielbereichen, Steinvolk und Aschenhorde nur noch knapp darüber.
+- **C5 macht das Spiel für alle leichter.** Fraktionen lassen aussichtslose Angriffe jetzt sein. Vorher haben sie auch schlechte Angriffe gewagt und dabei Land und Armeen gekostet.
+- **C6 und C7** holen das nicht zurück. C7 wirkt kaum, weil in fünf Runden selten eine Fraktion ausscheidet und noch jemand übrig bleibt.
+- **Nach C7 über dem Ziel:** „Gefecht 5 erreicht“ und „Elite 5“ bei allen Völkern (Landvolk, Bot `halter`, bei Elite 5 mit 59 % gerade noch darin), „Boss 10“ bei Steinvolk und Aschenhorde, das Gold der Aschenhorde.
+- Kein Wert des Landvolks liegt unter seinem Ziel.
+
+
+### Haken ohne volle Wirkung
+
+Beim Durchrechnen aller Relikte, Merkmale und Karten gefunden. Geändert ist nur die Schwere Rüstung (C4), der Rest ist eine Liste für später.
+
+- **Kriegskasse** (−1 Steuern): für das Landvolk kostenlos, weil es 0 Steuern hat. Für die anderen bleibt es auch ab Stufe II bei −1.
+- **Banner der Krone** Stufe II und III: Der Nachschub sinkt nur um 2 statt um 4 oder 6 (Aschenhorde Stufe III: um 4), weil er ein Minimum hat.
+- **Goldene Waage** Stufe III: −2 statt −3 für Landvolk und Steinvolk.
+- **Grundbuch** Stufe II und III: kein weiterer Verlust, die Grundbeute ist schon 0.
+- **Siebenmeilenstiefel** Stufe III: −5 statt −6 für das Landvolk.
+- **Blutpakt** Stufe II und III enden beide bei Heeresgröße 3.
+- **Tollkühn** und **Blutbanner** (−1 Verteidigung): kostenlos, solange die Verteidigung über der Obergrenze liegt.
+- **Belagerungsmeister:** Der Text sagt „auf den höchsten Würfel“, die Regel verteilt den Bonus auf alle Würfel. Text oder Regel sollte angepasst werden.
+
+## Messung: Bosse mit Thron (D1 bis D6)
+
+Dezember 2026. `bun scripts/sim.ts --run --boss …`, je 200 Seeds, alles freigeschaltet, kein Merkmal. Jede Zelle nennt Bot `halter` / Bot `region`. `--boss` erzwingt denselben Boss in beiden Akten. Gefecht 20 erreichen nur wenige Runs, dort sind die Werte grob.
+
+| Boss | Volk | Gefecht | Gefechte | Siege | Runden im Schnitt | bei Sieg | verloren an Boss | an Fraktion | über 40 Runden |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Kriegsherr | Landvolk | 10 | 111 / 118 | 62 / 67 % | 6,0 / 5,0 | 4,2 / 4,0 | 34 / 25 % | 4 / 8 % | 0 / 0 |
+| Kriegsherr | Landvolk | 20 | 21 / 21 | 67 / 48 % | 6,6 / 5,6 | 6,9 / 8,4 | 5 / 5 % | 29 / 48 % |  |
+| Kriegsherr | Steinvolk | 10 | 137 / 142 | 76 / 85 % | 6,7 / 4,8 | 5,1 / 4,1 | 20 / 11 % | 4 / 4 % | 2 / 1 |
+| Kriegsherr | Steinvolk | 20 | 31 / 46 | 61 / 61 % | 7,8 / 4,4 | 10,9 / 4,8 | 3 / 2 % | 35 / 37 % |  |
+| Kriegsherr | Aschenhorde | 10 | 131 / 132 | 93 / 92 % | 3,2 / 3,3 | 3,1 / 3,3 | 5 / 8 % | 2 / 0 % | 0 / 0 |
+| Kriegsherr | Aschenhorde | 20 | 27 / 24 | 85 / 67 % | 2,5 / 2,4 | 2,6 / 2,6 | 0 / 0 % | 15 / 33 % |  |
+| Nebelkönig | Landvolk | 10 | 107 / 117 | 59 / 68 % | 11,8 / 10,4 | 5,9 / 6,6 | 28 / 26 % | 13 / 7 % | 4 / 1 |
+| Nebelkönig | Landvolk | 20 | 16 / 24 | 31 / 67 % | 3,9 / 5,6 | 4,6 / 6,4 | 0 / 0 % | 69 / 33 % |  |
+| Nebelkönig | Steinvolk | 10 | 136 / 143 | 73 / 85 % | 10,6 / 7,1 | 5,2 / 5,3 | 20 / 9 % | 7 / 6 % | 3 / 0 |
+| Nebelkönig | Steinvolk | 20 | 24 / 48 | 63 / 65 % | 2,5 / 5,5 | 2,1 / 6,0 | 0 / 2 % | 38 / 33 % |  |
+| Nebelkönig | Aschenhorde | 10 | 131 / 132 | 96 / 94 % | 3,1 / 3,6 | 2,6 / 2,9 | 2 / 5 % | 2 / 1 % | 0 / 0 |
+| Nebelkönig | Aschenhorde | 20 | 32 / 28 | 81 / 89 % | 2,6 / 1,9 | 2,5 / 1,8 | 0 / 0 % | 19 / 11 % |  |
+| Zwillingskönige | Landvolk | 10 | 101 / 117 | 17 / 18 % | 18,3 / 17,1 | 5,8 / 6,8 | 72 / 75 % | 11 / 7 % | 10 / 1 |
+| Zwillingskönige | Landvolk | 20 | 8 / 9 | 25 / 11 % | 8,5 / 14,0 | 15,5 / 5,0 | 13 / 22 % | 63 / 67 % |  |
+| Zwillingskönige | Steinvolk | 10 | 128 / 137 | 20 / 25 % | 21,9 / 17,2 | 9,9 / 6,9 | 76 / 69 % | 4 / 6 % | 11 / 6 |
+| Zwillingskönige | Steinvolk | 20 | 7 / 15 | 29 / 40 % | 9,0 / 9,5 | 10,0 / 11,5 | 14 / 13 % | 57 / 47 % |  |
+| Zwillingskönige | Aschenhorde | 10 | 121 / 127 | 28 / 24 % | 18,1 / 17,1 | 6,3 / 5,0 | 69 / 73 % | 2 / 2 % | 10 / 5 |
+| Zwillingskönige | Aschenhorde | 20 | 4 / 8 | 25 / 25 % | 15,8 / 7,4 | 6,0 / 6,0 | 75 / 25 % | 0 / 50 % |  |
+
+Abgebrochene Gefechte (über 40 Runden) sind in Siegen, Runden und Niederlagen nicht enthalten; ihre Zahl gilt für beide Gefechte zusammen. An Wellen ging kein Bossgefecht verloren.
+
+**Boss 10 überstanden, auf alle Runs gerechnet** (Ziel 10–30 %)
+
+| Volk | Kriegsherr | Nebelkönig | Zwillingskönige |
+| --- | --- | --- | --- |
+| Landvolk | 35 / 40 % | 32 / 40 % | 9 / 11 % |
+| Steinvolk | 53 / 60 % | 50 / 61 % | 14 / 18 % |
+| Aschenhorde | 61 / 61 % | 63 / 62 % | 18 / 16 % |
+
+**Was die Zahlen sagen**
+
+- **Kriegsherr und Nebelkönig sind zu leicht, die Zwillingskönige deutlich schwerer.** Wer gewinnt, gewinnt meist früh, bei Kriegsherr und Nebelkönig in Gefecht 10 im Schnitt in Runde 3 bis 7.
+- **In Gefecht 10 besiegt dich meist der Boss, in Gefecht 20 meist eine Fraktion.** Dort ist der Nachschub der Fraktionen gefährlicher als der Boss.
+- **Die 40-Runden-Grenze sollte nie erreicht werden, wird es aber:** 54-mal bei rund 2700 Bossgefechten (2 %), davon 43-mal gegen die Zwillingskönige. Der Zorn wächst dafür zu langsam.
+- Wer nur wartet, verliert immer (eigener Test mit allen drei Bossen, spätestens in Runde 44).
+
+### Vorschläge, nicht umgesetzt
+
+Alle Varianten sind nur gemessen, im Code gelten weiter die alten Werte. Boss-Varianten: Bot `halter`, 100 Seeds; Vergleich mit 200 Seeds.
+
+| Vorschlag | Änderung | Wirkung |
+| --- | --- | --- |
+| Zorn doppelt so schnell | +2, +4, +6 … statt +1, +2, +3 … ab Runde 6 | über 40 Runden 6-mal statt umgerechnet 20-mal je 100 Seeds, Siegquoten fast gleich |
+| Stärkerer Thron des Kriegsherrn | `thron` [4, 0.4] → [10, 1], also 20 / 30 | Boss 10 überstanden: Landvolk 35 → 27 %, Steinvolk 53 → 48 %, Aschenhorde 61 → 60 % |
+| Schwächere Zwillingsthrone | `thron` [8, 0.6] → [5, 0.5], also 10 / 15 | Boss 10 überstanden: Landvolk 9 → 13 %, Steinvolk 14 → 21 %, Aschenhorde 18 → 30 % |
+
+Der doppelte Zorn allein erreicht „nie“ noch nicht. Sicher geht es nur mit noch schnellerem Wachstum oder einer festen Regel für sehr lange Gefechte.
+
+Gegen die zu hohen Werte nach C7 (Bots `halter` / `region`, 200 Seeds):
+
+| Volk | Wert | nach C7 | Angriff ab 45 %, Abbruch unter 20 % | `AI_INCOME_MIN` 5 | `AI_START_PER_N` 0,3 |
+| --- | --- | --- | --- | --- | --- |
+| Landvolk | Gefecht 5 erreicht | 91 / 95 % | 83 / 91 % | 91 / 95 % | 92 / 92 % |
+|  | Elite 5 überstanden | 59 / 65 % | 55 / 62 % | 56 / 60 % | 60 / 61 % |
+|  | Boss 10 überstanden | 26 / 23 % | 20 / 23 % | 24 / 26 % | 21 / 19 % |
+|  | Gold Akt 1 | 12,5 / 13,0 | 12,7 / 14,4 | 11,5 / 12,0 | 10,9 / 12,2 |
+| Steinvolk | Elite 5 überstanden | 71 / 73 % | 71 / 76 % | 70 / 71 % | 72 / 71 % |
+|  | Boss 10 überstanden | 38 / 38 % | 38 / 44 % | 32 / 35 % | 38 / 35 % |
+| Aschenhorde | Elite 5 überstanden | 69 / 68 % | 62 / 65 % | 67 / 64 % | 71 / 67 % |
+|  | Boss 10 überstanden | 41 / 43 % | 39 / 42 % | 39 / 40 % | 44 / 40 % |
+
+Diese Werte stammen noch vom alten Boss. Am meisten hilft `AI_ANGRIFF_AB` 0,45 mit `AI_ABBRUCH_UNTER` 0,2: Das Landvolk rückt näher an seine Ziele, ohne dass sein Gold unter 12 fällt. Die beiden anderen Varianten drücken das Gold des Landvolks unter 12. Steinvolk und Aschenhorde brauchen eigene Werte, keine der Varianten bringt sie in die Zielbereiche.
+
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
 Reihenfolge: Erst Paket 1 umsetzen und einige Runs testen, bis es sich wirklich schwer anfühlt. Danach kommen die Missionen (Paket 2), weil sie das Spiel schwerer machen. Neue Relikte (Paket 3) kommen zuletzt, sonst wird das Spiel nur noch leichter.

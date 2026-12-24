@@ -99,6 +99,9 @@ export interface Roll {
   an: number;
   /** Gleichstand gewinnt der Angreifer (Davids Krone) */
   tie?: boolean;
+  /** Gewürfelte Augen vor den Boni und wirksame Boni je Seite (nur im Feldzug) */
+  roh?: { ad: number[]; dd: number[] };
+  boni?: { a: number; d: number };
 }
 
 export interface Move {

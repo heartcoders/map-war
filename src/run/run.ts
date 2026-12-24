@@ -1,7 +1,7 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BUILDINGS, BUILDING_SLOTS, BOSSES, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
-  actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, volkOf,
+  BEWEG_ERSATZ_HEER, BUILDINGS, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
+  actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
 import { previewRegion } from './mapgen.ts';
@@ -68,6 +68,8 @@ export function migrateRun(run: Run) {
       else if (have.tier < RELIC_MAX_TIER) (have.tier++, (have.paid += o.paid));
     }
   }
+  // Früher gab es nur einen Boss: Der zweite wird neu ausgelost, außer sein Gefecht läuft schon
+  if (run.bosses[1] && run.bosses[1] === run.bosses[0] && !(run.stage === 'battle' && run.n === run.length) && !run.history.some((h) => h.n === run.length)) run.bosses.length = 1;
   if (run.stage !== 'volk') rollBosses(run);
   else run.wahl ??= rollPaare(rng(run.seed));
   // Angebote ohne feste Zielregion nachtragen
@@ -75,10 +77,13 @@ export function migrateRun(run: Run) {
   return run;
 }
 
-/** Boss des aktuellen Akts auslosen, falls noch keiner feststeht. */
+/** Boss des aktuellen Akts auslosen, falls noch keiner feststeht. Kein Boss kommt in einem Run zweimal. */
 export function rollBosses(run: Run, r: Rnd = Math.random) {
   const a = actOf(run.n, run.length), ids = Object.keys(BOSSES) as BossId[];
-  while (run.bosses.length <= a) run.bosses.push(ids[(r() * ids.length) | 0]!);
+  while (run.bosses.length <= a) {
+    const L = ids.filter((x) => !run.bosses.includes(x));
+    run.bosses.push(L[(r() * L.length) | 0]!);
+  }
 }
 
 /** Boss eines Akts (Standard: Akt des aktuellen Gefechts) */
@@ -197,7 +202,9 @@ export function eff(run: Run): Eff {
   }
   e.rerolls += Math.floor(Math.max(0, e.glueck) / 3);
   e.nachschub = Math.max(1, Math.round(e.nachschub * mul.nach * (volkOf(run.volk).nachMul ?? 1)));
-  e.heer = Math.max(3, Math.round(e.heer * mul.heer));
+  // Schwere Rüstung kostet immer etwas: Was die Beweglichkeit nicht mehr hergibt, geht von der Heeresgröße ab
+  const ersatz = Math.min(relicTier(run, 'ruestung'), Math.max(0, 1 - e.beweglichkeit));
+  e.heer = Math.max(3, Math.round(e.heer * mul.heer) - BEWEG_ERSATZ_HEER * ersatz);
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
   e.lootBase = Math.max(0, e.lootBase);
@@ -223,8 +230,38 @@ export function statParts(run: Run, key: 'angriff' | 'verteidigung' | 'nachschub
 
 /* ---------- Gefechtsende ---------- */
 
+/** So viel Verteidigung wirkt bei diesem Volk höchstens (mit vollen Würfeln) */
+export const defMax = (run: Run) => Math.min(DEF_MAX, DEF_MAX_WUERFEL * (volkOf(run.volk).defDice ?? 2));
+
+/** Hinweis an einem Angebot, dessen Verteidigung über die Obergrenze hinausgeht und nichts mehr bringt, sonst '' */
+export function defHinweis(run: Run, o: { kind: OfferKind | 'promo'; id: string }): string {
+  const vor = eff(run).verteidigung, neu: Run = { ...run, stats: { ...run.stats }, relics: run.relics.map((x) => ({ ...x })), generals: run.generals.map((x) => ({ ...x })) };
+  let nach = vor;
+  if (o.kind === 'building') nach += o.id === 'festung' ? FESTUNG_DEF : 0;
+  else {
+    if (o.kind === 'promo') neu.stats[o.id as StatKey] += PROMO_STEP[o.id as StatKey];
+    if (o.kind === 'general') neu.generals.push({ id: o.id, tier: 1 });
+    if (o.kind === 'relic') {
+      const have = neu.relics.find((x) => x.id === o.id);
+      if (have) have.tier++;
+      else neu.relics.push({ id: o.id, tier: 1, paid: 0 });
+    }
+    if (o.kind === 'general') mergeGenerals(neu);
+    nach = eff(neu).verteidigung;
+  }
+  const max = defMax(run);
+  return nach > vor && vor >= max ? `Mehr Verteidigung bringt dir nichts: Du hast ${vor}, höchstens ${max} wirken` : '';
+}
+
+/** Nachteil eines Relikts auf Stufe t, wie er diesen Run wirklich trifft */
+export function hakenText(run: Run, id: string, t: number): string | undefined {
+  if (id !== 'ruestung') return relicText(id, t).haken;
+  const ohne = run.relics.filter((x) => x.id !== id), a = eff({ ...run, relics: ohne }), b = eff({ ...run, relics: [...ohne, { id, tier: t, paid: 0 }] }), bew = a.beweglichkeit - b.beweglichkeit, heer = a.heer - b.heer;
+  return [bew ? `−${bew} Beweglichkeit` : '', heer ? `−${heer} Heeresgröße, weil deine Beweglichkeit nicht unter 1 fällt` : ''].filter(Boolean).join(', ');
+}
+
 /** Gold für gehaltene Gebiete am Gefechtsende. */
-export const landGold = (e: Eff, held: number) => Math.round(held * e.landGold * e.goldMul);
+export const landGold = (e: Eff, held: number) => Math.round(Math.floor(held * e.landGold) * e.goldMul);
 
 /** Sold für ein überstandenes Gefecht n */
 export const soldOf = (e: Eff, n: number) => Math.round((SOLD_BASE + SOLD_PER_N * n) * e.goldMul);

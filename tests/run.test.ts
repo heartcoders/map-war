@@ -10,7 +10,7 @@ import { vorschau } from '../src/run/aufstellung.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
-  missionFolge, missionLohn, rollMissions, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
+  missionFolge, missionLohn, rollMissions, rollBosses, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
@@ -45,7 +45,7 @@ describe('Kronenfeldzug: Shop und Beförderung', () => {
     expect(promoOptions(run, rng(2)).length).toBe(5);
     chooseVolk(run, 'stein', rng(1));
     expect(promoOptions(run, rng(2)).length).toBe(4);
-    expect(eff(run).verteidigung).toBe(2);
+    expect(eff(run).verteidigung).toBe(1);
     expect(eff(run).beweglichkeit).toBe(1);
   });
 
@@ -463,8 +463,8 @@ describe('Kronenfeldzug: Gold', () => {
     expect(B.earned).toBe(0);
     const held = terrOf(ME).length;
     finishBattle('sieg');
-    expect(B.earned).toBe(held * LAND_GOLD);
-    expect(run.result!.earned).toBe(held * LAND_GOLD);
+    expect(B.earned).toBe(Math.floor(held * LAND_GOLD));
+    expect(run.result!.earned).toBe(Math.floor(held * LAND_GOLD));
   });
 
   test('Auszahlung wird nach Quelle aufgeschlüsselt: Gebiete, Beute, Steuern, Missionsstand', () => {
@@ -476,7 +476,7 @@ describe('Kronenfeldzug: Gold', () => {
     finishBattle('sieg');
     const p = run.result!.parts!;
     expect(p.landN).toBe(held);
-    expect(p.land).toBe(held * LAND_GOLD);
+    expect(p.land).toBe(Math.floor(held * LAND_GOLD));
     expect(p.lootN).toBe(1);
     // Die Eroberung gehört dir am Ende noch: Besatzungssold
     expect(p.hold).toBe(OCCUPY_GOLD);
@@ -502,7 +502,7 @@ describe('Kronenfeldzug: Gold', () => {
     B.earned = 0;
     const held = terrOf(ME).length;
     finishBattle('sieg');
-    expect(B.earned).toBe(2 * held * LAND_GOLD + OCCUPY_GOLD);
+    expect(B.earned).toBe(Math.floor(2 * held * LAND_GOLD) + OCCUPY_GOLD);
   });
 
   test('bei einer Niederlage gibt es kein Gebietsgold', () => {
@@ -758,9 +758,9 @@ describe('Kronenfeldzug: Missionen', () => {
 });
 
 describe('Kronenfeldzug: Nachschub', () => {
-  test('Landbonus: +1 je 2 Gebiete über 3, als eigene Zeile und mit nächstem Schritt', () => {
-    expect([1, 3, 4, 5, 6, 7, 9].map(landNachschub)).toEqual([0, 0, 0, 1, 1, 2, 3]);
-    expect([1, 3, 4, 5, 6].map(bisLandbonus)).toEqual([4, 2, 1, 2, 1]);
+  test('Landbonus: +1 je 3 Gebiete über 3, als eigene Zeile und mit nächstem Schritt', () => {
+    expect([1, 3, 4, 5, 6, 7, 9].map(landNachschub)).toEqual([0, 0, 0, 0, 1, 1, 2]);
+    expect([1, 3, 4, 5, 6].map(bisLandbonus)).toEqual([5, 3, 2, 1, 3]);
     const { run, G, B } = battleFor(9), ids = alive().filter((t) => t !== B.capital), halte = (n: number) => {
       alive().forEach((t) => (G.owner[t] = B.neutral));
       G.owner[B.capital] = ME;
@@ -772,10 +772,10 @@ describe('Kronenfeldzug: Nachschub', () => {
     expect(halte(3)).toBe(eff(run).nachschub);
     expect(halte(6)).toBe(eff(run).nachschub + 1);
     expect(nachschubText()).toStartWith('Basis 3, Land +1');
-    expect(nachschubText()).toEndWith('· noch 1 Gebiet bis +1 Nachschub');
+    expect(nachschubText()).toEndWith('· noch 3 Gebiete bis +1 Nachschub');
     // Aschenhorde: der Faktor des Volks gilt nicht für den Landbonus
     run.volk = 'asche';
-    expect(halte(7)).toBe(eff(run).nachschub + 2);
+    expect(halte(9)).toBe(eff(run).nachschub + 2);
   });
 });
 
@@ -825,12 +825,37 @@ describe('Kronenfeldzug: Akte und Bossvorschau', () => {
     const run = newRun(4);
     chooseVolk(run, 'land', rng(1));
     expect(run.bosses.length).toBe(1);
-    expect(bossOf(run)).toBe('kriegsherr');
+    expect(run.bosses[0]).toBe(bossOf(run));
     run.n = 10;
     run.stage = 'shop';
     leaveShop(run, rng(2));
     expect(run.n).toBe(11);
     expect(run.bosses.length).toBe(2);
+  });
+
+  test('Akt 2 hat immer einen anderen Boss, und alle drei kommen vor', () => {
+    const da = [new Set<string>(), new Set<string>()];
+    for (let s = 1; s <= 80; s++) {
+      // Nur auslosen wie beim Start des Akts, ohne die Karten der Missionswahl
+      const run = newRun(s), r = rng(s);
+      rollBosses(run, r);
+      expect(run.bosses.length).toBe(1);
+      run.n = 11;
+      rollBosses(run, r);
+      expect(run.bosses[0]).not.toBe(run.bosses[1]!);
+      run.bosses.forEach((b, i) => da[i]!.add(b));
+    }
+    expect(da.map((x) => x.size)).toEqual([3, 3]);
+  });
+
+  test('alte Runs mit zweimal demselben Boss bekommen für Akt 2 einen neuen, außer das Gefecht läuft', () => {
+    const alt = (stage: 'shop' | 'battle', n: number) => {
+      const run = newRun(5);
+      Object.assign(run, { stage, n, bosses: ['kriegsherr', 'kriegsherr'] });
+      return migrateRun(run).bosses;
+    };
+    expect(alt('shop', 13)[1]).not.toBe('kriegsherr');
+    expect(alt('battle', 20)).toEqual(['kriegsherr', 'kriegsherr']);
   });
 
   test('alte Spielstände ohne Boss-Feld laden weiter', () => {
@@ -877,17 +902,11 @@ describe('Kronenfeldzug: Pflichtmissionen', () => {
     expect(run.stage).toBe('over');
   });
 
-  test('Bossgefecht: Stapel des Bosses muss fallen', () => {
-    const { B } = battleFor(43, 10);
+  test('Bossgefecht: erst der Thron erfüllt die Mission', () => {
+    const { G, B } = battleFor(43, 10);
     expect(B.mission.id).toBe('boss');
     expect(missionDone()).toBe(false);
-    const run = toLimit();
-    expect(run.result!.outcome).toBe('niederlage');
-    afterResult(run, rng(1));
-    expect(run.stage).toBe('over');
-    // ohne Boss-Gebiete ist die Mission erfüllt
-    const b2 = battleFor(44, 10);
-    for (const t of terrOf(b2.B.boss)) b2.G.owner[t] = b2.B.neutral;
+    for (const t of terrOf(B.boss)) G.owner[t] = B.neutral;
     expect(missionDone()).toBe(true);
   });
 });
@@ -1135,12 +1154,12 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
     G.players[1]!.name = 'Die Sturmmark';
     expect(lastRound()).toBe('');
     G.turn = TURN_LIMIT;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir kann noch die Sturmmark angreifen.');
+    expect(lastRound()).toBe('Letzte Runde · nach dir noch Sturmmark');
     B.truce = 1;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
+    expect(lastRound()).toBe('Letzte Runde · nach dir zieht niemand mehr');
     B.truce = -1;
     G.owner[from] = ME;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
+    expect(lastRound()).toBe('Letzte Runde · nach dir zieht niemand mehr');
   });
 
   test('Freie Lande scheiden nicht aus, eine Fraktion schon', () => {
@@ -1229,7 +1248,7 @@ describe('Kronenfeldzug: Analyse-Log', () => {
     expect(st.map((e) => e.r)).toEqual(Array.from({ length: R.end!.runde }, (_, i) => i + 1).slice(0, st.length));
     expect(tx).toMatch(/R1 · Stand: .*: Du \d+ \(Hauptstadt/);
     // Angriff auf die befestigte Hauptstadt oder ein eigenes Gebiet: Würfel vorher → nachher und Boni mit Quelle
-    expect(tx).toMatch(/R\d · .* greift an: .* \d+ → .* \(Du\) \d+.* · Würfel [\d ]+ gegen [\d ]+ → [\d ]+ · Verteidigung: Grundwert \+2.* · Verluste \d\/\d · danach \d+ gegen \d+/);
+    expect(tx).toMatch(/R\d · .* greift an: .* \d+ → .* \(Du\) \d+.* · Würfel [\d ]+ gegen [\d ]+ → [\d ]+ · Verteidigung: Grundwert \+1.* · Verluste \d\/\d · danach \d+ gegen \d+/);
     expect(tx).toMatch(/Nachschub \(Basis \d+/);
     expect(tx).toMatch(/Welle \d+ angekündigt/);
     // Ende

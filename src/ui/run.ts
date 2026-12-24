@@ -4,13 +4,13 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
-  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, defHinweis, defMax, hakenText, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { ART_NAMES, detailInfo } from '../run/info.ts';
 import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
@@ -168,6 +168,9 @@ export function relicBar(run: Run, back?: () => void): TemplateResult {
     ${Array.from({ length: free }, () => html`<span class="tag rel empty">frei</span>`)}
   </div>`;
 }
+/** Hinweis an einem Angebot, das (teilweise) nichts mehr bringt */
+const warnung = (t: string) => (t ? html`<small class="nutzlos">${t}</small>` : '');
+
 const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte', building: 'Bau' } as const;
 
 function offerInfo(o: { kind: Offer['kind']; id: string }) {
@@ -177,7 +180,7 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
   }
   if (o.kind === 'relic') {
     const r = relicOf(o.id), have = S.run?.relics.find((x) => x.id === o.id), t = have ? Math.min(RELIC_MAX_TIER, have.tier + 1) : 1, x = relicText(o.id, t);
-    return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: x.haken };
+    return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: S.run ? hakenText(S.run, o.id, t) : x.haken };
   }
   if (o.kind === 'building') {
     const b = buildingOf(o.id);
@@ -221,9 +224,10 @@ function bossDetails(run: Run, act: number) {
   void openModal(
     html`<h3>${b.name}</h3>
       <p class="mute">Boss von Akt ${act + 1}, Gefecht ${at}</p>
-      <p><b>Sonderregel:</b> ${b.rule}</p>
+      <p><b>Regel:</b> ${b.rule}. ${b.genau}</p>
       <p><b>Konter:</b> ${b.konter}</p>
-      <p><b>Pflichtmission:</b> ${b.mission}. Wer sie verfehlt, verliert den Run.</p>`,
+      <p><b>Ziel:</b> ${b.ziel}, dann hast du sofort gewonnen. Fällt deine Hauptstadt, endet der Run. Ein Zuglimit gibt es nicht.</p>
+      <p><b>Zorn:</b> Ab Runde ${ZORN_AB} bekommt der Boss jede Runde mehr Armeen. Gold aus Beute, Land und Besatzungssold gibt es nur bis Runde ${BOSS_GOLD_BIS}.</p>`,
     ['Schließen'],
   );
 }
@@ -260,6 +264,7 @@ function progress(run: Run): TemplateResult {
     <button class="bossline" @click=${() => bossDetails(run, act)}>
       ${icon('crown')}<b>${boss.name}</b><span>${note}</span>
     </button>
+    ${k === 0 && before ? '' : html`<small class="bossinfo">${boss.rule}. <b>Konter:</b> ${boss.konter}.</small>`}
   </div>`;
 }
 
@@ -272,10 +277,10 @@ export function openArmy() {
     html`<h3>Dein Heer: ${paarName(run.volk, run.merkmal)}</h3>
       <div class="army2">${wirkung(volkOf(run.volk).name, volkOf(run.volk))}${mm ? wirkung(mm.name, mm) : ''}</div>
       <div class="stats">
-        ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}</b></div>`)}
+        ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
         ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
         ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
-        <div><span>Gold je Gebiet am Gefechtsende</span><b>${e.landGold}</b></div>
+        <div><span>Gebietsgold am Gefechtsende</span><b>${landRate(e.landGold)}</b></div>
         <div><span>Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
       </div>
       <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
@@ -302,7 +307,7 @@ export function openArmy() {
         ? run.relics.map(
             (r, i) => html`<div class="gen">
               <button class="linkb" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, openArmy))}><b>${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small></b></button>
-              <span class="mute">${relicText(r.id, r.tier).text}${relicText(r.id, r.tier).haken ? `, ${relicText(r.id, r.tier).haken}` : ''}</span>
+              <span class="mute">${relicText(r.id, r.tier).text}${hakenText(run, r.id, r.tier) ? `, ${hakenText(run, r.id, r.tier)}` : ''}</span>
               ${run.stage === 'shop'
                 ? html`<button class="chip" @click=${act(() => {
                     sellRelic(run, i);
@@ -394,6 +399,7 @@ function volkScreen(run: Run) {
 
 /** Wie viele Ereignisse in diesem Gefecht drohen */
 function ereignisText(run: Run) {
+  if (isBoss(run.n, run.length)) return `Kein Zuglimit, Zorn ab Runde ${ZORN_AB}. Höchstens alle ${BOSS_EREIGNIS_ALLE} Runden droht ${merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe'}, eine Runde vorher angekündigt.`;
   const k = eventBudget(run.n), was = merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe';
   if (!k) return 'In diesem Gefecht gibt es keine Wellen und keine Unruhe.';
   return `${k > 1 ? `Bis zu ${k}-mal` : 'Höchstens einmal'} droht ${was}, eine Runde vorher angekündigt, zuletzt in Runde ${letzteAnsage(TURN_LIMIT)}.`;
@@ -413,12 +419,11 @@ function missionScreen(run: Run) {
     <p class="mute">${ereignisText(run)}</p>
     ${boss
       ? html`<div class="rcard boss">
-            <b>${BOSSES[bossOf(run)].name}</b>
+            <b>${icon('crown')}${BOSSES[bossOf(run)].name}</b>
             <span class="minus">${BOSSES[bossOf(run)].rule}</span>
-            <small>Konter: ${BOSSES[bossOf(run)].konter}</small>
+            <span>Konter: ${BOSSES[bossOf(run)].konter}</span>
+            <span class="plus">Ziel: ${BOSSES[bossOf(run)].ziel}</span>
           </div>
-          <p class="pflicht">Pflichtmission: ${BOSSES[bossOf(run)].mission}. Wer sie verfehlt, verliert den Run.</p>
-          <p class="mute">Vor dem Boss gibt es keine Missionswahl. Auch die Hauptstadt muss stehen bleiben.</p>
           ${foot(html`<button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`)}`
       : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
           <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
@@ -468,9 +473,9 @@ const OUT = { sieg: 'Sieg!', teil: 'Teilerfolg', niederlage: 'Niederlage' } as c
 function payLines(r: BattleResult): PayLine[] {
   const p = r.parts, sold = r.sold ?? 0, out: PayLine[] = [];
   if (p) {
-    out.push({ label: `Gebiete: ${p.landN} × ${p.rate}`, v: p.land });
+    out.push({ label: `Gebiete: ${p.landN} (${landRate(p.rate)})`, v: p.land });
     out.push({ label: `Beute: ${p.lootN} ${p.lootN === 1 ? 'Eroberung' : 'Eroberungen'}`, v: p.loot });
-    if (p.hold) out.push({ label: `Besatzungssold: ${p.holdN} gehalten`, v: p.hold });
+    if (p.hold) out.push({ label: `Besatzungssold: ${p.holdN} gehalten, höchstens ${OCCUPY_MAX} Gold`, v: p.hold });
   } else out.push({ label: 'Gold aus dem Gefecht', v: r.earned });
   out.push({ label: 'Sold fürs Überstehen', v: sold });
   if (p) out.push({ label: 'Steuern', v: p.tax });
@@ -496,7 +501,7 @@ function resultScreen(run: Run) {
           : 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
         : r.outcome === 'teil'
           ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${promoZahl(run, PROMO_OPTIONS_TEIL)} Beförderungen zur Wahl.`
-          : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
+          : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit || G.turn)} ${G.turn === 1 ? 'Zug' : 'Zügen'}` : ''}.`}
     </p>
     ${reviewBox(run)}
     <div class="gold">
@@ -534,6 +539,7 @@ function promoScreen(run: Run) {
           <b>${STAT_NAMES[o.stat]} +${o.v}</b>
           <span>${STAT_INFO[o.stat]}</span>
           <small>jetzt ${e[o.stat]}</small>
+          ${warnung(defHinweis(run, { kind: 'promo', id: o.stat }))}
         </button>`,
       )}
     </div>
@@ -557,6 +563,7 @@ function shopScreen(run: Run) {
           ${inf.sub ? html`<small>${inf.sub}${o.kind === 'general' && owned(o.id) ? `, du hast: ${owned(o.id)}` : ''}</small>` : ''}
           <span>${inf.text}</span>
           ${'haken' in inf && inf.haken ? html`<span class="minus">${inf.haken}</span>` : ''}
+          ${o.sold ? '' : warnung(defHinweis(run, o))}
           ${o.sold
             ? html`<em>gekauft</em>`
             : html`<div class="buyrow">

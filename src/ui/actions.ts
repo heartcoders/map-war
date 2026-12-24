@@ -1,3 +1,4 @@
+import { nebel } from '../run/boss.ts';
 import { html } from 'lit';
 import { bus, redraw } from '../bus.ts';
 import { autoRegions, calcBonus, computeAdj } from '../core/analysis.ts';
@@ -7,6 +8,7 @@ import { hideDice } from '../dice/index.ts';
 import { applyMove, armiesOf, endTurn, fortify, gTap, newGame, terrOf, trade } from '../game/rules.ts';
 import { fit } from '../render/camera.ts';
 import { markNames } from '../render/renderer.ts';
+import { infoZu } from '../run/battle.ts';
 import { S, opt, setup } from '../state.ts';
 import type { Mode, Tool } from '../types.ts';
 import { AINAMES, clamp, lsSet } from '../util.ts';
@@ -174,6 +176,7 @@ export function cancelAttack() {
 }
 export function toFortify() {
   if (G().anim) return;
+  infoZu();
   G().phase = 'fortify';
   G().sel = G().tgt = -1;
   G().dice = null;
@@ -185,6 +188,7 @@ export function endTurnAction() {
 }
 export function playerInfo(i: number) {
   const p = G().players[i]!;
+  if (p.ai && nebel()) return bus.toast(`${p.name}: Der Nebel verbirgt Gebiete und Armeen`);
   bus.toast(`${p.name}: ${terrOf(i).length} Gebiete, ${armiesOf(i)} Armeen${p.cards.length ? ', ' + p.cards.length + ' Karten' : ''}${p.alive ? '' : ' (ausgeschieden)'}`);
 }
 export function setDiceStyle(k: string, label: string) {

@@ -1,3 +1,4 @@
+import { besitzerSicht } from '../run/boss.ts';
 import { playerColor, targetSet } from '../game/rules.ts';
 import { S, flags, isGame, regionView, view } from '../state.ts';
 import { hex, mixc, type RGB } from '../util.ts';
@@ -114,12 +115,12 @@ function ensureVec() {
     VEC = { terr, prov, coast };
     realmKey = '';
   }
-  const G = S.G, byReg = regionView(), game = isGame() && !byReg, key = byReg ? 'r' + T.map((t) => t.region).join() : game ? 'g' + G!.owner.join() : 'e' + T.map((t) => t.region).join();
+  const G = S.G, byReg = regionView(), game = isGame() && !byReg, key = byReg ? 'r' + T.map((t) => t.region).join() : game ? 'g' + T.map((_, t) => besitzerSicht(t)).join() : 'e' + T.map((t) => t.region).join();
   if (key !== realmKey) {
     realmKey = key;
     const realm = new Int16Array(T.length);
     for (let t = 0; t < T.length; t++) {
-      const r = game ? G!.owner[t] : T[t]!.region;
+      const r = game ? besitzerSicht(t) : T[t]!.region;
       realm[t] = r == null ? -1 : r;
     }
     const ids = new Int16Array(N);
@@ -223,6 +224,9 @@ export function drawVec() {
       C.stroke(V.terr[t]!);
       C.strokeStyle = '#fff';
       C.lineWidth = 2.4 / s;
+      // Angreifer mit durchgezogenem, Ziel mit gestricheltem Rand
+      if (t === s2 && isGame()) C.setLineDash([9 / s, 6 / s]);
       C.stroke(V.terr[t]!);
+      C.setLineDash([]);
     }
 }

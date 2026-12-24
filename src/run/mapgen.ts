@@ -4,7 +4,7 @@ import { genWorld } from '../core/worldgen.ts';
 import { S, alive, opt, regMembers } from '../state.ts';
 import type { Project } from '../types.ts';
 import { rng, shuffle } from '../util.ts';
-import { FACTION_NAMES, TWO_FACTIONS_FROM, isBoss } from './data.ts';
+import { FACTION_NAMES, TWO_FACTIONS_FROM, actOf, isBoss } from './data.ts';
 import type { Aufstellung } from './aufstellung.ts';
 import type { RegionGoal, Run, Terrain } from './types.ts';
 
@@ -111,7 +111,7 @@ function makeLayout(run: Run): Layout {
 
 /** Aufstellung aus der Vorschau, damit das Gefecht die Karte nicht noch einmal berechnen muss */
 let ready: { key: string; L: Layout } | null = null;
-const layoutKey = (run: Run) => `${run.seed}:${run.n}:${run.length}`;
+const layoutKey = (run: Run) => `${run.seed}:${run.n}:${run.length}:${run.bosses[actOf(run.n, run.length)] ?? ''}`;
 
 /** Karte und Aufstellung für den Beginn des Gefechts; setzt S.P. */
 export function battleLayout(run: Run) {

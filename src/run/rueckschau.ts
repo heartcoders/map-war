@@ -26,7 +26,7 @@ const armeen = (n: number) => `${n} ${n === 1 ? 'Armee' : 'Armeen'}`;
 /** Aufzählung: „A, B und C“ */
 export const liste = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} und ${a[a.length - 1]}` : (a[0] ?? ''));
 /** Name mit Artikel im 4. Fall: „die Sturmmark“, „den Salzbund“, „Haus Vorrn“ */
-export const akkusativ = (n: string) => n.replace(/^Die /, 'die ').replace(/^Der /, 'den ').replace(/^Freie /, 'die Freien ');
+export const akkusativ = (n: string) => n.replace(/^Die /, 'die ').replace(/^Der /, 'den ').replace(/^Das /, 'das ').replace(/^Freie /, 'die Freien ');
 const beob = (art: BeobArt, m: string, t: number[], anteil = 1): Beobachtung => ({ art, m, t, w: RUECK_GEWICHT[art] * Math.min(1, anteil) });
 
 const steht = (R: Report, s: Stand) => s.o[R.head.hauptstadt] === DU;

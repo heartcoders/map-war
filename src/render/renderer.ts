@@ -3,9 +3,11 @@ import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { spaeherZiele } from '../game/ai.ts';
 import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget, welleChance } from '../run/battle.ts';
+import { bekannteThrone, besitzerSicht, gesehen, moeglicheOrte } from '../run/boss.ts';
 import { WELLE_CHANCE, buildingOf } from '../run/data.ts';
 import { LOOK } from '../look.ts';
-import { INS, S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
+import { S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
+import type { BossId } from '../run/types.ts';
 import type { Ev } from '../types.ts';
 import { clamp, hex, mixc, reduced, type RGB } from '../util.ts';
 import { stepCam, vis } from './camera.ts';
@@ -21,13 +23,14 @@ const FX: FxText[] = [];
 const POP: Record<number, number> = {};
 
 export function fx(o: FxText) {
-  if (reduced) return;
+  // Was im Nebel geschieht, bleibt verborgen; Ringe sind Ansagen
+  if (reduced || (o.type === 'txt' && S.G && S.P?.adj[o.t] && !gesehen(o.t))) return;
   o.t0 = performance.now();
   FX.push(o);
   flags.dirty = true;
 }
 export function pop(t: number) {
-  if (!reduced) {
+  if (!reduced && (!S.G || !S.P?.adj[t] || gesehen(t))) {
     POP[t] = performance.now();
     flags.dirty = true;
   }
@@ -97,7 +100,7 @@ export const markNames = () => {
 };
 
 /* Armee-Marker: Wappenschild */
-function marker(X: number, Y: number, n: number, col: string, st: '' | 'sel' | 'tgt', sc: number, own: number) {
+function marker(X: number, Y: number, n: number | '?', col: string, st: '' | 'sel' | 'tgt', sc: number, own: number) {
   const C = R.C, tx = String(n);
   C.save();
   C.translate(X, Y);
@@ -327,10 +330,12 @@ function regionNames(Sx: (t: number) => [number, number], MK: number) {
     namePosS = view.s;
     namePos = [];
   }
+  // Krone oder Thron stehen über dem Abzeichen
+  const hoch = (t: number) => t === B.capital || bekannteThrone().includes(t) || moeglicheOrte().includes(t);
   // Belegt: Abzeichen (mit Krone und Bau) und alles, was schon beschriftet ist
   const used: Box[] = [...LBL as Box[], ...alive().map((t): Box => {
     const [x, y] = Sx(t);
-    return [x - 15 * MK, y - (t === B.capital ? 34 : 17) * MK, 41 * MK, (t === B.capital ? 53 : 36) * MK];
+    return [x - 15 * MK, y - (hoch(t) ? 36 : 17) * MK, 41 * MK, (hoch(t) ? 55 : 36) * MK];
   })];
   if (z) used.push([z.left, z.top, 200, z.bottom - z.top]);
   P.R.forEach((r, i) => {
@@ -377,6 +382,7 @@ function planArrows(Sx: (t: number) => [number, number]) {
   for (const pl of G.battle!.plans) {
     const to = planTarget(pl);
     if (to < 0) continue;
+    if (!gesehen(pl.from)) continue;
     const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to);
     taper(ax, ay, bx, by, mixc(hex(playerColor(pl.p)), 0.35, 255), true, G.owner[to] === ME ? 15 : 9);
   }
@@ -470,9 +476,56 @@ function torch(x: number, y: number, MK: number, k: number) {
   C.stroke();
 }
 
-/** Kronenfeldzug: Hauptstadt, angekündigte Wellen, Unruhe und Sturmschild. */
+/** Farbe des Throns je Boss */
+const THRON_COL = { kriegsherr: '#d8402f', nebelkoenig: '#6f8fb8', zwillinge: '#8a5bc4' };
+
+/** Thron eines Bosses über dem Armee-Abzeichen, daneben sein Zeichen: Schwert, Nebelschwaden oder die Nummer des Zwillings. Ein möglicher Ort im Nebel ist gestrichelt mit Fragezeichen. */
+function thron(x: number, y: number, MK: number, id: BossId, nr: number, vielleicht = false, gefallen = false) {
+  const C = R.C, s = 9.5 * MK, col = THRON_COL[id];
+  y -= 26 * MK;
+  C.beginPath();
+  for (const [i, [px, py]] of ([[-0.72, 1], [-0.72, -0.75], [-0.35, -0.3], [0, -1.05], [0.35, -0.3], [0.72, -0.75], [0.72, 1], [0.4, 1], [0.4, 0.7], [-0.4, 0.7], [-0.4, 1]] as const).entries()) C[i ? 'lineTo' : 'moveTo'](x + px * s, y + py * s);
+  C.closePath();
+  C.lineJoin = 'round';
+  C.strokeStyle = LOOK.ink;
+  C.lineWidth = 3.4;
+  C.stroke();
+  C.globalAlpha = vielleicht ? 0.55 : gefallen ? 0.3 : 1;
+  C.fillStyle = col;
+  C.fill();
+  C.globalAlpha = 1;
+  if (vielleicht) C.setLineDash([3, 2.4]);
+  C.lineWidth = 1.5;
+  C.strokeStyle = '#ffe08a';
+  C.stroke();
+  C.setLineDash([]);
+  if (vielleicht || id === 'zwillinge') {
+    C.font = `700 ${11.5 * MK}px ${LOOK.font}`;
+    C.textAlign = 'center';
+    C.textBaseline = 'middle';
+    C.fillStyle = '#fff';
+    C.fillText(vielleicht ? '?' : String(nr), x, y + 0.2 * s);
+    return;
+  }
+  C.beginPath();
+  if (id === 'kriegsherr') {
+    C.moveTo(x, y - s * 0.35);
+    C.lineTo(x, y + s * 0.55);
+    C.moveTo(x - s * 0.32, y + s * 0.22);
+    C.lineTo(x + s * 0.32, y + s * 0.22);
+  } else
+    for (const k of [0, 0.35]) {
+      C.moveTo(x - s * 0.45, y + s * (0.08 + k));
+      C.quadraticCurveTo(x - s * 0.2, y + s * (k - 0.12), x, y + s * (0.08 + k));
+      C.quadraticCurveTo(x + s * 0.2, y + s * (0.28 + k), x + s * 0.45, y + s * (0.08 + k));
+    }
+  C.strokeStyle = '#fff';
+  C.stroke();
+}
+
+/** Kronenfeldzug: Hauptstadt, Throne, angekündigte Wellen, Unruhe und Sturmschild. */
 function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
-  const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('zoom')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
+  const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('side')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
   LBL.length = 0;
   zoomBox = zr && zr.width ? { left: zr.left - cr.left, top: zr.top - cr.top, bottom: zr.bottom - cr.top } : null;
   if (!reduced && !G.over && (B.waves.length || B.unrest.length)) flags.ambient = true;
@@ -501,6 +554,19 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     for (const pl of B.plans) {
       const to = planTarget(pl);
       if (to < 0) continue;
+      if (!gesehen(pl.from)) {
+        // Aus dem Nebel: nur das Ziel, gestrichelt umrandet
+        const [x, y] = Sx(to);
+        C.setLineDash([4 * MK, 4 * MK]);
+        C.strokeStyle = '#ffb3a6';
+        C.lineWidth = 2.6;
+        C.beginPath();
+        C.arc(x, y, 25 * MK, 0, 7);
+        C.stroke();
+        C.setLineDash([]);
+        label('Ausfall hierher', x, below(to, y), MK, '#ffb3a6');
+        continue;
+      }
       const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to), hit = G.owner[to] === ME, dx = bx - ax, dy = by - ay, bend = Math.min(0.11, 35 / Math.max(1, Math.hypot(dx, dy)));
       label(`${hit ? 'Angriff' : 'Marsch'} ${planSize(pl)}`, (ax + bx) / 2 - dy * bend, (ay + by) / 2 + dx * bend, MK, hit ? '#ffb3a6' : '#f0e6cd');
     }
@@ -570,6 +636,16 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     }
     C.globalAlpha = 1;
   });
+  if (B.bossId) {
+    for (const t of moeglicheOrte()) thron(...Sx(t), MK, B.bossId, 0, true);
+    for (const t of bekannteThrone()) thron(...Sx(t), MK, B.bossId, B.throne!.indexOf(t) + 1);
+    // Zwillingskönige: der gefallene Thron, blass, mit der Frist
+    if (B.gefallen && !G.over) {
+      const { t, bis } = B.gefallen, [x, y] = Sx(t);
+      thron(x, y, MK, B.bossId, B.throne!.indexOf(t) + 1, false, true);
+      label(`Frist: Runde ${bis}`, x, below(t, y), MK, '#d9c2ff');
+    }
+  }
   if (regionView()) regionNames(Sx, MK);
   if (G.owner[B.capital] === 0) {
     const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;
@@ -676,9 +752,9 @@ export function draw(now: number) {
   if (game && G!.battle) regionMarks(now);
   if (game && G!.battle && !G!.over) planArrows(Sx);
   if (game) {
-    if (G!.sel >= 0 && G!.tgt >= 0 && !G!.move) {
+    if (G!.sel >= 0 && G!.tgt >= 0 && !G!.move && gesehen(G!.sel) && gesehen(G!.tgt)) {
       const [ax, ay] = Sx(G!.sel), [bx, by] = Sx(G!.tgt);
-      taper(ax, ay, bx, by, [236, 206, 130], true, 12);
+      taper(ax, ay, bx, by, [236, 206, 130], true, 5);
     }
     for (const t of alive()) {
       const [x, y] = Sx(t);
@@ -691,7 +767,8 @@ export function draw(now: number) {
           flags.dirty = true;
         } else delete POP[t];
       }
-      marker(x, y, G!.armies[t]!, playerColor(G!.owner[t]!), t === G!.sel ? 'sel' : t === G!.tgt ? 'tgt' : '', sc, G!.owner[t]!);
+      if (gesehen(t)) marker(x, y, G!.armies[t]!, playerColor(G!.owner[t]!), t === G!.sel ? 'sel' : t === G!.tgt ? 'tgt' : '', sc, G!.owner[t]!);
+      else marker(x, y, '?', playerColor(besitzerSicht(t)), '', 0.85, 0);
     }
     if (G!.battle) battleMarks(Sx, MK, tm);
     // Mehrere Texte auf demselben Gebiet stapeln, statt sie übereinander zu zeichnen
@@ -738,12 +815,6 @@ export function draw(now: number) {
     C.stroke();
     C.setLineDash([]);
   }
-  if (R.callT >= 0 && P.T[R.callT]) {
-    const c = document.getElementById('call')!, x = view.x + P.T[R.callT]!.lx * view.s, y = view.y + P.T[R.callT]!.ly * view.s;
-    const hw = c.offsetWidth / 2 + 8;
-    c.style.left = clamp(x, hw, Math.max(hw, w - hw)) + 'px';
-    c.style.top = Math.max(INS.it + 40, y - 26 * MK) + 'px';
-  }
   if (S.G?.battle) unblock(w);
   holeLabels();
 }
@@ -760,8 +831,8 @@ function holeLabels() {
 
 /** Im Gefecht: Meldungen ausblenden, solange sie das gewählte oder erklärte Gebiet verdecken. */
 function unblock(w: number) {
-  const G = S.G!, P = S.P!, info = document.getElementById('info') as (HTMLElement & { about: number }) | null;
-  const f = info && !info.hidden && info.about >= 0 ? info.about : G.tgt >= 0 ? G.tgt : G.sel;
+  const G = S.G!, P = S.P!, f0 = S.info.offen ? S.info.t : -1;
+  const f = f0 >= 0 ? f0 : G.tgt >= 0 ? G.tgt : G.sel;
   const T = f >= 0 ? P.T[f] : null, x = T ? view.x + T.lx * view.s : -1e4, y = T ? view.y + T.ly * view.s : -1e4, r = 30 * R.MK;
   for (const id of ['feed', 'toast']) {
     const el = document.getElementById(id);

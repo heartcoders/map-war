@@ -9,6 +9,7 @@ import { screen } from './dock.ts';
 import { icon, type IconName } from './icons.ts';
 import { bus } from '../bus.ts';
 import { openOrders, openRelics } from './run.ts';
+import { nebel } from '../run/boss.ts';
 import { kriegsgold } from '../run/battle.ts';
 import { relicSlots } from '../run/run.ts';
 
@@ -45,7 +46,7 @@ export class KkTopbar extends DockedElement {
           ['coin', kriegsgold(), 'Gold'],
           ['scroll', S.run!.orders.length, 'Befehle'],
           ['star', `${S.run!.relics.length}/${relicSlots(S.run!)}`, 'Relikte'],
-          ['round', `${Math.min(G.turn, B.limit)}/${B.limit}`, 'Zug'],
+          B.limit ? ['round', `${Math.min(G.turn, B.limit)}/${B.limit}`, 'Zug'] : ['round', G.turn, 'Runde'],
         ]
       : [
           ['terr', terrOf(w).length, 'Gebiete'],
@@ -63,7 +64,7 @@ export class KkTopbar extends DockedElement {
             aria-label=${p.name}
             @click=${() => A.playerInfo(i)}
           >
-            <span>${terrOf(i).length}</span>
+            <span>${i !== w && nebel() ? '?' : terrOf(i).length}</span>
           </button>`,
         )}
       </div>

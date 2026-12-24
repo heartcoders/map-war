@@ -84,19 +84,44 @@ export const NEUTRAL_STEP = 4;
 /** Startbesatzung der KI je Gebiet: AI_START + AI_START_PER_N · Gefecht (mal Schwierigkeit) */
 export const AI_START = 1;
 export const AI_START_PER_N = 0.2;
+/** Scheidet eine Fraktion aus, bekommt die stärkste übrige so viel mehr Nachschub je Zug */
+export const AI_NACHRUECKEN = 1;
 /** Mindest-Nachschub einer KI-Fraktion pro Zug (vor der Schwierigkeit) */
 export const AI_INCOME_MIN = 4;
 /** Einstieg: Mindest-Nachschub beginnt in Gefecht 1 bei AI_INCOME_MIN_START und steigt je Gefecht um 1 bis AI_INCOME_MIN */
 export const AI_INCOME_MIN_START = 1;
-/** Stapel des Bosses: BOSS_BASE + BOSS_PER_N · Gefecht (Konzept: 40 Armeen in Gefecht 10) */
-export const BOSS_BASE = 20;
-export const BOSS_PER_N = 2;
+/** Verteidigung auf dem Thron eines Bosses */
+export const THRON_DEF = 1;
+/** Verliert der Boss so viele Armeen bei Angriffen auf dich, verliert sein Thron 1 … */
+export const THRON_BLUTET_JE = 3;
+/** … aber nie unter diese Besatzung */
+export const THRON_MIN = 3;
+/** Ab so vielen Armeen über der Besatzung rückt der Boss aus dem Thron aus */
+export const AUSFALL_MIN = 6;
+/** Kriegsherr: ab dieser Siegchance gegen seinen Thron kehrt der Stapel um */
+export const UMKEHR_AB = 0.4;
+/** Zwillingskönige: so viele deiner Züge bleiben nach dem ersten Thron für den zweiten */
+export const ZWILLING_ZUEGE = 1;
+/** Zwillingskönige: Anteil der Startbesatzung, mit dem ein gefallener Thron wieder besetzt wird */
+export const ZWILLING_RUECKKEHR = 0.5;
+/** Nebelkönig: so viele mögliche Orte hat sein Thron */
+export const NEBEL_ORTE = 3;
+/** Zorn: ab dieser Runde wächst der Boss, in ihr um 1 Armee, in jeder weiteren um 1 mehr */
+export const ZORN_AB = 6;
+/** Bossgefechte: nur in den ersten Runden bis hier gibt es Gold aus Beute, Land und Besatzungssold */
+export const BOSS_GOLD_BIS = 6;
+/** Bossgefechte ohne Zuglimit: alle so viele Runden droht höchstens ein Ereignis */
+export const BOSS_EREIGNIS_ALLE = 3;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
 export const AI_CAPITAL_BIAS = 4;
 /** Angreifen: Zuschlag auf die Wertung deiner Hauptstadt, wenn der Angriff sich lohnt (Wertung = Übermacht als Verhältnis plus Regionswert) */
 export const AI_CAPITAL_LUST = 2;
 /** Angreifen: Fraktionen wählen zufällig unter Zielen, die höchstens diesen Anteil schlechter sind als das beste */
 export const AI_ZIEL_STREUUNG = 0.25;
+/** Fraktionen greifen erst ab dieser echten Siegchance an … */
+export const AI_ANGRIFF_AB = 0.55;
+/** … und brechen einen laufenden Angriff darunter ab */
+export const AI_ABBRUCH_UNTER = 0.3;
 /** Schonrunde: so viele Runden lang greift niemand deine Hauptstadt an */
 export const CAPITAL_GRACE_ROUNDS = 1;
 /** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */
@@ -151,12 +176,19 @@ export const REBEL_ARMIES = 2;
 /** So viele Gebiete zählen nicht für den Landbonus … */
 export const NACH_LAND_AB = 3;
 /** … und je so viele weitere bringen +1 Nachschub */
-export const NACH_LAND_JE = 2;
+export const NACH_LAND_JE = 3;
 
 /** Söldner: Preis des ersten im Gefecht, Aufschlag für jeden weiteren und Höchstzahl je Runde */
 export const SOELDNER_PREIS = 3;
 export const SOELDNER_PLUS = 1;
 export const SOELDNER_MAX = 3;
+
+/* ---------- Hinweise im Gefecht ---------- */
+
+/** Bedienhinweise stehen nur bis zu diesem Gefecht von selbst da … */
+export const HINWEIS_BIS = 1;
+/** … danach erst nach so langer Pause ohne Eingabe (ms) */
+export const HINWEIS_NACH_MS = 8000;
 
 /* ---------- Gold im Gefecht ---------- */
 
@@ -164,16 +196,23 @@ export const SOELDNER_MAX = 3;
 export const SOLD_BASE = 1;
 export const SOLD_PER_N = 0.2;
 
-/** Gold je gehaltenem Gebiet, einmal am Gefechtsende */
-export const LAND_GOLD = 1;
+/** So viele gehaltene Gebiete bringen am Gefechtsende zusammen 1 Gold */
+export const LAND_JE_GOLD = 2;
+/** Gold je gehaltenem Gebiet, einmal am Gefechtsende (halbe Goldstücke verfallen) */
+export const LAND_GOLD = 1 / LAND_JE_GOLD;
 /** Gold je Punkt Steuern zu Beginn eines Gefechts */
 export const TAX_GOLD = 1;
 /** Beute je Eroberung (vor Brandschatzer und Kriegskasse) */
 export const LOOT_GOLD = 1;
 /** Besatzungssold: Gold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört */
 export const OCCUPY_GOLD = 1;
+/** Höchstens so viel Besatzungssold je Gefecht */
+export const OCCUPY_MAX = 4;
 /** Brandschatzer: Beute je Stufe */
 export const BRAND_GOLD = 3;
+
+/** Gebietsgold in Worten: „1 Gold je Gebiet“ oder „3 Gold je 2 Gebiete“ */
+export const landRate = (g: number) => (g % 1 ? `${+(g * LAND_JE_GOLD).toFixed(2)} Gold je ${LAND_JE_GOLD} Gebiete` : `${g} Gold je Gebiet`);
 
 const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angriff: 0, verteidigung: 0, beweglichkeit: 2, glueck: 0, steuern: 1, ...o });
 
@@ -183,8 +222,8 @@ export const VOELKER: Volk[] = [
     playable: true, stats: base({ heer: 8, steuern: 0 }), promoExtra: 1,
   },
   {
-    id: 'stein', name: 'Steinvolk', genus: 'n', staerke: '+2 Verteidigung, Festungen in Bergen', schwaeche: 'Verschieben nur 1 Gebiet weit', stil: 'Igel: halten, kontern',
-    playable: true, stats: base({ verteidigung: 2, beweglichkeit: 1 }), bergDef: 1,
+    id: 'stein', name: 'Steinvolk', genus: 'n', staerke: '+1 Verteidigung, in Bergen noch +1', schwaeche: 'Verschieben nur 1 Gebiet weit', stil: 'Igel: halten, kontern',
+    playable: true, stats: base({ verteidigung: 1, beweglichkeit: 1 }), bergDef: 1,
   },
   { id: 'steppe', name: 'Steppenreiter', genus: 'pl', staerke: 'Angriff nach Verschieben erlaubt, +1 Angriff im Flachland', schwaeche: '−1 Verteidigung überall', stil: 'schnelle Vorstöße', playable: false, stats: base() },
   { id: 'asche', name: 'Aschenhorde', genus: 'f', staerke: '+50 % Nachschub', schwaeche: 'Verteidiger würfeln mit nur 1 Würfel', stil: 'Masse, Druck, Verluste egal', playable: true, stats: base(), nachMul: 1.5, defDice: 1 },
@@ -264,6 +303,9 @@ export const HELDENLIED_CAP = [5, 8, 12] as const;
 /** Todesmut: Nachteil Heeresgröße */
 export const TODESMUT_HEER = -2;
 
+/** Schwere Rüstung: Jeder Punkt Beweglichkeit, der sich nicht mehr abziehen lässt, kostet stattdessen so viel Heeresgröße */
+export const BEWEG_ERSATZ_HEER = 2;
+
 export const RELICS: RelicDef[] = [
   { id: 'trommel', name: 'Kriegstrommel', rarity: 0, text: '+1 Nachschub', mods: { stats: { nachschub: 1 } } },
   { id: 'rekruten', name: 'Rekrutenliste', rarity: 0, text: '+3 Heeresgröße', mods: { stats: { heer: 3 } } },
@@ -273,8 +315,8 @@ export const RELICS: RelicDef[] = [
   { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold', haken: '−1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
   { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung', haken: '−1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
   {
-    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen',
-    tt: (t) => ({ text: t > 1 ? `+${LAND_GOLD * t} Gold je gehaltenem Gebiet am Gefechtsende` : `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen' }),
+    id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `${landRate(2 * LAND_GOLD)} am Gefechtsende statt ${landRate(LAND_GOLD)}`, haken: 'keine Grundbeute bei Eroberungen',
+    tt: (t) => ({ text: `${landRate((1 + t) * LAND_GOLD)} am Gefechtsende statt ${landRate(LAND_GOLD)}`, haken: 'keine Grundbeute bei Eroberungen' }),
     mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
   },
   {
@@ -314,10 +356,19 @@ export function relicText(id: string, t = 1) {
   return r.tt ? r.tt(t) : { text: sc(r.text)!, haken: sc(r.haken) };
 }
 
+/* ---------- Obergrenze der Verteidigung ---------- */
+
+/** Von allen Verteidigungsboni zusammen wirken höchstens so viele Punkte je Wurf … */
+export const DEF_MAX = 3;
+/** … und höchstens so viele auf einem Würfel; der Rest verfällt */
+export const DEF_MAX_WUERFEL = 2;
+
 /* ---------- Bauten ---------- */
 
 /** Plätze für Bauten */
 export const BUILDING_SLOTS = 3;
+/** Verteidigung deiner Hauptstadt */
+export const HAUPTSTADT_DEF = 1;
 /** Festung: zusätzliche Verteidigung im Gebiet */
 export const FESTUNG_DEF = 2;
 /** Mine: Gold am Gefechtsende, wenn das Gebiet noch dir gehört */
@@ -373,10 +424,22 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', schwer: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', gold: 0 },
 };
 
-export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; mission: string }> = {
+/** Bosse. rule, konter und ziel passen je in eine Zeile, genau steht in der Detailansicht. spieler: Name auf der Karte, wenn der andere eine Mehrzahl ist, heer: Stapel, der ausrückt, thron: Besatzung je Thron, beides als Grundwert und Zuwachs je Gefecht */
+export const BOSSES: Record<BossId, { name: string; spieler?: string; rule: string; genau: string; konter: string; ziel: string; heer: [number, number]; thron: [number, number] }> = {
   kriegsherr: {
-    name: 'Der Kriegsherr', rule: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', konter: 'ausweichen, Nachschubwege abschneiden',
-    mission: 'Vernichte den Stapel des Kriegsherrn bis zum Zuglimit',
+    name: 'Der Kriegsherr', rule: 'Sein riesiger Stapel zieht zu deiner Hauptstadt', konter: 'Weich aus, nimm seinen schwachen Thron',
+    genau: 'Der Stapel sagt jeden Schritt eine Runde vorher an. Bedrohst du seinen Thron, kann er umkehren.',
+    ziel: 'Erobere seinen Thron', heer: [20, 2], thron: [4, 0.4],
+  },
+  nebelkoenig: {
+    name: 'Der Nebelkönig', rule: 'Du siehst nur Land, das an deins grenzt', konter: 'Breite dich früh aus, das lichtet den Nebel',
+    genau: 'Besitzer und Armeen der übrigen Karte sind verborgen. Der Thron steht an einem von drei markierten Orten. Besitzt du ein Gebiet daneben, siehst du, ob er es ist.',
+    ziel: 'Finde und erobere seinen Thron', heer: [0, 0], thron: [10, 1],
+  },
+  zwillinge: {
+    name: 'Die Zwillingskönige', spieler: 'Das Zwillingsheer', rule: 'Zwei Throne, die kurz nacheinander fallen müssen', konter: 'Stell zuerst vor beiden Armeen bereit',
+    genau: 'Nach dem ersten Thron muss der zweite bis zum Ende deines nächsten Zuges fallen. Sonst wird der erste mit halber Besatzung wieder besetzt, und deine Armeen dort weichen zurück.',
+    ziel: 'Erobere beide Throne', heer: [0, 0], thron: [8, 0.6],
   },
 };
 
