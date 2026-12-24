@@ -7,6 +7,7 @@
  *
  *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu] [--merkmal beritten]
+ *   --boss kriegsherr|nebelkoenig|zwillinge: immer dieser Boss; ohne Angabe wie im Spiel ausgelost
  *   --alt: der Bot spielt wie vor dem Umbau und nutzt neue Regeln nicht (Vergleich)
  *   bun scripts/sim.ts --paare [--seeds 200]
  *   bun scripts/sim.ts --missionen [--seeds 200] [--bot region]
@@ -24,6 +25,9 @@
  *   bis zum Boss von Akt 1 und markiert starke Ausreißer gegenüber dem Durchschnitt aller Paare.
  * --missionen spielt mit jedem spielbaren Volk jede Mission in den Gefechten 1–4 und 6–9 (gleiche Seeds) und vergleicht ihren Wert:
  *   Gold aus Gefecht und Mission plus Befehlskarte und Relikt zum Shoppreis; eine Niederlage zählt 0, weil der Run endet.
+ * Bossgefechte: beide Bots halter und region ziehen auf bekannte Throne oder mögliche Orte zu, greifen sie nach echter Siegchance an und
+ *   verteidigen die Hauptstadt gegen den angesagten Stapel, wenn das Aussicht hat. Sie nutzen nur, was ein Mensch sieht.
+ *   Nach 40 Runden bricht die Simulation ab und zählt das; im Spiel gibt es keine Grenze.
  * --proc k verteilt die Seeds auf k Prozesse (gleiches Ergebnis, nur schneller); --from s beginnt bei Seed s.
  * „Hauptst. R1/R2“: Anteil der Gefechte, in denen die Hauptstadt in dieser Runde fällt.
  * „Je Gefecht“ (immer am Ende): verlorene Gebiete nach Ursache, abgewehrte Wellen, Angriffe auf dich, Runde des Hauptstadtverlusts,
@@ -34,14 +38,15 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance, zugLimit } from '../src/run/battle.ts';
-import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
+import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, siegChance, startBattle, welleChance, zugLimit } from '../src/run/battle.ts';
+import { bekannteThrone, moeglicheOrte, throne } from '../src/run/boss.ts';
+import { BOSSES, BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
 import { distFrom, previewRegion } from '../src/run/mapgen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
 import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, landTarget, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
-import type { MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
+import type { BossId, MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
@@ -148,10 +153,106 @@ function soeldnerBot(need: number) {
 /** Land holen: Zuschlag für jedes Ziel, solange die Mission Land braucht oder der Landbonus in der nächsten Runde noch zählt */
 const landZug = () => (ALT ? 0 : S.G!.turn < zugLimit() || (S.G!.battle!.mission.id === 'landnahme' && !missionDone()) ? 0.5 : 0);
 
+/* ---------- Bossgefecht: beide Bots suchen den Thron und verteidigen die Hauptstadt, wenn es sich lohnt ---------- */
+
+/** Ab dieser Siegchance greift der Bot einen Thron an, ein Gebiet auf dem Weg dorthin oder anderes Land */
+const THRON_AB = 0.5, WEG_AB = 0.6, LAND_AB = 0.75;
+/** Hauptstadt verteidigen: gewünschte Chance, und darunter lohnt es sich nicht mehr */
+const HALTE_ZIEL = 0.65, HALTE_AB = 0.35;
+
+/** Was der Bot vom Boss weiß: bekannte Throne, sonst die möglichen Orte */
+const bossZiele = () => (bekannteThrone().length ? bekannteThrone() : moeglicheOrte());
+/** Schritte von jedem Gebiet zum nächsten Ziel */
+const wege = (Z: number[]) => {
+  const D = Z.map((t) => distFrom(S.P!, t));
+  return S.P!.T.map((_, t) => Math.min(...D.map((d) => d[t]!)));
+};
+/** Bester eigener Angriff auf t mit seiner Siegchance */
+function besterAngriff(t: number) {
+  const G = S.G!, L = S.P!.adj[t]!.filter((v) => G.owner[v] === ME && G.armies[v]! > 1).map((v) => ({ v, p: siegChance(v, t) }));
+  return L.length ? L.reduce((x, y) => (y.p > x.p ? y : x)) : { v: -1, p: 0 };
+}
+/** So viele Armeen braucht die Hauptstadt noch, damit sie den angesagten Angriff des Bosses hält; 0, wenn es sich nicht lohnt oder nichts droht */
+function wehrBedarf(left: number) {
+  const G = S.G!, B = G.battle!, cap = B.capital, pl = B.plans.find((x) => planTarget(x) === cap);
+  if (!pl) return 0;
+  const vor = G.armies[cap]!, halt = (k: number) => {
+    G.armies[cap] = vor + k;
+    const p = 1 - siegChance(pl.from, cap);
+    G.armies[cap] = vor;
+    return p;
+  };
+  if (halt(left) < HALTE_AB) return 0;
+  for (let k = 0; k < left; k++) if (halt(k) >= HALTE_ZIEL) return k;
+  return left;
+}
+
+/** Zwillingskönige: Darf der erste Thron t fallen? Nur, wenn der andere danach in Reichweite ist. */
+function zwillingBereit(t: number) {
+  const G = S.G!, u = throne().find((x) => x !== t);
+  if (u === undefined) return true;
+  if (besterAngriff(u).p >= THRON_AB) return true;
+  // Oder der Stapel zieht nach dem ersten Thron weiter: nah genug und mit Reserve für beide
+  return distFrom(S.P!, t)[u]! <= 2 && Math.max(...S.P!.adj[t]!.filter((v) => G.owner[v] === ME).map((v) => G.armies[v]!)) > 1.6 * (G.armies[t]! + G.armies[u]!);
+}
+
+async function bossZug() {
+  const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME);
+  G.fast = true;
+  let halten = Math.max(0, wehrBedarf(G.left));
+  soeldnerBot(halten);
+  halten = Math.max(halten, Math.min(Math.ceil(G.left / 2), Math.max(0, reserve(cap) + 1 - G.armies[cap]!) * +!B.plans.some((x) => planTarget(x) === cap)));
+  let left = G.left;
+  const setze = (t: number, k: number) => ((G.armies[t]! += k), (left -= k));
+  setze(cap, Math.min(left, halten));
+  for (const t of B.waves) if (G.owner[t] === ME) setze(t, Array.from({ length: Math.min(left, WEHR_MAX) + 1 }, (_, i) => i).find((i) => welleChance(t, G.armies[t]! + i) >= WEHR_AB) ?? 0);
+  // Der Rest zum stärksten Stapel, der dem Ziel am nächsten ist; bei zwei Thronen dorthin, wo noch zu wenig steht
+  const front = () => {
+    const Z = bossZiele(), offen = Z.length > 1 && !moeglicheOrte().length ? Z.filter((t) => besterAngriff(t).p < THRON_AB) : Z, w = wege(offen.length ? offen : Z);
+    return own().sort((x, y) => w[x]! * 4 - G.armies[x]! - (w[y]! * 4 - G.armies[y]!))[0]!;
+  };
+  if (left > 0) setze(front(), left);
+  G.left = 0;
+  G.phase = 'attack';
+  const bleibt = (t: number) => (t === cap ? Math.max(reserve(cap), B.plans.some((x) => planTarget(x) === cap) && halten ? G.armies[cap]! - 1 : 0) : 0);
+  for (let it = 0; it < 60; it++) {
+    const Z = bossZiele(), T = bekannteThrone(), w = wege(Z);
+    let best: [number, number, number] | null = null;
+    for (const a of own()) {
+      if (G.armies[a]! - 1 - bleibt(a) < 1) continue;
+      for (const d of P.adj[a]!) {
+        if (G.owner[d] === ME || !attackable(d)) continue;
+        const p = siegChance(a, d), thron = T.includes(d), nah = w[d]! < w[a]!;
+        if (p < (thron ? THRON_AB : nah ? WEG_AB : LAND_AB) || (thron && T.length > 1 && !zwillingBereit(d))) continue;
+        const s = p + (thron ? 10 : nah ? 3 - w[d]! * 0.2 : 0) + G.armies[a]! * 0.01;
+        if (!best || s > best[2]) best = [a, d, s];
+      }
+    }
+    if (!best) break;
+    const [a, d] = best;
+    let won = false;
+    while (!won && !G.over && G.armies[a]! - 1 > bleibt(a) && siegChance(a, d) > 0.25) won = await animRoll(a, d, 0);
+    if (G.over) return;
+    if (won && G.move) applyMove(Math.max(G.move.min, G.move.max - bleibt(a)));
+  }
+  G.phase = 'fortify';
+  // Stapel ohne Ziel nebenan rücken zum Ziel auf
+  const w = wege(bossZiele()), hinten = own().filter((t) => t !== cap && G.armies[t]! > 1).sort((x, y) => (G.armies[y]! - 1) * w[y]! - (G.armies[x]! - 1) * w[x]!);
+  for (const t of hinten) {
+    const to = [...reach(t, ME, moveDepth(ME))].filter((v) => w[v]! < w[t]!).sort((x, y) => w[x]! - w[y]! || G.armies[y]! - G.armies[x]!)[0];
+    if (to === undefined) continue;
+    G.armies[to]! += G.armies[t]! - 1;
+    G.armies[t] = 1;
+    if (--B.moves <= 0) break;
+  }
+  endTurn();
+}
+
 /** Wellen abwehren: ab dieser Chance und mit höchstens so vielen zusätzlichen Armeen */
 const WEHR_AB = 0.5, WEHR_MAX = 4;
 
 async function botTurn() {
+  if (S.G!.battle!.boss >= 0) return bossZug();
   const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME);
   G.fast = true;
   if (!ALT) soeldnerBot(reserve(cap) + 1 - G.armies[cap]!);
@@ -235,6 +336,7 @@ function fair() {
   const meine = ev.filter((e) => e.k === 'welle' && e.p === ME), nach = Array.from({ length: B.limit || BOSS_RUNDEN }, () => 0);
   for (const e of ev) if (e.k === 'nachschub' && e.p === ME) nach[e.r - 1] = e.d!.summe as number;
   return {
+    boss: B.bossId, runde: G.turn, an: res?.outcome === 'sieg' ? '' : G.owner[B.capital] === B.boss ? 'Boss' : G.owner[B.capital] === B.horde ? 'Welle' : 'Fraktion',
     n: B.n, mission: B.mission.id, outcome: B.outcome!, gold: (res?.earned ?? 0) + (res?.bonus ?? 0) + (res?.sold ?? 0), bonus: res?.bonus ?? 0, relikt: res?.relic ?? '',
     ware: (res?.relic ? priceOf(B.n, 'relic', relicOf(res.relic).rarity) : 0) + (res?.order ? priceOf(B.n, 'order', orderOf(res.order).rarity) : 0),
     cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, zugLimit(B)), swaps: k / alive().length, nach,
@@ -245,6 +347,23 @@ function fair() {
   };
 }
 type Fair = ReturnType<typeof fair>;
+
+/** So viele Bossgefechte erreichten BOSS_RUNDEN, die technische Grenze der Simulation */
+let zuLang = 0;
+/** --boss erzwingt für beide Akte diesen Boss, sonst wird er wie im Spiel ausgelost */
+const BOSS = arg('boss', '') as BossId | '';
+if (BOSS && !BOSSES[BOSS]) throw new Error(`Boss ${BOSS} gibt es nicht`);
+
+/** Kennzahlen je Boss und Akt */
+function bossTabelle(F: Fair[]) {
+  const L = F.filter((x) => x.boss);
+  if (!L.length) return;
+  console.log('\nBoss            | Gefecht | Gefechte | Siege | Runden im Schnitt (Sieg) | längstes | verloren an Boss / Fraktion / Welle');
+  for (const id of Object.keys(BOSSES) as BossId[]) for (const n of [...new Set(L.map((x) => x.n))].sort((a, b) => a - b)) {
+    const r = L.filter((x) => x.boss === id && x.n === n), w = r.filter((x) => !x.an), mw = (X: Fair[]) => (X.length ? X.reduce((a, x) => a + x.runde, 0) / X.length : 0).toFixed(1), an = (k: string) => pct(r.filter((x) => x.an === k).length, r.length).trim();
+    if (r.length) console.log(`${id.padEnd(15)} | ${String(n).padStart(7)} | ${String(r.length).padStart(8)} | ${pct(w.length, r.length)} | ${`${mw(r)} (${mw(w)})`.padStart(24)} | ${String(Math.max(...r.map((x) => x.runde))).padStart(8)} | ${an('Boss')} / ${an('Fraktion')} / ${an('Welle')}`);
+  }
+}
 
 /** Gefecht starten und mit dem Bot zu Ende spielen; false bei Abbruch (Zeitlimit). */
 async function fight() {
@@ -258,6 +377,7 @@ async function fight() {
   }
   const t0 = Date.now();
   while (!G.over) {
+    if (G.battle!.boss >= 0 && G.turn > BOSS_RUNDEN) return ++zuLang && false;
     if (Date.now() - t0 > 20000) return false;
     if (BOT !== 'ki' && G.cur === ME && G.phase === 'reinforce' && !G.busy) await botTurn();
     else {
@@ -286,6 +406,7 @@ async function play(n: number, seed: number, MISSION: MissionId | '' = arg('miss
   const run = (S.run = newRun(seed));
   start(run, rng(seed));
   run.n = n;
+  if (BOSS) run.bosses = [BOSS, BOSS];
   // Beförderungen der bisherigen Gefechte, zufällig gewählt
   if (PROMO)
     for (let i = 1; i < n; i++) {
@@ -368,6 +489,7 @@ async function playRun(seed: number, bis = Infinity): Promise<RunOut> {
   setProfil(PROFIL === 'neu' ? neuesProfil() : allesFrei());
   const r = rng(seed * 104729 + 3), run = (S.run = newRun(seed));
   start(run, r);
+  if (BOSS) run.bosses = [BOSS, BOSS];
   const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false, fair: [] };
   for (;;) {
     out.reached = run.n;
@@ -474,10 +596,11 @@ if (process.argv.includes('--run')) {
   const parts = await spread(async () => {
     const out: RunOut[] = [];
     for (let s = FROM; s < FROM + SEEDS; s++) out.push(await playRun(s));
-    return { runs: out, trig: { ...TRIG }, owned: { ...OWNED } };
+    return { zuLang, runs: out, trig: { ...TRIG }, owned: { ...OWNED } };
   });
   if (RAW) await raw(parts[0]);
   for (const o of [TRIG, OWNED]) for (const k of Object.keys(o)) delete o[k];
+  zuLang = parts.reduce((a, p) => a + p.zuLang, 0);
   for (const p of parts) runs.push(...p.runs), add(TRIG, p.trig), add(OWNED, p.owned);
   const ok = runs.filter((x) => !x.stuck), N = ok.length, act1 = actRange(0, RUN_LENGTH)[1], fairs = ok.flatMap((x) => x.fair);
   const reach = (n: number) => ok.filter((x) => x.reached >= n).length;
@@ -502,9 +625,11 @@ if (process.argv.includes('--run')) {
     ['Hauptstadt fällt in Runde 2 (je Gefecht)', pct1(fairs.filter((f) => f.cap === 2).length, fairs.length)],
     ['Besitzerwechsel je Gebiet', avg(fairs.map((f) => ({ g: f.swaps }))).toFixed(2).padStart(6)],
     ['Abbrüche', String(runs.length - N).padStart(6)],
+    [`  davon Bossgefechte über ${BOSS_RUNDEN} Runden`, String(zuLang).padStart(6)],
   ];
   for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
   details(fairs);
+  bossTabelle(fairs);
   console.log('\nRelikte und Bauten: in wie vielen Runs gekauft, Auslöser gesamt');
   for (const id of [...new Set([...Object.keys(OWNED), ...Object.keys(TRIG)])].sort()) console.log(`${id.padEnd(14)} ${String(OWNED[id] || 0).padStart(5)} Runs ${String(TRIG[id] || 0).padStart(7)} Auslöser`);
   Math.random = realRandom;
@@ -535,6 +660,7 @@ for (const n of NS) {
   );
 }
 details(all.map((x) => x.fair));
+bossTabelle(all.map((x) => x.fair));
 console.log('\nKronen: Erfolg je Mission und angezeigter Schwierigkeit');
 for (const id of [...new Set(all.map((x) => x.mission))].sort())
   console.log(`${id.padEnd(10)} ${[1, 2, 3].map((k) => { const r = all.filter((x) => x.mission === id && x.kronen === k); return `${k}: ${pct(r.filter((x) => x.outcome === 'sieg').length, r.length)} von ${String(r.length).padStart(4)}`; }).join(' · ')}`);
