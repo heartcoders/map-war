@@ -1,16 +1,13 @@
 import { html, type TemplateResult } from 'lit';
 import { BUILDINGS, CLASS_NAMES, GENERALS, MERKMALE, PROFIL_NAMES, RARITY_NAMES, RELICS, VOELKER } from '../run/data.ts';
-import { fortschritt, istFrei, profil, unlockOf } from '../run/profil.ts';
+import { istFrei, profil, unlockOf } from '../run/profil.ts';
 import type { Lohn, ProfilKey, Unlock } from '../run/types.ts';
 import { openDetail, type DetailRef } from './detail.ts';
 import { icon } from './icons.ts';
 import { act, openModal } from './modal.ts';
+import { zielBalken } from './ziel.ts';
 
 /* ---------- Kodex: alles, was es im Kronenfeldzug gibt, und wie man Gesperrtes bekommt ---------- */
-
-/** Fortschrittsbalken einer Freischaltung, z. B. „Eroberungen 18/25“ */
-export const zielBalken = (u: Unlock) =>
-  html`<span class="ziel"><small>${fortschritt(u)}</small><i style="--v:${Math.min(1, profil().werte[u.key] / u.n)}"></i></span>`;
 
 /** Gesperrter Eintrag: Name, Bedingung und Fortschritt */
 const gesperrt = (name: string, u: Unlock) =>

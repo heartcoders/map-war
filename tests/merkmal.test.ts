@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { applyRoll, fortify } from '../src/game/rules.ts';
 import { ME, announceUnrest, finishBattle, modRoll, onBeginTurn, onConquer, onEndTurn, onRound, preAttack, standDef, startBattle } from '../src/run/battle.ts';
 import { BERITTEN_HEER, BUILDING_SLOTS, LOOT_GOLD, MERKMALE, PAARE, RELIC_SLOTS, UNLOCKS, VOELKER, merkmalOf, paarErlaubt, paarName, volkOf } from '../src/run/data.ts';
-import { allesFrei, behalten, istFrei, lohnName, neuesProfil, profil, pruefen, setProfil } from '../src/run/profil.ts';
+import { detailInfo } from '../src/run/info.ts';
+import { allesFrei, behalten, istFrei, neuesProfil, profil, pruefen, setProfil } from '../src/run/profil.ts';
 import { reportText } from '../src/run/report.ts';
 import { buildingSlots, canBuy, chooseMission, choosePaar, chooseVolk, eff, migrateRun, newRun, relicSlots, rollPaare, settle, statParts } from '../src/run/run.ts';
 import type { MerkmalId, Run, VolkId } from '../src/run/types.ts';
@@ -213,7 +214,7 @@ describe('Merkmale: Angebote vor dem Run', () => {
     pruefen(p);
     setProfil(p);
     expect(MERKMALE.every((m) => istFrei('merkmal', m.id))).toBe(true);
-    for (const u of UNLOCKS) for (const l of u.lohn) expect(lohnName(`${l.art}:${l.id}`)).toBeTruthy();
+    for (const u of UNLOCKS) for (const l of u.lohn) expect(detailInfo({ kind: l.art, id: l.id }).name).toBeTruthy();
   });
 });
 

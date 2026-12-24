@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { diceCount } from '../src/game/rules.ts';
 import { ME, defDice, finishBattle, onConquer, onRound, startBattle, underdog } from '../src/run/battle.ts';
 import { BUILDINGS, RARITY_FROM, RELICS, UNLOCKS, VOELKER } from '../src/run/data.ts';
+import { ART_NAMES, detailInfo } from '../src/run/info.ts';
 import { DEFEKT_KEY, PROFIL_KEY, allesFrei, behalten, fortschritt, istFrei, leseProfil, lohnKey, naechste, neuesProfil, profil, pruefen, setProfil, zaehleGefecht, zaehleStart } from '../src/run/profil.ts';
 import { chooseMission, chooseVolk, eff, newRun, rollShop, settle, shopPool, statParts } from '../src/run/run.ts';
 import type { Outcome, ProfilKey, Rarity, Run, VolkId } from '../src/run/types.ts';
@@ -225,5 +226,34 @@ describe('Aschenhorde', () => {
     const w = B.rep!.ev.find((e) => e.k === 'welle')!, K = w.d!.kaempfe as { raw: number[] }[];
     expect(K.length).toBeGreaterThan(0);
     expect(K.every((k) => k.raw.length === 1)).toBe(true);
+  });
+});
+
+describe('Texte zu Freischaltungen', () => {
+  test('alles Freischaltbare hat Art, Name, Wirkung und Detailansicht', () => {
+    for (const u of UNLOCKS)
+      for (const l of u.lohn) {
+        const i = detailInfo({ kind: l.art, id: l.id });
+        expect(ART_NAMES[l.art]).toBeTruthy();
+        expect(i.name).toBeTruthy();
+        expect(i.text.length).toBeGreaterThan(5);
+        // Völker und Merkmale: Nachteil statt Seltenheit; Relikte: jede Stufe mit Text
+        if (l.art === 'volk' || l.art === 'merkmal') expect([i.rarity, !!i.haken]).toEqual([undefined, true]);
+        else expect(i.rarity).toBeGreaterThanOrEqual(0);
+        if (l.art === 'relic') {
+          expect(i.stufen).toHaveLength(3);
+          expect(i.stufen[0]).toStartWith(i.text);
+          expect(new Set(i.stufen).size).toBe(3);
+        }
+      }
+    expect(detailInfo({ kind: 'building', id: 'festung' }).text).toStartWith('+2 Verteidigung in diesem Gebiet');
+  });
+
+  test('der Verlauf merkt sich die Mission', () => {
+    const run = newRun(5);
+    chooseVolk(run, 'stein');
+    chooseMission(run, 0);
+    settle(run, 'teil', 3, false, rng(1));
+    expect(run.history[0]).toMatchObject({ n: 1, outcome: 'teil', mission: run.mission!.id });
   });
 });

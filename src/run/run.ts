@@ -243,7 +243,7 @@ export function settle(run: Run, outcome: Outcome, earned: number, missionDone: 
   run.gold += earned + bonus + sold;
   const res: BattleResult = { outcome, earned, bonus, sold, missionDone, relic, ...(order ? { order } : {}) };
   run.result = res;
-  run.history.push({ n: run.n, outcome, gold: earned + bonus + sold });
+  run.history.push({ n: run.n, outcome, gold: earned + bonus + sold, mission: m.id });
   run.stage = 'result';
   return res;
 }

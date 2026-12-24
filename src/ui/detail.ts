@@ -1,52 +1,44 @@
 import { html } from 'lit';
-import { BUILDING_RULE, CLASS_NAMES, RARITY_NAMES, RELIC_MAX_TIER, buildingOf, SET_BONUS, generalOf, orderOf, relicOf, relicText } from '../run/data.ts';
-import type { OfferKind } from '../run/types.ts';
+import { RARITY_NAMES } from '../run/data.ts';
+import { ART_NAMES, detailInfo, type DetailRef } from '../run/info.ts';
+import { istFrei, unlockOf } from '../run/profil.ts';
+import type { Lohn } from '../run/types.ts';
+import { zielBalken } from './ziel.ts';
 import { openModal } from './modal.ts';
 
-/** Was eine Detailansicht zeigt: Art, Id und Stufe (falls vorhanden) */
-export interface DetailRef {
-  kind: OfferKind;
-  id: string;
-  tier?: number;
-}
+export type { DetailRef } from '../run/info.ts';
 
-const KIND = { general: 'General', relic: 'Relikt', order: 'Befehlskarte', building: 'Bau' } as const;
 const ROMAN = ['I', 'II', 'III', 'IV'];
 
-/** Name, Seltenheit, Wirkung und Nachteil eines Belohnungsobjekts */
-export function detailInfo(d: DetailRef) {
-  if (d.kind === 'general') {
-    const g = generalOf(d.id), t = d.tier ?? 1;
-    return { name: g.name, rarity: g.rarity, sub: `Klasse ${CLASS_NAMES[g.cls]}`, text: g.text(t), haken: '', extra: `Set-Bonus ab 2 ${CLASS_NAMES[g.cls]}: ${SET_BONUS[g.cls].text}` };
-  }
-  if (d.kind === 'relic') {
-    const r = relicOf(d.id), x = relicText(d.id, d.tier ?? 1), nx = d.tier && d.tier < RELIC_MAX_TIER ? relicText(d.id, d.tier + 1) : null;
-    return { name: r.name, rarity: r.rarity, sub: '', text: x.text, haken: x.haken ?? '', extra: nx ? `Nächste Stufe: ${nx.text}${nx.haken ? `, ${nx.haken}` : ''}` : '' };
-  }
-  if (d.kind === 'building') {
-    const b = buildingOf(d.id);
-    return { name: b.name, rarity: b.rarity, sub: '', text: b.text, haken: '', extra: BUILDING_RULE };
-  }
-  const o = orderOf(d.id);
-  return { name: o.name, rarity: o.rarity, sub: 'einmalig im Gefecht einsetzbar', text: o.text, haken: '', extra: '' };
+/** Noch Gesperrtes: Bedingung und Fortschritt */
+function sperre(d: DetailRef) {
+  if (d.kind === 'general' || d.kind === 'order') return '';
+  const art: Lohn['art'] = d.kind, u = unlockOf(art, d.id);
+  return u && !istFrei(art, d.id) ? html`<div class="frei"><p><b>So bekommst du es:</b> ${u.text}.</p>${zielBalken(u)}</div>` : '';
 }
 
 /**
- * Gemeinsame Detailansicht für Generäle, Relikte, Befehlskarten und Bauten (Shop, Ergebnis, Heer).
- * back: danach dorthin zurück (z. B. in die Heeresübersicht).
+ * Gemeinsame Detailansicht für Generäle, Relikte, Befehlskarten, Bauten, Völker und Merkmale.
+ * back: danach dorthin zurück (z. B. in die Heeresübersicht). Sonst geht der Fokus dorthin zurück, wo er war.
  */
 export async function openDetail(d: DetailRef, back?: () => void) {
-  const i = detailInfo(d);
-  await openModal(
-    html`<div class="detail r${i.rarity}">
-      <small class="kind">${KIND[d.kind]} · ${RARITY_NAMES[i.rarity]}${d.tier ? ` · Stufe ${ROMAN[d.tier - 1]}` : ''}</small>
+  const i = detailInfo(d), vorher = document.activeElement as HTMLElement | null;
+  const zu = openModal(
+    html`<div class="detail r${i.rarity ?? ''}" role="dialog" aria-modal="true" aria-label=${i.name}>
+      <small class="kind">${ART_NAMES[d.kind]}${i.rarity === undefined ? '' : ` · ${RARITY_NAMES[i.rarity]}`}${d.tier ? ` · Stufe ${ROMAN[d.tier - 1]}` : ''}</small>
       <h3>${i.name}</h3>
       ${i.sub ? html`<p class="mute">${i.sub}</p>` : ''}
-      <p><b>Wirkung:</b> ${i.text}</p>
+      ${i.stufen.length
+        ? html`<p><b>Wirkung je Stufe:</b></p><ol class="stufen">${i.stufen.map((s, k) => html`<li><b>${ROMAN[k]}</b><span>${s}</span></li>`)}</ol>`
+        : html`<p><b>Wirkung:</b> ${i.text}</p>`}
       ${i.haken ? html`<p class="minus"><b>Nachteil:</b> ${i.haken}</p>` : ''}
       ${i.extra ? html`<p class="mute">${i.extra}</p>` : ''}
+      ${sperre(d)}
     </div>`,
     [back ? 'Zurück' : 'Schließen'],
+    true,
   );
-  back?.();
+  await zu;
+  if (back) back();
+  else if (vorher?.isConnected) vorher.focus({ preventScroll: true });
 }

@@ -11,9 +11,10 @@ import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
 import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
-import { LOHN_ARTEN, istFrei, lohnKey, lohnName, naechste } from '../run/profil.ts';
+import { ART_NAMES, detailInfo } from '../run/info.ts';
+import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
-import type { BattleResult, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
+import type { BattleRecord, BattleResult, Lohn, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
 import './minimap.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
@@ -23,8 +24,9 @@ import { screen } from './dock.ts';
 import { openDetail } from './detail.ts';
 import { logButtons } from './logexport.ts';
 import { icon } from './icons.ts';
-import { openKodex, zielBalken } from './kodex.ts';
+import { openKodex } from './kodex.ts';
 import { act, openModal } from './modal.ts';
+import { zielBalken } from './ziel.ts';
 
 /* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
 
@@ -575,24 +577,42 @@ function shopScreen(run: Run) {
   </div>`;
 }
 
+/** Eine Freischaltung zum Antippen: Art, Name und Wirkung; öffnet die Detailansicht */
+const lohnKnopf = (l: Lohn) => {
+  const i = detailInfo({ kind: l.art, id: l.id });
+  return html`<button class="lohn" @click=${() => openDetail({ kind: l.art, id: l.id })}>
+    <span><small>${ART_NAMES[l.art]}</small><b>${i.name}</b><em>${i.text}</em></span>${icon('next')}
+  </button>`;
+};
+
 /** Nach dem Run: neu Freigeschaltetes, dann die nächsten Ziele */
 function unlockBox(run: Run) {
   const neu = run.neu ?? [], L = naechste();
-  return html`${neu.length
-      ? html`<div class="neu">
-          <h2>Neu freigeschaltet</h2>
-          ${neu.map((k) => {
-            const art = k.split(':')[0] as keyof typeof LOHN_ARTEN;
-            return html`<p><small>${LOHN_ARTEN[art]}</small><b>${lohnName(k)}</b></p>`;
-          })}
-        </div>`
-      : ''}
+  return html`${neu.length ? html`<div class="neu"><h2>Neu freigeschaltet</h2>${neu.map((k) => lohnKnopf(lohnVon(k)))}</div>` : ''}
     ${L.length
       ? html`<div class="ziele">
           <h2>Nächste Ziele</h2>
-          ${L.map((u) => html`<div>${zielBalken(u)}<span>${u.lohn.filter((l) => !istFrei(l.art, l.id)).map((l) => `${LOHN_ARTEN[l.art]} ${lohnName(lohnKey(l))}`).join(' und ')}</span></div>`)}
+          ${L.map((u) => html`<div>${zielBalken(u)}${u.lohn.filter((l) => !istFrei(l.art, l.id)).map(lohnKnopf)}</div>`)}
         </div>`
       : ''}`;
+}
+
+/** Angetippter Kreis im Verlauf: Seed des Runs und Gefecht */
+let kreis = { seed: -1, n: 0 };
+const ZEICHEN = { sieg: '✓', teil: '½', niederlage: '✕' } as const;
+const AUSGANG = { sieg: 'Sieg', teil: 'Teilerfolg', niederlage: 'Niederlage' } as const;
+
+/** Verlauf des Feldzugs: Form und Zeichen zeigen den Ausgang, Antippen nennt Gefecht, Mission und Ergebnis. */
+function verlaufBox(run: Run) {
+  const an = kreis.seed === run.seed ? run.history.find((h) => h.n === kreis.n) : undefined;
+  const text = (h: BattleRecord) => `Gefecht ${h.n} · ${h.mission ? MISSIONS[h.mission].name : 'Mission unbekannt'} · ${AUSGANG[h.outcome]}, ${h.gold} Gold`;
+  return html`<div class="hist">
+      ${run.history.map((h) => html`<button class="h ${h.outcome}" aria-pressed=${an === h} aria-label=${text(h)} @click=${() => {
+        kreis = { seed: run.seed, n: an === h ? 0 : h.n };
+        bus.dock();
+      }}><span><b>${h.n}</b><i aria-hidden="true">${ZEICHEN[h.outcome]}</i></span></button>`)}
+    </div>
+    ${run.history.length ? html`<p class="histtext ${an ? '' : 'mute'}" aria-live="polite">${an ? text(an) : 'Tippe ein Gefecht an, um Mission und Ergebnis zu sehen.'}</p>` : ''}`;
 }
 
 function endScreen(run: Run, won: boolean) {
@@ -600,9 +620,7 @@ function endScreen(run: Run, won: boolean) {
   return html`<div class="rsheet">
     <h1>${won ? 'Die Krone ist dein!' : 'Der Feldzug ist vorbei'}</h1>
     <p class="mute">${paarName(run.volk, run.merkmal)}: ${run.history.length} ${run.history.length === 1 ? 'Gefecht' : 'Gefechte'}, ${wins} ${wins === 1 ? 'Sieg' : 'Siege'}, ${gold} Gold erbeutet.</p>
-    <div class="hist">
-      ${run.history.map((h) => html`<span class="h ${h.outcome}" title="Gefecht ${h.n}: ${OUT[h.outcome]}">${h.n}</span>`)}
-    </div>
+    ${verlaufBox(run)}
     ${unlockBox(run)}
     ${foot(html`<button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
       <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>`)}

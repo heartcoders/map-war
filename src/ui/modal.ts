@@ -5,15 +5,32 @@ import { LightElement } from './base.ts';
 export class KkModal extends LightElement {
   private body: TemplateResult | null = null;
   private btns: string[] = [];
+  private tasten = false;
   private resolve: ((i: number) => void) | null = null;
 
-  open(body: TemplateResult, btns: string[] = []) {
+  /** tasten: Fokus in den Dialog holen, Escape schließt */
+  open(body: TemplateResult, btns: string[] = [], tasten = false) {
     this.resolve?.(-1);
     this.body = body;
     this.btns = btns;
     this.hidden = false;
     this.requestUpdate();
+    this.tasten = tasten;
+    if (tasten) void this.updateComplete.then(() => this.querySelector<HTMLElement>('#mBtns button:last-child')?.focus({ preventScroll: true }));
     return new Promise<number>((r) => (this.resolve = r));
+  }
+
+  private taste = (e: KeyboardEvent) => {
+    if (!this.tasten || this.hidden) return;
+    // Der Dialog hat hier nur eine Schaltfläche: Tab bleibt darauf
+    if (e.key === 'Escape') this.close();
+    else if (e.key !== 'Tab') return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  override connectedCallback() {
+    super.connectedCallback();
+    this.addEventListener('keydown', this.taste);
   }
 
   close(i = -1) {
@@ -37,7 +54,7 @@ customElements.define('kk-modal', KkModal);
 
 let modalEl: KkModal | null = null;
 export const setModal = (m: KkModal) => (modalEl = m);
-export const openModal = (body: TemplateResult, btns: string[] = []) => modalEl!.open(body, btns);
+export const openModal = (body: TemplateResult, btns: string[] = [], tasten = false) => modalEl!.open(body, btns, tasten);
 export const closeModal = () => modalEl?.close();
 /** Klick-Handler für Schaltflächen im Dialog: erst schließen, dann ausführen. */
 export const act = (fn: () => unknown) => () => {

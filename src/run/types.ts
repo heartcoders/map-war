@@ -188,6 +188,8 @@ export interface BattleRecord {
   n: number;
   outcome: Outcome;
   gold: number;
+  /** Mission des Gefechts (fehlt in alten Spielständen) */
+  mission?: MissionId;
 }
 
 export interface BattleResult {
