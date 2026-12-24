@@ -4,6 +4,7 @@ import { ME, aiDiff, aiIncomeMin } from './battle.ts';
 import { KRONEN_AB, KRONEN_NAH, SIEGE_INCOME, TURN_LIMIT, isElite } from './data.ts';
 import { distFrom, type Layout } from './mapgen.ts';
 import { regMembers } from '../state.ts';
+import { missionRunden, sturmBesatzung } from './missionen.ts';
 import { eff } from './run.ts';
 import type { MissionOffer, Run } from './types.ts';
 
@@ -46,14 +47,17 @@ function belagerer(run: Run, P: Project, A: Aufstellung, L: Layout) {
 
 /** Last der Mission: nötige Armeen geteilt durch alles, was du im Gefecht aufstellen kannst */
 export function missionLast(run: Run, m: MissionOffer): number {
-  const e = eff(run), kraft = e.heer + e.nachschub * TURN_LIMIT;
+  const e = eff(run), kraft = e.heer + e.nachschub * (missionRunden(m.id) || TURN_LIMIT);
   return vorschau(run, (P, A, L) => {
     const mein = (t: number) => A.owner[t] === ME;
-    if (m.id === 'landnahme') return aufwand(P, A, L.mine, (t) => !mein(t), Math.max(0, (m.target ?? 0) - L.mine.length)) / kraft;
+    if (m.id === 'landnahme' || m.id === 'blitz') return aufwand(P, A, L.mine, (t) => !mein(t), Math.max(0, (m.target ?? 0) - L.mine.length)) / kraft;
     if (m.id === 'region') {
       const z = regMembers(m.region?.i ?? -1), fehlt = z.filter((t) => !mein(t));
       return aufwand(P, A, L.mine, (t) => fehlt.includes(t), fehlt.length) / kraft;
     }
+    const orte = m.orte?.map((o) => o.t) ?? [];
+    if (m.id === 'sturm') for (const t of orte) A.armies[t] = Math.max(A.armies[t]!, sturmBesatzung(run.n));
+    if (orte.length) return aufwand(P, A, L.mine, (t) => orte.includes(t), orte.length) / kraft;
     return belagerer(run, P, A, L) / kraft;
   });
 }

@@ -9,7 +9,7 @@ export type Terrain = 'flach' | 'wald' | 'berg';
 export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' | 'toten' | 'kueste';
 export type MerkmalId = 'beritten' | 'pluendernd' | 'tollkuehn' | 'wachsam' | 'verschanzt' | 'baumeisterlich';
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
-export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
+export type MissionId = 'halten' | 'landnahme' | 'region' | 'sturm' | 'blitz' | 'karawane' | 'schluessel' | 'boss';
 export type BossId = 'kriegsherr' | 'nebelkoenig' | 'zwillinge';
 /** Gegner-Boni ab Akt 2 */
 export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
@@ -170,14 +170,26 @@ export interface RegionGoal {
   own: number;
 }
 
+/** Markiertes Gebiet einer Mission, steht schon beim Angebot fest */
+export interface Ort {
+  t: number;
+  name: string;
+}
+
 export interface MissionOffer {
   id: MissionId;
   /** Schwierigkeit 1 bis 3 auf der Karte dieses Gefechts (fehlt in alten Spielständen) */
   kronen?: number;
-  /** Landnahme: geforderte Gebiete */
+  /** Landnahme und Blitzkrieg: geforderte Gebiete */
   target?: number;
   /** Region: Zielregion (fehlt in alten Spielständen) */
   region?: RegionGoal;
+  /** Markierte Gebiete: Hauptstadt einer Fraktion, Ziel der Karawane oder die Schlüsselorte */
+  orte?: Ort[];
+  /** Hauptstadtsturm: Name der Fraktion, der sie zu Beginn gehört */
+  wer?: string;
+  /** Karawane: Armeen, die mit ihr angekommen sind (steht erst nach dem Gefecht fest) */
+  ankunft?: number;
 }
 
 export interface PromoOption {
@@ -206,6 +218,13 @@ export interface BattleResult {
   relic?: string;
   /** Belohnung der Belagerung: Befehlskarte */
   order?: string;
+  /** Belohnung der Schlüsselorte: Bau und seine neue Stufe, oder Gold, wenn keiner mehr passt */
+  bau?: { id: string; tier: number };
+  bauGold?: number;
+  /** Belohnung des Blitzkriegs: Rabatt auf jeden Söldner im nächsten Gefecht */
+  rabatt?: number;
+  /** Belohnung des Hauptstadtsturms: der gewählte General */
+  general?: string;
   /** Grund einer Niederlage: Hauptstadt gefallen oder Pflichtmission verfehlt */
   reason?: 'hauptstadt' | 'pflicht';
   /** Aufschlüsselung des Golds aus dem Gefecht (fehlt in alten Spielständen) */
@@ -306,6 +325,10 @@ export interface Run {
   bosses: BossId[];
   /** Analyse-Logs der letzten Gefechte (fehlt in alten Spielständen) */
   logs?: Report[];
+  /** Belohnung des Hauptstadtsturms: diese Generäle stehen zur Wahl (fehlt in alten Spielständen) */
+  generalWahl?: string[] | null;
+  /** Blitzkrieg: Rabatt auf jeden Söldner im nächsten Gefecht (fehlt in alten Spielständen) */
+  rabatt?: number;
   /** In diesem Run freigeschaltet, als „art:id“ (fehlt in alten Spielständen) */
   neu?: string[];
 }
@@ -363,7 +386,7 @@ export interface RepHead {
 }
 
 /** Beobachtungen der Rückschau „Was auffiel“ */
-export type BeobArt = 'hauptstadt' | 'verlauf' | 'verpasst' | 'gewachsen' | 'ruhend' | 'wehr';
+export type BeobArt = 'hauptstadt' | 'verlauf' | 'verpasst' | 'gewachsen' | 'ruhend' | 'wehr' | 'ziel';
 export interface Beobachtung {
   art: BeobArt;
   /** Satz für das Ergebnis und das Log */
@@ -392,6 +415,8 @@ export interface RepEnd {
   summe: number;
   gold: number;
   relikt?: string;
+  /** Weitere Belohnungen in Worten (fehlt in alten Logs) */
+  lohn?: string[];
   /** Endstand: Besitzer und Armeen je Gebiet (fehlt in alten Logs) */
   besitzer?: number[];
   armeen?: number[];
@@ -414,6 +439,18 @@ export interface Plan {
   n: number;
 }
 
+/** Karawane der gleichnamigen Mission */
+export interface Karawane {
+  /** Gebiet, in dem sie steht */
+  t: number;
+  /** Schritte, die sie in diesem Zug noch ziehen kann */
+  schritte: number;
+  /** Schalter „Karawane zieht mit“ für das gerade gewählte Nachrücken oder Verlegen */
+  mit?: boolean;
+  /** Runde, in der ihr Gebiet fiel */
+  verloren?: number;
+}
+
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
 export interface Battle {
   n: number;
@@ -423,6 +460,13 @@ export interface Battle {
   mission: MissionOffer;
   /** Mission Region: Index der festen Zielregion, sonst -1 */
   region: number;
+  /** Runde, in der Hauptstadtsturm, Karawane oder Schlüsselorte erfüllt waren; das bleibt so bis zum Ende */
+  erfuellt?: number;
+  karawane?: Karawane;
+  /** Schlüsselorte: Punkte bisher */
+  punkte?: number;
+  /** Rabatt auf jeden Söldner in diesem Gefecht (Blitzkrieg davor) */
+  rabatt?: number;
   terrain: Terrain[];
   coast: boolean[];
   /** Spielerindex der Grenzhorden */

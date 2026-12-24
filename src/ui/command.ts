@@ -12,8 +12,9 @@ import { screen } from './dock.ts';
 import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, regionInfo, zeigeHinweis } from '../run/battle.ts';
-import { HINWEIS_NACH_MS } from '../run/data.ts';
+import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, zeigeHinweis } from '../run/battle.ts';
+import { HINWEIS_NACH_MS, KARAWANE_SCHRITTE } from '../run/data.ts';
+import { karawaneKann, karawaneMuede, missionInfo } from '../run/missionen.ts';
 import { bauName } from '../run/run.ts';
 import { type Seite, type Zeile, kampfZeile, sg } from '../run/anzeige.ts';
 
@@ -62,6 +63,17 @@ export class KkCommand extends DockedElement {
     super.disconnectedCallback();
     for (const e of ['pointerdown', 'keydown']) window.removeEventListener(e, this.eingabe, true);
     clearTimeout(this.uhr);
+  }
+  /** Schalter „Karawane zieht mit“ beim Nachrücken und Verlegen aus ihrem Gebiet; hat sie keine Schritte mehr, steht das statt des Schalters da. */
+  private karawane() {
+    const G = S.G!, k = G.battle?.karawane, [a, d] = G.move ? [G.move.a, G.move.d] : G.phase === 'fortify' ? [G.sel, G.tgt] : [-1, -1];
+    if (!k || G.over || G.players[G.cur]!.ai) return '';
+    if (karawaneMuede(a, d)) return html`<div class="hint">Karawane: in diesem Zug noch ${k.schritte} von ${KARAWANE_SCHRITTE} Gebieten</div>`;
+    if (!karawaneKann(a, d)) return '';
+    return html`<button class="pill karawane ${k.mit ? 'an' : ''}" role="switch" aria-checked=${!!k.mit} @click=${() => {
+      k.mit = !k.mit;
+      bus.dock();
+    }}>${icon('wagen')}Karawane zieht mit<i>${k.mit ? icon('check') : icon('x')}</i></button>`;
   }
   /** Mit jedem neuen Zug und jeder neuen Phase beginnt die Pause von vorn */
   protected override updated() {
@@ -134,7 +146,7 @@ export class KkCommand extends DockedElement {
     }
     // Höchstens eine Zeile, die Warnung zur letzten Runde geht vor
     const last = lastRound(), z = hint ? null : kampfZeile(), text = last || hint || (zeigeHinweis(this.pause) ? tipp : '');
-    return html`${z ? zeile(z, !!last) : text ? html`<div class="hint ${last ? 'last' : ''}">${text}</div>` : ''}<div class="deck">${L}${O}<div class="rechts">${extra}${Rt}</div></div>`;
+    return html`${this.karawane()}${z ? zeile(z, !!last) : text ? html`<div class="hint ${last ? 'last' : ''}">${text}</div>` : ''}<div class="deck">${L}${O}<div class="rechts">${extra}${Rt}</div></div>`;
   }
 }
 customElements.define('kk-command', KkCommand);
@@ -144,10 +156,11 @@ const WORD = { reinforce: 'Verstärken', attack: 'Angreifen', fortify: 'Verschie
 /** Phasentitel oben (#phase), blendet bei jedem Wechsel neu ein. */
 export class KkPhase extends DockedElement {
   private key = '';
-  /** Fehlende Gebiete der Zielregion auflisten und auf der Karte hervorheben */
+  /** Einzelheiten zur Mission zeigen und die Gebiete, auf die es ankommt, auf der Karte hervorheben */
   private showGoal = () => {
-    bus.info(-1, regionInfo());
+    bus.info(-1, missionInfo());
     highlightMissing(INFO_MS);
+    if (S.G!.battle!.mission.orte) bus.fit(true);
   };
   protected override render() {
     if (screen() !== 'game') {
@@ -157,7 +170,7 @@ export class KkPhase extends DockedElement {
     const G = S.G!, w = winner(), who = G.players[w >= 0 ? w : G.cur]!, B = G.battle;
     this.style.setProperty('--pc', playerColor(w >= 0 ? w : G.cur));
     return html`<small>${who.name}</small><b>${WORD[G.phase]}</b>${B
-        ? html`<em>${B.limit ? `Zug ${Math.min(G.turn, B.limit)}/${B.limit}` : `Runde ${G.turn}`} · ${B.region >= 0 ? html`<button class="goal" @click=${this.showGoal}>${missionProgress()}</button>` : missionProgress()}${B.boss >= 0 ? html` · ${zornText()}` : ''}</em>`
+        ? html`<em>${B.limit ? `Zug ${Math.min(G.turn, B.limit)}/${B.limit}` : `Runde ${G.turn}`} · ${B.boss < 0 ? html`<button class="goal" @click=${this.showGoal}>${missionProgress()}</button>` : missionProgress()}${B.boss >= 0 ? html` · ${zornText()}` : ''}</em>`
         : ''}`;
   }
   protected override updated() {

@@ -1,11 +1,12 @@
 import { bus, redraw } from '../bus.ts';
 import { PCOL } from '../look.ts';
 import { S, opt, regMembers } from '../state.ts';
-import { sleep } from '../util.ts';
+import { clamp, sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, logOrt, reach, rec, terrOf, trade } from './rules.ts';
 import { announceBoss, bleibt, bossMove, gesehen, istThron } from '../run/boss.ts';
 import { ME, attackable, belagert, inGrace, isFaction, siegChance, worthIt, zugLimit } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
+import { sturmZiel, zielGarnison, zielLust } from '../run/missionen.ts';
 import { prozent } from '../run/ereignisse.ts';
 import { relicTier } from '../run/run.ts';
 import { AI_ABBRUCH_UNTER, AI_ANGRIFF_AB, AI_BLOCK_AB, AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_GARNISON, AI_HAUPT_ANTEIL, AI_STAPEL_AB, AI_UEBERMACHT, AI_ZIEL_STREUUNG, SIEGE_LUST } from '../run/data.ts';
@@ -24,8 +25,10 @@ function regWant(e: number, p: number) {
 
 /** Stapel neben t, die p gefährlich werden: deine und die anderer Fraktionen. Der Boss zählt nicht, er zieht ohnehin zu deiner Hauptstadt. */
 const stapelNebenan = (t: number, p: number) => S.P!.adj[t]!.filter((v) => S.G!.owner[v] !== p && (S.G!.owner[v] === ME || isFaction(S.G!.owner[v]!)) && S.G!.armies[v]! >= AI_STAPEL_AB);
-/** So viele Armeen lässt p beim Abziehen in t zurück */
-export const garnison = (t: number, p: number) => (isFaction(p) && stapelNebenan(t, p).length ? AI_GARNISON : 1);
+/** So viele Armeen lässt p beim Abziehen in t zurück, in Gebieten, auf die es bei der Mission ankommt, mehr */
+export const garnison = (t: number, p: number) => Math.max(zielGarnison(t, p), isFaction(p) && stapelNebenan(t, p).length ? AI_GARNISON : 1);
+/** Hauptstadtsturm: die markierte Hauptstadt, wenn p sie hält, sonst -1. Sie wird aufgefüllt, aus ihr greift p nur an, wenn sonst nichts mehr p gehört. */
+const kern = (p: number) => (isFaction(p) && S.G!.owner[sturmZiel()] === p ? sturmZiel() : -1);
 
 /** f berechnen, als stünden k Armeen mehr auf t */
 function mitArmeen<T>(t: number, k: number, f: () => T): T {
@@ -72,7 +75,7 @@ function sperre(p: number, max: number): { t: number; k: number } | null {
 }
 
 /**
- * n Armeen Nachschub verteilen. Fraktionen im Kronenfeldzug: höchstens AI_HAUPT_ANTEIL an den Hauptstapel (oder erst an eine Sperre),
+ * n Armeen Nachschub verteilen. Fraktionen im Kronenfeldzug: erst die Besatzung einer markierten Hauptstadt auffüllen, dann höchstens AI_HAUPT_ANTEIL an den Hauptstapel (oder erst an eine Sperre),
  * der Rest füllt bedrohte Grenzen auf AI_GARNISON auf und geht dann dorthin, wo er am meisten hilft. Alle anderen: alles auf ein Gebiet.
  */
 export function aiVerteilung(p: number, n: number): [number, number][] {
@@ -81,15 +84,17 @@ export function aiVerteilung(p: number, n: number): [number, number][] {
   const plus = new Map<number, number>(), haupt = Math.max(1, Math.round(n * AI_HAUPT_ANTEIL)), gib = (t: number, k: number) => {
     if (k > 0) plus.set(t, (plus.get(t) ?? 0) + k), (G.armies[t]! += k), (n -= k);
   };
-  const vor = G.armies.slice(), sp = sperre(p, haupt);
+  const vor = G.armies.slice(), k0 = kern(p), voll = k0 < 0 ? 0 : clamp(zielGarnison(k0, p) - G.armies[k0]!, 0, haupt);
+  gib(k0, voll);
+  const sp = sperre(p, haupt - voll);
   if (sp) {
     rep('ki', `${who(p)} versperrt den Weg in ${P.T[sp.t]!.name} mit +${sp.k}`, p, { t: sp.t, n: sp.k });
     gib(sp.t, sp.k);
   }
-  const mehr = haupt - (sp?.k ?? 0), front = mehr ? aiReinforceTarget(p, mehr) : sp!.t;
+  const mehr = haupt - voll - (sp?.k ?? 0), front = mehr ? aiReinforceTarget(p, mehr) : (sp?.t ?? k0);
   gib(front, mehr);
-  const grenze = own.filter((t) => t !== front && t !== sp?.t && P.adj[t]!.some((v) => G.owner[v] !== p)), staerke = (t: number) => Math.max(0, ...stapelNebenan(t, p).map((v) => G.armies[v]!));
-  for (const t of grenze.filter(staerke).sort((x, y) => staerke(y) - staerke(x))) gib(t, Math.min(n, AI_GARNISON - G.armies[t]!));
+  const grenze = own.filter((t) => t !== front && t !== k0 && t !== sp?.t && P.adj[t]!.some((v) => G.owner[v] !== p)), staerke = (t: number) => Math.max(0, ...stapelNebenan(t, p).map((v) => G.armies[v]!));
+  for (const t of grenze.filter(staerke).sort((x, y) => staerke(y) - staerke(x))) gib(t, Math.min(n, Math.max(AI_GARNISON, zielGarnison(t, p)) - G.armies[t]!));
   if (n > 0) {
     // Der Rest dorthin, wo er die Gefahr am stärksten senkt; droht nirgends etwas, an die schwächste Grenze; ohne weitere Grenze bleibt er beim Hauptstapel
     const hilft = grenze.map((t) => ({ t, v: staerke(t) ? gefahr(t, p) - gefahr(t, p, n) : 0 })).sort((x, y) => y.v - x.v || G.armies[x.t]! - G.armies[y.t]!)[0];
@@ -139,11 +144,11 @@ function frontPick(p: number, k = 0) {
   const G = S.G!, P = S.P!, B = G.battle;
   if (!B || !isFaction(p)) return { t: -1, e: -1, s: 0 };
   let best = -1, to = -1, bs = -1e9;
-  const amDu = terrOf(p).filter((t) => P.adj[t]!.some((v) => G.owner[v] === ME)), sicher = amDu.filter((t) => !verloren(t, p, k) || willHauptstadt(t, k));
+  const amDu = terrOf(p).filter((t) => t !== kern(p) && P.adj[t]!.some((v) => G.owner[v] === ME)), sicher = amDu.filter((t) => !verloren(t, p, k) || willHauptstadt(t, k));
   for (const t of sicher.length ? sicher : amDu)
     for (const e of P.adj[t]!) {
       if (G.owner[e] !== ME) continue;
-      const s = G.armies[t]! - G.armies[e]! + (P.adj[B.capital]!.includes(t) ? AI_CAPITAL_BIAS + siegeLust() : 0) + Math.random() * 0.3;
+      const s = G.armies[t]! - G.armies[e]! + (P.adj[B.capital]!.includes(t) ? AI_CAPITAL_BIAS + siegeLust() : 0) + zielLust(e, p) + Math.random() * 0.3;
       if (s > bs) {
         bs = s;
         best = t;
@@ -160,12 +165,12 @@ export function aiReinforceTarget(p: number, k = 0) {
     rep('ki', `${who(p)} Durchbruch: ${T[front]!.name} ${G.armies[front]} → Ziel ${T[to]!.name}${to === G.battle!.capital ? ' (Hauptstadt)' : ''} ${G.armies[to]}, Wert ${dec(val)}`, p, { a: front, d: to, wert: val });
     return front;
   }
-  const G = S.G!, P = S.P!, own = terrOf(p);
+  const G = S.G!, P = S.P!, alle = terrOf(p), own = alle.length > 1 ? alle.filter((t) => t !== kern(p)) : alle;
   let best = own[0]!, bs = -1e9;
   for (const t of own)
     for (const e of P.adj[t]!) {
       if (G.owner[e] === p) continue;
-      const s = (G.armies[t]! - G.armies[e]!) * 0.25 + regWant(e, p) * 4 + Math.random() * 0.3;
+      const s = (G.armies[t]! - G.armies[e]!) * 0.25 + regWant(e, p) * 4 + zielLust(e, p) + Math.random() * 0.3;
       if (s > bs) {
         bs = s;
         best = t;
@@ -177,13 +182,16 @@ export function aiReinforceTarget(p: number, k = 0) {
 /** Lohnende Angriffe von p, der beste zuerst. Fraktionen urteilen nach der echten Siegchance; lohnt sich nichts, sammeln sie Armeen. Der Thron eines Bosses gehört dir: ihn greifen sie nie an. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
 export function attackTargets(p: number) {
   const G = S.G!, P = S.P!, fac = isFaction(p), out: { a: number; d: number; s: number }[] = [];
-  for (const t of terrOf(p)) {
-    if (G.armies[t]! < 2) continue;
+  const own = terrOf(p), k0 = kern(p);
+  for (const t of own) {
+    if (G.armies[t]! < 2 || (t === k0 && own.length > 1)) continue;
     for (const e of P.adj[t]!) {
       if (G.owner[e] === p || (fac && (inGrace(e) || istThron(e) || !!G.battle!.orte?.includes(e))) || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!;
+      // Letztes Gebiet ist die markierte Hauptstadt: nur mit dem, was über der Besatzung steht
+      if (t === k0 && G.armies[t]! - garnison(t, p) <= d) continue;
       if (fac ? siegChance(t, e) < AI_ANGRIFF_AB : !worthIt(a, d)) continue;
-      out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) });
+      out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) + zielLust(e, p) });
     }
   }
   return out.sort((x, y) => y.s - x.s);
@@ -212,12 +220,12 @@ export function aiAttackPick(p: number, r: () => number = Math.random): [number,
 export function aiFortify(p: number) {
   if (aiVersperren(p) || aiGather(p)) return;
   const G = S.G!, P = S.P!, own = terrOf(p), threat = (t: number) => P.adj[t]!.filter((v) => G.owner[v] !== p).reduce((s, v) => s + G.armies[v]!, 0);
-  const inner = own.filter((t) => G.armies[t]! > 1 && threat(t) === 0).sort((a, b) => G.armies[b]! - G.armies[a]!);
+  const bleibt = (t: number) => Math.max(1, zielGarnison(t, p)), inner = own.filter((t) => G.armies[t]! > bleibt(t) && threat(t) === 0).sort((a, b) => G.armies[b]! - G.armies[a]!);
   for (const t of inner) {
     const R = [...reach(t, p)].filter((v) => threat(v) > 0);
     if (!R.length) continue;
     R.sort((a, b) => threat(b) - G.armies[b]! - (threat(a) - G.armies[a]!));
-    verlege(p, t, R[0]!, G.armies[t]! - 1);
+    verlege(p, t, R[0]!, G.armies[t]! - bleibt(t));
     return;
   }
 }
@@ -270,7 +278,7 @@ export async function aiTurn() {
     if (!attackable(mv[1])) return false;
     if (fac && G.owner[mv[1]] === ME) log(`${pl.name} greift ${P.T[mv[1]]!.name} mit ${G.armies[mv[0]]! - 1} Armeen an`, false);
     // Rückt der Boss aus dem Thron aus, bleibt die Besatzung zurück
-    const rest = boss ? bleibt(mv[0]) : 1;
+    const rest = boss ? bleibt(mv[0]) : mv[0] === kern(p) ? garnison(mv[0], p) : 1;
     while (G.armies[mv[0]]! > rest && !won) {
       won = await animRoll(mv[0], mv[1], i < 3 ? Math.round(ms * 0.9) : Math.round(ms * 0.45));
       i++;

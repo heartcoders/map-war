@@ -4,16 +4,17 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, buildingTier, chooseMission, choosePaar, defHinweis, defMax, hakenText, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, buildingTier, chooseMission, choosePaar, defHinweis, defMax, hakenText, eff, leaveShop, missionFolge, missionLohn, promoZahl, generalPasst, waehleGeneral, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { ART_NAMES, detailInfo } from '../run/info.ts';
 import { istFrei, lohnVon, naechste } from '../run/profil.ts';
-import { repArchive } from '../run/report.ts';
+import { dec, repArchive } from '../run/report.ts';
+import { missionZiel } from '../run/missionen.ts';
 import type { BattleRecord, BattleResult, Lohn, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
 import './minimap.ts';
 import './payout.ts';
@@ -190,14 +191,9 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
   return { name: c.name, sub: 'einmalig', text: c.text };
 }
 
-function missionText(m: MissionOffer) {
-  const d = MISSIONS[m.id];
-  return d.ziel.replace('{n}', String(m.target ?? '')).replace('{r}', m.region?.name ?? 'die Zielregion');
-}
-
 /** Belohnung in Worten, z. B. „4 Gold und eine zufällige Befehlskarte“ */
 function lohnText(run: Run, m: MissionOffer) {
-  const l = missionLohn(run, m), L = [`${l.gold} Gold`, ...(l.befehl ? ['eine zufällige Befehlskarte'] : []), ...(l.relikt !== undefined ? [l.relikt > 1 ? 'ein episches Relikt' : 'ein seltenes Relikt'] : [])];
+  const l = missionLohn(run, m), je = dec(KARAWANE_GOLD * eff(run).goldMul), L = [...(m.id === 'karawane' ? [`${je} Gold je Armee, die mit ihr ankommt, höchstens ${l.gold}`] : l.gold ? [`${l.gold} Gold`] : []), ...(l.generaele ? [`einer von ${l.generaele} Generälen`] : []), ...(l.bau ? ['ein zufälliger Bau'] : []), ...(l.rabatt ? [`Söldner im nächsten Gefecht ${l.rabatt} Gold billiger`] : []), ...(l.befehl ? ['eine zufällige Befehlskarte'] : []), ...(l.relikt !== undefined ? [l.relikt > 1 ? 'ein episches Relikt' : 'ein seltenes Relikt'] : [])];
   return liste(L);
 }
 
@@ -431,7 +427,7 @@ function missionScreen(run: Run) {
             ${run.missions.map(
               (m, i) => html`<button class="rcard mission ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
                 <b>${MISSIONS[m.id].name}</b>
-                <span><small>Ziel</small>${missionText(m)}${m.region ? `: ${m.region.gebiete.join(', ')}. ${m.region.own} von ${m.region.gebiete.length} gehören dir schon` : ''}</span>
+                <span><small>Ziel</small>${missionZiel(m)}${m.region ? `: ${m.region.gebiete.join(', ')}. ${m.region.own} von ${m.region.gebiete.length} gehören dir schon` : ''}</span>
                 <span><small>Schwer, weil</small>${MISSIONS[m.id].schwer}</span>
                 <span class="plus"><small>Belohnung</small>${lohnText(run, m)}</span>
                 <span class="minus"><small>Folge</small>${missionFolge(run, m)}</span>
@@ -481,8 +477,38 @@ function payLines(r: BattleResult): PayLine[] {
   if (p) out.push({ label: 'Steuern', v: p.tax });
   for (const [label, v] of p?.extra ?? []) out.push({ label, v });
   out.push({ label: 'Missionsbonus', v: r.bonus });
-  out.push({ label: 'Summe', v: r.earned + sold + r.bonus, cls: 'sum' });
+  if (r.bauGold) out.push({ label: 'Alle Bauten auf höchster Stufe', v: r.bauGold });
+  out.push({ label: 'Summe', v: r.earned + sold + r.bonus + (r.bauGold ?? 0), cls: 'sum' });
   return out;
+}
+
+/** Belohnung des Hauptstadtsturms: einer von zwei Generälen. Sind alle Plätze belegt, geht dafür ein anderer. */
+function generalWahl(run: Run) {
+  const L = run.generalWahl;
+  if (!L) return '';
+  const nimm = async (i: number) => {
+    let sell = -1;
+    if (i >= 0 && !generalPasst(run, L[i]!)) {
+      sell = await openModal(
+        html`<h3>Alle Plätze für Generäle sind belegt</h3><p class="mute">Für ${generalOf(L[i]!).name} musst du einen General verkaufen.</p>`,
+        [...run.generals.map((g) => `${generalOf(g.id).name} ${ROMAN[g.tier - 1]} verkaufen`), 'Abbrechen'],
+      );
+      if (sell < 0 || sell >= run.generals.length) return;
+    }
+    waehleGeneral(run, i, sell);
+    upd();
+  };
+  return html`<div class="pending">
+    <p><b>Wähle deinen General.</b></p>
+    <div class="cards two">
+      ${L.map((id, i) => html`<div class="rcard offer ${RARITY_CLS[generalOf(id).rarity]}">
+        <button class="linkb" @click=${() => openDetail({ kind: 'general', id })}><b>${generalOf(id).name}</b></button>
+        <small>${CLASS_NAMES[generalOf(id).cls]}</small><span>${generalOf(id).text(1)}</span>
+        <button class="pri" @click=${() => nimm(i)}>Nehmen</button>
+      </div>`)}
+    </div>
+    <button class="tag rel" @click=${() => nimm(-1)}>Auslassen</button>
+  </div>`;
 }
 
 function resultScreen(run: Run) {
@@ -508,6 +534,9 @@ function resultScreen(run: Run) {
       <kk-payout .lines=${payLines(r)} key=${`${run.seed}:${run.n}:${r.outcome}`}></kk-payout>
       ${r.relic ? html`<div><span>Belohnung</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'relic', id: r.relic! }))}><b>${relicOf(r.relic).name}</b></button></div>` : ''}
       ${r.order ? html`<div><span>Befehlskarte</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'order', id: r.order! }))}><b>${orderOf(r.order).name}</b></button></div>` : ''}
+      ${r.bau ? html`<div><span>Bau</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'building', id: r.bau!.id, tier: r.bau!.tier }))}><b>${buildingOf(r.bau.id).name} ${ROMAN[r.bau.tier - 1]}</b></button></div>` : ''}
+      ${r.general ? html`<div><span>General</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'general', id: r.general! }))}><b>${generalOf(r.general).name}</b></button></div>` : ''}
+      ${r.rabatt ? html`<div><span>Söldner im nächsten Gefecht</span><b>${r.rabatt} Gold billiger</b></div>` : ''}
       <div class="sum"><span>Kasse</span><b>${run.gold}</b></div>
     </div>
     ${run.pending
@@ -521,8 +550,9 @@ function resultScreen(run: Run) {
           </div>
         </div>`
       : ''}
+    ${generalWahl(run)}
     <div class="row logrow">${logButtons()}</div>
-    ${foot(html`<button class="tbtn pri" ?disabled=${!!run.pending} @click=${next}>Weiter</button>`)}
+    ${foot(html`<button class="tbtn pri" ?disabled=${!!run.pending || !!run.generalWahl} @click=${next}>${run.generalWahl ? 'General wählen' : 'Weiter'}</button>`)}
   </div>`;
 }
 

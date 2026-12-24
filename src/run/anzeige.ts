@@ -2,6 +2,7 @@ import { winP } from '../game/rules.ts';
 import { S } from '../state.ts';
 import { ME, OBERGRENZE, defBoni, isFaction, kampfBoni, nextWaveSize, planSize, planTarget } from './battle.ts';
 import { gesehen, istThron } from './boss.ts';
+import { sturmDef } from './missionen.ts';
 import type { RollMod } from './report.ts';
 import { DEF_MAX, volkOf } from './data.ts';
 
@@ -81,7 +82,7 @@ export function boniZeilen(t: number): string[] {
     const k = kampfBoni(a, t);
     zeile(`Dein Angriff von ${S.P!.T[a]!.name}`, k.aB + k.top + k.all, k.mods, 'a');
   }
-  if (istThron(t)) zeile('Verteidigung', defBoni(t).dB, defBoni(t).mods, 'd');
+  if (istThron(t) || sturmDef(t)) zeile('Verteidigung', defBoni(t).dB, defBoni(t).mods, 'd');
   if (isFaction(G.owner[t]!) || G.owner[t] === G.battle!.boss) {
     const k = kampfBoni(t, -1);
     zeile('Angriff', k.aB, k.mods, 'a');

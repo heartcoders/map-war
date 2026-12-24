@@ -66,7 +66,7 @@ export const RUECK_FAKTOR = 2;
 /** So viele freie Armeen gelten als ungenutzt (frei: der Rest hält den sichtbaren Feinden nebenan stand) */
 export const RUECK_RUHEND = 5;
 /** Wie viel eine Beobachtung zählt, malgenommen mit dem Anteil an der Lücke, den sie erklärt */
-export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verlauf: 90, verpasst: 80, gewachsen: 50, ruhend: 40, wehr: 10 };
+export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verlauf: 90, verpasst: 80, gewachsen: 50, ruhend: 40, wehr: 10, ziel: 85 };
 
 /* ---------- Gegner ---------- */
 
@@ -415,9 +415,50 @@ export const SIEGE_LUST = 4;
  * Kronen (Schwierigkeit 1 bis 3): Last der Mission im Verhältnis zu deinen Armeen im ganzen Gefecht.
  * Bis zur ersten Schwelle eine Krone, bis zur zweiten zwei, darüber drei. Abgestimmt auf die Erfolgsquoten der Simulation (scripts/sim.ts).
  */
-export const KRONEN_AB: Record<'halten' | 'landnahme' | 'region', readonly [number, number]> = { halten: [2.6, 4], landnahme: [0.32, 0.5], region: [0.35, 0.6] };
+export const KRONEN_AB: Record<Exclude<MissionId, 'boss'>, readonly [number, number]> = {
+  halten: [2.6, 4], landnahme: [0.32, 0.5], region: [0.35, 0.6], sturm: [0.35, 0.6], blitz: [0.32, 0.5], karawane: [0.35, 0.6], schluessel: [0.35, 0.6],
+};
 /** Belagerung: Umkreis um die Hauptstadt (Schritte), in dem Fraktionsarmeen voll zählen; weiter weg zählen sie halb */
 export const KRONEN_NAH = 2;
+
+/** Hauptstadtsturm: Besatzung der markierten Hauptstadt STURM_BASIS + STURM_PER_N · Gefecht */
+export const STURM_BASIS = 4;
+export const STURM_PER_N = 1;
+/** Hauptstadtsturm: Verteidigung der markierten Hauptstadt */
+export const STURM_DEF = 1;
+/** Hauptstadtsturm: so viele Schritte liegt sie mindestens von deiner Hauptstadt weg */
+export const STURM_ABSTAND = 2;
+/** Hauptstadtsturm: Zuschlag für andere Fraktionen, die sie angreifen oder dafür verstärken */
+export const STURM_LUST = 2;
+/** Hauptstadtsturm: so viele verschiedene Generäle stehen als Belohnung zur Wahl */
+export const STURM_GENERAELE = 2;
+/** Blitzkrieg: letzte Runde des Gefechts */
+export const BLITZ_RUNDEN = 3;
+/** Blitzkrieg: geforderte Gebiete BLITZ_ZIEL + floor(Gefecht / BLITZ_ZIEL_JE) */
+export const BLITZ_ZIEL = 5;
+export const BLITZ_ZIEL_JE = 5;
+/** Blitzkrieg: so viel Gold weniger kostet jeder Söldner im nächsten Gefecht */
+export const BLITZ_RABATT = 1;
+/** Karawane: so viele Schritte liegt ihr Ziel mindestens von deiner Hauptstadt weg */
+export const KARAWANE_ABSTAND = 3;
+/** Karawane: höchstens so viele Schritte je Zug */
+export const KARAWANE_SCHRITTE = 2;
+/** Karawane: Gold je Armee, die mit ihr ankommt, und Höchstbetrag */
+export const KARAWANE_GOLD = 1;
+export const KARAWANE_GOLD_MAX = 12;
+/** Karawane: Zuschlag der Fraktionen für ihr Gebiet beim Angreifen und Verstärken */
+export const KARAWANE_LUST = 2;
+/** Schlüsselorte: so viele Orte, und Punkte bis zum Erfolg (1 je Ort zu Beginn deines Zuges) */
+export const SCHLUESSEL_ORTE = 2;
+export const SCHLUESSEL_PUNKTE = 5;
+/** Schlüsselorte: angestrebte Entfernung von deiner Hauptstadt (Schritte) */
+export const SCHLUESSEL_ABSTAND = 2;
+/** Schlüsselorte: Zuschlag der Fraktionen beim Angreifen und Verstärken, und Garnison, die sie dort halten */
+export const SCHLUESSEL_LUST = 1.5;
+export const SCHLUESSEL_GARNISON = 3;
+
+/** Missionen, deren Belohnung kein festes Gold ist */
+export const OHNE_GOLD: readonly MissionId[] = ['sturm', 'karawane', 'schluessel'];
 
 export interface MissionDef {
   id: MissionId;
@@ -433,6 +474,10 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
   halten: { id: 'halten', name: 'Belagerung', ziel: 'Hauptstadt bis zum Zuglimit halten', schwer: `alle Gegner zielen auf deine Hauptstadt und bekommen +${Math.round((SIEGE_INCOME - 1) * 100)} % Nachschub`, gold: 4 },
   landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', schwer: 'viel Land auf einmal halten, auch wo es dünn besetzt ist', gold: 10 },
   region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', schwer: 'jedes Gebiet der Region zählt, eins darf nicht fehlen', gold: 5 },
+  sturm: { id: 'sturm', name: 'Hauptstadtsturm', ziel: 'die feindliche Hauptstadt {o} erobern ({w})', schwer: 'starke Besatzung und befestigt, sie wird jede Runde aufgefüllt, und andere Fraktionen wollen sie auch', gold: 0 },
+  blitz: { id: 'blitz', name: 'Blitzkrieg', ziel: 'nach Runde {k} mindestens {n} Gebiete besitzen', schwer: `nur ${BLITZ_RUNDEN} Runden, und nach deinem letzten Zug greifen die Gegner noch einmal an`, gold: 8 },
+  karawane: { id: 'karawane', name: 'Karawane', ziel: 'die Karawane von deiner Hauptstadt nach {o} bringen', schwer: `sie zieht höchstens ${KARAWANE_SCHRITTE} Gebiete je Zug mit deinen Armeen, und die Fraktionen jagen sie`, gold: 0 },
+  schluessel: { id: 'schluessel', name: 'Schlüsselorte', ziel: '{p} Punkte sammeln: 1 je Ort ({o}), den du zu Beginn deines Zuges hältst', schwer: 'einer allein reicht nicht, und die Fraktionen wollen beide Orte', gold: 0 },
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', schwer: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', gold: 0 },
 };
 

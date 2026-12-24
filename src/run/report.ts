@@ -5,6 +5,7 @@ import {
   actOf, CLASS_NAMES, generalOf, landRate, merkmalOf, orderOf, relicOf, SET_BONUS, volkOf,
 } from './data.ts';
 import { goalTiles, missing, zugLimit } from './battle.ts';
+import { karawaneOrt, missionZiel, schluessel, sturmZiel } from './missionen.ts';
 import { istThron } from './boss.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
 import { rueckschau } from './rueckschau.ts';
@@ -64,7 +65,7 @@ export function repStart(gseed: number, gold: number): Report {
 /** Mission in Zahlen */
 const ziel = (): RepHead['ziel'] => {
   const m = S.G!.battle!.mission;
-  return { id: m.id, ...(m.id === 'landnahme' ? { anzahl: m.target ?? 0 } : m.id === 'region' ? { gebiete: goalTiles() } : {}) };
+  return { id: m.id, ...(m.id === 'landnahme' || m.id === 'blitz' ? { anzahl: m.target ?? 0 } : m.orte ? { gebiete: m.orte.map((o) => o.t) } : m.id === 'region' ? { gebiete: goalTiles() } : {}) };
 };
 
 /** Mission mit genauem Ziel */
@@ -73,7 +74,7 @@ function missionGoal() {
   if (m.id === 'landnahme') return `Landnahme ≥ ${m.target}`;
   if (m.id === 'boss') return b.bossId ? `${MISSIONS.boss.name}: ${BOSSES[b.bossId].ziel}` : MISSIONS.boss.name;
   if (m.id === 'region') return `Region: ${m.region?.name ?? '?'} komplett besitzen (${goalTiles().map(nm).join(', ')})`;
-  return `${MISSIONS[m.id].name}: ${MISSIONS[m.id].ziel}`;
+  return `${MISSIONS[m.id].name}: ${missionZiel(m)}`;
 }
 
 function headLines(h: RepHead): string[] {
@@ -112,6 +113,9 @@ export function repRound() {
     const o = t === b.capital ? ['Hauptstadt'] : [];
     b.place?.forEach((p, i) => p === t && !b.razed![i] && o.push(bauName(S.run!.buildings[i]!)));
     if (istThron(t)) o.push('Thron');
+    if (t === sturmZiel()) o.push('markierte Hauptstadt');
+    if (t === karawaneOrt()) o.push('Karawane');
+    if (schluessel().includes(t)) o.push('Schlüsselort');
     if (b.unrest.some((u) => u.t === t)) o.push('Unruhe');
     return o.length ? ` (${o.join(', ')})` : '';
   };
@@ -195,7 +199,7 @@ const OUT = { sieg: 'Sieg', teil: 'Teilerfolg', niederlage: 'Niederlage' } as co
 /** Missionsstand mit Einzelheiten, z. B. „Region 5/7, fehlt: Norith (Grenzhorden 9)“ */
 export function missionDetail(progress: string): string {
   const G = S.G!, b = G.battle!, m = b.mission, own = (t: number) => G.owner[t] === 0, at = (t: number) => `${nm(t)} (${who(G.owner[t]!)} ${G.armies[t]})`;
-  if (m.id === 'landnahme') {
+  if (m.id === 'landnahme' || m.id === 'blitz') {
     const k = (m.target || 0) - alive().filter(own).length;
     return k > 0 ? `${progress}, es fehlen ${k}` : progress;
   }
@@ -207,6 +211,7 @@ export function missionDetail(progress: string): string {
     const miss = missing();
     return miss.length ? `${progress}, fehlt: ${miss.map(at).join(', ')}` : progress;
   }
+  if (m.orte && b.erfuellt === undefined) return `${progress} (${m.orte.map((o) => at(o.t)).join(', ')})`;
   return progress;
 }
 
@@ -225,7 +230,9 @@ export function repEnd(res: BattleResult) {
         ? `alle Gebiete erobert in Runde ${round}`
         : `Zuglimit nach Runde ${round} erreicht, ${res.outcome === 'sieg' ? 'Mission erfüllt' : 'Mission verfehlt'}`;
   const zahlung: [string, number][] = [...(p ? ([[`Gebiete ${p.landN} (${landRate(p.rate)})`, p.land], [`Beute aus ${p.lootN} Eroberungen`, p.loot], [`Besatzungssold für ${p.holdN ?? 0} Eroberungen`, p.hold ?? 0], ['Steuern', p.tax], ...(p.extra ?? [])] as [string, number][]) : []), ['Sold', res.sold ?? 0], ['Missionsbonus', res.bonus]];
-  R.end = { runde: round, ausgang: res.outcome, grund: why, mission: missionDetail(res.progress || ''), auszahlung: zahlung, summe: res.earned + res.bonus + (res.sold ?? 0), gold: S.run!.gold, ...(res.relic ? { relikt: relicOf(res.relic).name } : {}), besitzer: G.owner.slice(), armeen: G.armies.slice() };
+  const lohn = [...(res.order ? [`Befehlskarte ${orderOf(res.order).name}`] : []), ...(res.bau ? [`Bau ${bauName({ ...res.bau, paid: 0 })}`] : []), ...(S.run!.generalWahl ? [`General zur Wahl: ${S.run!.generalWahl.map((id) => generalOf(id).name).join(' oder ')}`] : []), ...(res.rabatt ? [`Söldner im nächsten Gefecht ${res.rabatt} Gold billiger`] : [])];
+  if (res.bauGold) zahlung.push(['Statt eines Baus', res.bauGold]);
+  R.end = { runde: round, ausgang: res.outcome, grund: why, mission: missionDetail(res.progress || ''), auszahlung: zahlung, summe: res.earned + res.bonus + (res.sold ?? 0) + (res.bauGold ?? 0), gold: S.run!.gold, ...(res.relic ? { relikt: relicOf(res.relic).name } : {}), ...(lohn.length ? { lohn } : {}), besitzer: G.owner.slice(), armeen: G.armies.slice() };
   // Gefechte aus alten Spielständen kennen das Ziel noch nicht
   R.head.ziel ??= ziel();
   R.end.auffiel = rueckschau(R);
@@ -244,7 +251,7 @@ export function repArchive() {
 const endLines = (e: RepEnd) => [
   `Ende: ${OUT[e.ausgang]}. ${e.grund}`,
   `Mission: ${e.mission}`,
-  `Auszahlung: ${e.auszahlung.map(([l, v]) => `${l} ${sg(v)}`).join(', ')} = ${e.summe} Gold${e.relikt ? `, Relikt ${e.relikt}` : ''}`,
+  `Auszahlung: ${e.auszahlung.map(([l, v]) => `${l} ${sg(v)}`).join(', ')} = ${e.summe} Gold${e.relikt ? `, Relikt ${e.relikt}` : ''}${e.lohn ? `, ${e.lohn.join(', ')}` : ''}`,
   `Gold nachher: ${e.gold}`,
   ...(e.auffiel ?? []).map((b) => `Was auffiel: ${b.m}`),
 ];

@@ -261,6 +261,11 @@ body[data-scr=setup] #ov2{top:var(--kopf);padding-top:20px;z-index:3;padding-bot
 :root #feed{top:calc(var(--it) + 58px)}
 :root #feed div{background:var(--pn);border:1px solid #2b3242;border-left:2px solid #b8975a;padding:3px 9px;width:fit-content}
 :root #toast{background:var(--pn);border:1px solid #b8975a;box-shadow:0 6px 16px #000b}
+/* Karawane: Schalter über dem Befehlsknopf */
+.pill.karawane{min-height:44px;margin:0 auto 4px;pointer-events:auto}
+.pill.karawane svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5}
+.pill.karawane i{display:inline-flex;margin-left:4px;opacity:.7}
+:root .pill.karawane.an{border-color:#9fe6a0;color:#9fe6a0}
 :root .pill{background:var(--pn);border-color:#b8975a;border-radius:2px}
 :root .gems i{width:9px;height:9px;transform:rotate(45deg);border:1px solid #b8975a;background:#0d1118;transition:background .3s,box-shadow .3s}
 :root .gems .done{background:#6f5c35}
