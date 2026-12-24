@@ -4,7 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, defDice, explainMark, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog } from '../run/battle.ts';
+import { ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
 import { repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
@@ -345,6 +345,7 @@ export function applyMove(v: number) {
 
 export function fortify() {
   const G = g(), v = clamp(G.fv, 1, G.armies[G.sel]! - 1);
+  infoZu();
   G.armies[G.sel]! -= v;
   G.armies[G.tgt]! += v;
   rec({ type: 'fort', a: G.sel, d: G.tgt, n: v });
@@ -388,7 +389,7 @@ export function gTap(t: number) {
   if (!G || G.over || G.busy || G.anim) return;
   const p = G.cur, P = S.P!;
   if (G.players[p]!.ai || G.move) return;
-  if (G.battle && t < 0) bus.info(-1, null);
+  if (G.battle) infoTipp(t);
   if (G.battle && placeTap(t)) {
     redraw();
     bus.dock();
@@ -413,7 +414,7 @@ export function gTap(t: number) {
         G.sel = -1;
         G.showRecap = false;
       }
-    } else if (t >= 0) bus.toast('Nur eigene Gebiete verstärken');
+    } else if (t >= 0 && !S.info.offen) bus.toast('Nur eigene Gebiete verstärken');
   } else if (G.phase === 'attack') {
     G.dice = null;
     if (t < 0) G.sel = G.tgt = -1;
@@ -434,7 +435,6 @@ export function gTap(t: number) {
       G.tgt = -1;
     } else bus.toast('Hier gibt es nichts zu verschieben');
   }
-  if (G.battle) explainMark(t);
   redraw();
   bus.dock();
   bus.save();
@@ -444,6 +444,7 @@ export async function humanAttack(blitz: boolean) {
   const G = S.G;
   if (!G || G.anim || G.sel < 0 || G.tgt < 0 || G.armies[G.sel]! < 2) return;
   const tok = G.tok, a = G.sel, d = G.tgt;
+  infoZu();
   G.anim = true;
   preAttack(a, d);
   bus.dock();

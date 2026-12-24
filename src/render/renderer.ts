@@ -760,8 +760,8 @@ function holeLabels() {
 
 /** Im Gefecht: Meldungen ausblenden, solange sie das gewählte oder erklärte Gebiet verdecken. */
 function unblock(w: number) {
-  const G = S.G!, P = S.P!, info = document.getElementById('info') as (HTMLElement & { about: number }) | null;
-  const f = info && !info.hidden && info.about >= 0 ? info.about : G.tgt >= 0 ? G.tgt : G.sel;
+  const G = S.G!, P = S.P!, f0 = S.info.offen ? S.info.t : -1;
+  const f = f0 >= 0 ? f0 : G.tgt >= 0 ? G.tgt : G.sel;
   const T = f >= 0 ? P.T[f] : null, x = T ? view.x + T.lx * view.s : -1e4, y = T ? view.y + T.ly * view.s : -1e4, r = 30 * R.MK;
   for (const id of ['feed', 'toast']) {
     const el = document.getElementById(id);

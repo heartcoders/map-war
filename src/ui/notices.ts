@@ -2,7 +2,9 @@ import { html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { S } from '../state.ts';
 import { applyInsets, follow } from '../render/camera.ts';
-import { LightElement } from './base.ts';
+import { infoInhalt } from '../run/battle.ts';
+import { DockedElement, LightElement } from './base.ts';
+import { screen } from './dock.ts';
 
 /** Ereignisliste links (#feed): höchstens drei Meldungen, die von selbst verblassen. */
 export class KkFeed extends LightElement {
@@ -28,50 +30,25 @@ export class KkFeed extends LightElement {
 }
 customElements.define('kk-feed', KkFeed);
 
-/** So lange bleibt die Info-Karte mindestens offen (ms), längere Texte so viele ms je Zeichen */
+/** So lange leuchten fehlende Gebiete nach dem Tipp auf die Mission (ms) */
 export const INFO_MS = 5000;
-const LESEN_MS = 45;
-/** Ein Tipp daneben schließt die Karte erst nach dieser Zeit (ms): erklärt er selbst ein Gebiet, wechselt nur der Text */
-const WECHSEL_MS = 300;
 
-/** Info-Karte (#info): am unteren Rand über der Befehlsleiste, verdeckt nie das erklärte Gebiet. */
-export class KkInfo extends LightElement {
-  private text = '';
-  private t: ReturnType<typeof setTimeout> | undefined;
-  /** Gebiet, das die Karte erklärt (-1 = keins) */
-  about = -1;
-  constructor() {
-    super();
-    // Tipp außerhalb schließt die Karte
-    document.addEventListener('pointerdown', (e) => {
-      if (this.about < 0 || this.contains(e.target as Node)) return;
-      clearTimeout(this.t);
-      this.t = setTimeout(() => this.hide(), WECHSEL_MS);
-    }, true);
-  }
-  show(t: number, m: string | null, bleibt = false) {
-    if (!m) return this.hide();
-    this.text = m;
-    this.about = t;
-    this.hidden = false;
-    this.requestUpdate();
-    clearTimeout(this.t);
-    if (!bleibt) this.t = setTimeout(() => this.hide(), Math.max(INFO_MS, m.length * LESEN_MS));
-    void this.updateComplete.then(() => {
-      applyInsets();
-      if (t >= 0) follow(t, 24);
-    });
-  }
-  hide() {
-    if (this.hidden) return;
-    clearTimeout(this.t);
-    this.about = -1;
-    this.hidden = true;
-    applyInsets();
-  }
+/** Info-Karte (#info): am unteren Rand über der Befehlsleiste, so hoch wie ihr Inhalt, verdeckt nie das erklärte Gebiet. */
+export class KkInfo extends DockedElement {
+  private key = '';
   protected override render() {
+    const k = screen() === 'game' ? infoInhalt() : null;
+    this.hidden = !k;
+    if (!k) return nothing;
     // Zahl und Prozentzeichen bleiben in einer Zeile
-    return this.text.replaceAll(' %', '\u00a0%').split('\n').map((z) => html`<p class=${this.about < 0 ? 'lang' : ''}>${z}</p>`);
+    return html`${k.titel ? html`<b>${k.titel}</b>` : ''}${k.zeilen.map((z) => html`<p>${z.replaceAll(' %', '\u00a0%')}</p>`)}`;
+  }
+  protected override updated() {
+    const key = this.hidden ? '' : `${S.info.t}|${this.offsetHeight}`;
+    if (key === this.key) return;
+    this.key = key;
+    applyInsets();
+    if (S.info.t >= 0) follow(S.info.t, 24);
   }
 }
 customElements.define('kk-info', KkInfo);

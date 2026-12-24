@@ -7,13 +7,14 @@ import { attachCanvas } from '../render/ctx.ts';
 import { attachInput } from '../render/input.ts';
 import { fx, pop, startLoop } from '../render/renderer.ts';
 import { openImageFile, save, start } from '../persist.ts';
+import { infoUmschalten, infoZu } from '../run/battle.ts';
 import { S, flags, locked } from '../state.ts';
 import { $ } from '../util.ts';
 import { LightElement } from './base.ts';
 import { gameOver } from './dialogs.ts';
 import { dock } from './dock.ts';
 import { setModal, openModal, type KkModal } from './modal.ts';
-import type { KkFeed, KkInfo, KkToast } from './notices.ts';
+import type { KkFeed, KkToast } from './notices.ts';
 import './command.ts';
 import './notices.ts';
 import './overlay.ts';
@@ -33,6 +34,7 @@ export class KkApp extends LightElement {
             <button aria-label="Hineinzoomen" @click=${() => zoomAt(...visCenter(), 1.4)}>+</button>
             <button aria-label="Herauszoomen" @click=${() => zoomAt(...visCenter(), 1 / 1.4)}>−</button>
             <button aria-label="Ganze Karte oder Nahansicht" @click=${() => fit(S.fitted ? !S.fitWhole : false, true)}>⤢</button>
+            <button class="nurgefecht" aria-label="Info" @click=${() => (infoUmschalten(), dock())}>i</button>
             <kk-regions></kk-regions>
           </div>
           <canvas id="gl" hidden></canvas>
@@ -58,11 +60,14 @@ export class KkApp extends LightElement {
     attachInput(cv);
     setModal($<KkModal>('modal'));
     installDice();
-    const feed = $<KkFeed>('feed'), toast = $<KkToast>('toast'), info = $<KkInfo>('info');
+    const feed = $<KkFeed>('feed'), toast = $<KkToast>('toast');
     Object.assign(bus, {
       dock,
       toast: (m: string) => toast.show(m),
-      info: (t: number, m: string | null, bleibt?: boolean) => info.show(t, m, bleibt),
+      info: (t: number, m: string) => {
+        S.info = { offen: true, t, hinweis: m };
+        dock();
+      },
       feed: (m: string) => feed.push(m),
       busy: (t: string | false) => {
         if (t) busy.textContent = t;
@@ -89,6 +94,10 @@ export class KkApp extends LightElement {
       if (f && f.type.startsWith('image/')) openImageFile(f);
     });
     window.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && S.info.offen && $('modal').hidden) {
+        infoZu();
+        dock();
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === 'z' && S.mode === 'edit' && !locked()) {
         e.preventDefault();
         doUndo();

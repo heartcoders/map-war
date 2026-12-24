@@ -30,6 +30,8 @@ export const S = {
   needFit: true,
   fitted: true,
   fitWhole: false,
+  /** Info-Karte im Gefecht: offen, erklärtes Gebiet (-1 = Rundenübersicht) und ein Hinweis, der stattdessen dort steht */
+  info: { offen: false, t: -1, hinweis: '' },
 };
 
 export type DiceMode = 'table' | 'tray';

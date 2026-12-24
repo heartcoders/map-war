@@ -7,6 +7,7 @@ import { hideDice } from '../dice/index.ts';
 import { applyMove, armiesOf, endTurn, fortify, gTap, newGame, terrOf, trade } from '../game/rules.ts';
 import { fit } from '../render/camera.ts';
 import { markNames } from '../render/renderer.ts';
+import { infoZu } from '../run/battle.ts';
 import { S, opt, setup } from '../state.ts';
 import type { Mode, Tool } from '../types.ts';
 import { AINAMES, clamp, lsSet } from '../util.ts';
@@ -174,6 +175,7 @@ export function cancelAttack() {
 }
 export function toFortify() {
   if (G().anim) return;
+  infoZu();
   G().phase = 'fortify';
   G().sel = G().tgt = -1;
   G().dice = null;

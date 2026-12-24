@@ -10,7 +10,7 @@ import {
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
-import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
+import { TERRAIN_NAMES, battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { aufstellung } from './aufstellung.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
@@ -80,6 +80,7 @@ export function startBattle() {
   S.mode = 'game';
   S.titleOn = false;
   S.sel = -1;
+  infoZu();
   S.needFit = true;
   if (opt.dice === 'table' && !reduced) diceHooks.preload();
   log(boss ? `${BOSSES[bossId].name} marschiert auf deine Hauptstadt!` : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
@@ -110,7 +111,6 @@ export function placeBuilding(i: number, t: number): string | null {
 export function placeTap(t: number) {
   const i = nextPlace(), G = S.G!;
   if (i < 0 || G.cur !== ME || G.phase !== 'reinforce') return false;
-  bus.info(-1, null);
   if (t < 0) return true;
   const why = placeBuilding(i, t);
   if (why) bus.toast(why);
@@ -221,11 +221,53 @@ export function regionOf(t: number): string {
   return r ? `Region ${r.name}, Bonus +${r.bonus}: ${m.filter((x) => S.G!.owner[x] === ME).length}/${m.length} gehören dir.${goalTiles().includes(t) ? ' Das ist deine Zielregion.' : ''}` : '';
 }
 
-/** Info-Karte am unteren Rand, eine Zeile je Tatsache: Markierungen auf dem Gebiet, Feinde nebenan, Region. */
-export function explainMark(t: number) {
-  if (t < 0 || S.G!.over) return;
-  const i = [markInfo(t), nebenanText(t), `${S.P!.T[t]!.name}: ${regionOf(t)}`].filter(Boolean).join('\n');
-  bus.info(t, i || null);
+/* ---------- Info-Karte: nur auf Wunsch, bleibt beim Wählen und Setzen offen ---------- */
+
+/** Karte schließen */
+export function infoZu() {
+  S.info = { offen: false, t: -1, hinweis: '' };
+}
+
+/** Knopf „i“: Karte zum gewählten Gebiet öffnen, ohne Auswahl die Rundenübersicht; offen schließt er sie. */
+export function infoUmschalten() {
+  const G = S.G;
+  if (S.info.offen || !G?.battle) return infoZu();
+  S.info = { offen: true, t: G.tgt >= 0 ? G.tgt : G.sel, hinweis: '' };
+}
+
+/** Tipp auf Gebiet t: eine offene Karte wechselt dorthin, ein Tipp daneben schließt sie. */
+export function infoTipp(t: number) {
+  if (t < 0) infoZu();
+  else if (S.info.offen) S.info = { offen: true, t, hinweis: '' };
+}
+
+/** Droht dem gewählten Gebiet eine Welle oder Unruhe? Dann trägt der Knopf „i“ einen Warnpunkt. */
+export function infoWarnung(): boolean {
+  const b = B(), G = S.G!, t = G.tgt >= 0 ? G.tgt : G.sel;
+  return !!b && !G.over && t >= 0 && (b.waves.includes(t) || b.unrest.some((u) => u.t === t));
+}
+
+/** Inhalt der Info-Karte: Titel und eine Zeile je Tatsache, immer aus dem aktuellen Stand; null, wenn sie zu ist */
+export function infoInhalt(): { titel: string; zeilen: string[] } | null {
+  const b = B(), G = S.G, { offen, t, hinweis } = S.info;
+  if (!offen || !b || !G || G.over) return null;
+  if (hinweis) return { titel: t >= 0 ? S.P!.T[t]!.name : '', zeilen: hinweis.split('\n') };
+  if (t < 0) return { titel: 'Diese Runde', zeilen: rundenInfo() };
+  const n = G.armies[t]!;
+  return {
+    titel: `${S.P!.T[t]!.name}${t === b.capital ? ' (deine Hauptstadt)' : ''}`,
+    zeilen: [`${n} ${n === 1 ? 'Armee' : 'Armeen'} · ${G.owner[t] === ME ? 'gehört dir' : G.players[G.owner[t]!]!.name} · ${TERRAIN_NAMES[b.terrain[t]!]}${b.coast[t] ? ', Küste' : ''}`, ...(markInfo(t)?.split('\n') ?? []), nebenanText(t), regionOf(t)].filter(Boolean),
+  };
+}
+
+/** Rundenübersicht: Mission, deine Boni, Nachschub nach Quelle */
+export function rundenInfo(): string[] {
+  const b = B()!, e = eff(run()), sg = (v: number) => (v < 0 ? `−${-v}` : `+${v}`);
+  return [
+    b.mission.id === 'region' ? regionInfo() : b.mission.id === 'halten' ? `${MISSIONS.halten.name}: ${missionProgress()}` : missionProgress(),
+    `Dein Angriff ${sg(e.angriff)}, deine Verteidigung ${sg(e.verteidigung)}`,
+    `Nachschub: ${nachschubText()}`,
+  ];
 }
 
 /** Reichen a angreifende Armeen für einen vernünftigen Angriff auf d Verteidiger? */
@@ -652,7 +694,7 @@ export function skipTurn(p: number) {
 }
 
 /** Einmaliger Hinweis zur ersten Welle, die dich trifft */
-export const WELLE_HINWEIS = 'Eine Welle zielt auf dein Land. Du kannst sie abwehren: Tippe das Gebiet mit dem Schild an, dann siehst du deine Chance. Jede Armee, die du dort setzt, erhöht sie.';
+export const WELLE_HINWEIS = 'Eine Welle zielt auf dein Land. Du kannst sie abwehren: Wähle das Gebiet mit dem Schild und tippe auf „i“, dann siehst du deine Chance. Jede Armee, die du dort setzt, erhöht sie.';
 
 /** Zu Beginn des eigenen Zuges: Verschieben, Neuwürfe und Hinterhalt zurücksetzen. */
 export function onBeginTurn(p: number) {
@@ -668,14 +710,14 @@ export function onBeginTurn(p: number) {
   b.mut = 0;
   if (typeof b.ambush === 'string') b.ambush = false;
   const w = b.waves.find((t) => S.G!.owner[t] === ME);
-  if (w !== undefined && !S.G!.players[ME]!.ai && ersterHinweis('welle')) bus.info(w, WELLE_HINWEIS, true);
+  if (w !== undefined && !S.G!.players[ME]!.ai && ersterHinweis('welle')) bus.info(w, WELLE_HINWEIS);
 }
 
 /** Ende eines Zuges: Vorschau auf das Gebietsgold, das erst am Gefechtsende kommt. */
 export function onEndTurn(p: number) {
   const b = B();
   if (!b || p !== ME) return;
-  bus.info(-1, null);
+  infoZu();
   // Stand nach deinem Zug: die Rückschau braucht ihn, um Verluste danach zu erklären
   rep('zugende', `Nach deinem Zug: ${missionProgress()}, ${terrOf(ME).length} Gebiete`, ME, { besitzer: S.G!.owner.slice(), armeen: S.G!.armies.slice() });
   const n = terrOf(ME).length;
@@ -775,7 +817,6 @@ export function onArmies(t: number) {
   b.unrest.splice(i, 1);
   log(`Unruhe in ${S.P!.T[t]!.name} gebannt`);
   bus.fx({ type: 'txt', t, tx: 'Unruhe gebannt', col: '#9fe6a0', dur: 1500 });
-  bus.info(-1, null);
 }
 
 /** Zu Beginn einer Runde: Unruhe niederschlagen oder 1 Armee verlieren; bei 0 fällt das Gebiet ab. */
