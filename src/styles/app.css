@@ -95,7 +95,7 @@ h3{font-family:var(--head);margin:0 0 8px;font-size:21px;font-weight:700}
 #zoom{align-items:flex-end}
 #zoom kk-regions button{width:auto;padding:0 8px;font-size:12px}
 #zoom kk-regions button.on{border-color:#ffe08a;color:#ffe08a}
-#busy{position:absolute;inset:0;display:grid;place-items:center;background:#000d;font:700 20px var(--head);text-align:center;padding:20px;z-index:8}
+#busy{position:absolute;inset:0;display:grid;place-items:center;background:#000d;font:700 20px var(--head);text-align:center;padding:calc(20px + var(--sat)) 20px 20px;z-index:8}
 #busy[hidden]{display:none}
 #toast{position:absolute;left:50%;bottom:calc(var(--ib) + 10px);transform:translate(-50%,-14px);padding:8px 16px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:80%;text-align:center;z-index:7}
 #toast.show{opacity:1;transform:translate(-50%,0)}
@@ -146,10 +146,10 @@ h3{font-family:var(--head);margin:0 0 8px;font-size:21px;font-weight:700}
 @media(min-width:900px){#prop{left:76px;right:auto;width:440px}}
 
 /* Titel und Kriegsrat */
-#ov2{position:absolute;inset:0;z-index:6;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;padding:20px 18px calc(20px + var(--sab))}
+#ov2{position:absolute;inset:0;z-index:6;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;padding:calc(20px + var(--sat)) 18px calc(20px + var(--sab))}
 /* margin:auto zentriert nur, wenn der Inhalt passt; sonst bleibt alles erreichbar */
 #ov2>*,#runov>*{margin:auto;flex:none}
-body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:calc(28px + var(--sab))}
+body[data-scr=setup] #ov2{top:var(--kopf);padding-top:20px;z-index:3;padding-bottom:calc(28px + var(--sab))}
 .title{width:min(100%,440px);display:flex;flex-direction:column;gap:12px}
 .mega{margin:0 0 2px;font-family:var(--head);line-height:.86;font-weight:700}
 .mega span{display:block}
@@ -171,9 +171,9 @@ body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:calc(28px + var(--sa
 .council .row{justify-content:center}.council .row .mute{flex-basis:100%}.council .chip{min-height:38px}
 
 /* Dialog */
-#modal{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:9;padding:16px 16px calc(16px + var(--sab))}
+#modal{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:9;padding:calc(16px + var(--sat)) 16px calc(16px + var(--sab))}
 #modal[hidden]{display:none}
-#modal .box{background:var(--solid);border:1px solid var(--line2);border-radius:var(--r);padding:18px;max-width:440px;width:100%;max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;animation:trayIn .25s cubic-bezier(.2,1.2,.4,1)}
+#modal .box{background:var(--solid);border:1px solid var(--line2);border-radius:var(--r);padding:18px;max-width:440px;width:100%;max-height:88vh;max-height:min(88dvh,100dvh - 32px - var(--sat) - var(--sab));overflow:auto;overscroll-behavior:contain;touch-action:pan-y;animation:trayIn .25s cubic-bezier(.2,1.2,.4,1)}
 #modal .box:has(#mBtns.stick){padding-bottom:0}
 #mBtns.stick{position:sticky;bottom:0;margin:0;padding:10px 0 16px;background:var(--solid)}
 .menu{display:flex;flex-direction:column;gap:8px}
@@ -270,7 +270,7 @@ body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:calc(28px + var(--sa
 :root #modal .box{background:var(--pn);box-shadow:0 20px 50px #000}
 
 /* Kronenfeldzug */
-#runov{position:absolute;inset:0;top:56px;z-index:5;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;padding:16px 14px 0;background:radial-gradient(ellipse at 50% 30%,rgba(2,10,16,.6),rgba(2,6,10,.95) 75%)}
+#runov{position:absolute;inset:0;top:var(--kopf);z-index:5;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;padding:16px 14px 0;background:radial-gradient(ellipse at 50% 30%,rgba(2,10,16,.6),rgba(2,6,10,.95) 75%)}
 #runov:empty{display:none}
 /* Kein pointer-events:none auf #runov: iOS Safari scrollt den Bereich dann nicht mehr */
 body[data-rstage=result] #runov{background:linear-gradient(180deg,transparent 35%,rgba(2,6,10,.92) 75%)}
