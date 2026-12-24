@@ -31,7 +31,7 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
+import { ME, attackable, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance } from '../src/run/battle.ts';
 import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, actRange, isPflicht, merkmalOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
@@ -131,6 +131,9 @@ function pick(): [number, number] | null {
   return best;
 }
 
+/** Wellen abwehren: ab dieser Chance und mit höchstens so vielen zusätzlichen Armeen */
+const WEHR_AB = 0.5, WEHR_MAX = 4;
+
 async function botTurn() {
   const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME);
   G.fast = true;
@@ -140,6 +143,13 @@ async function botTurn() {
   if (need > 0) {
     const k = Math.min(left, need);
     G.armies[cap]! += k;
+    left -= k;
+  }
+  // Welle auf eigenes Land: aufstocken, wenn wenige Armeen für eine Chance von WEHR_AB reichen
+  for (const t of ALT ? [] : B.waves) {
+    if (G.owner[t] !== ME) continue;
+    const k = Array.from({ length: Math.min(left, WEHR_MAX) + 1 }, (_, i) => i).find((i) => welleChance(t, G.armies[t]! + i) >= WEHR_AB) ?? 0;
+    G.armies[t]! += k;
     left -= k;
   }
   // Unruhe niederschlagen, wenn es billig ist
