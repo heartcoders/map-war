@@ -2,11 +2,12 @@
  * Kronenfeldzug-Simulation: spielt Gefechte ohne Oberfläche.
  * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Drei Spieler-Bots:
  *   halter (Standard): wie ein vorsichtiger Mensch, hält eine Reserve in der Hauptstadt, greift sonst die schwächsten Ziele an
- *   region: liest die Ansagen statt pauschal Reserven zu halten und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
+ *   region: bewacht die Hauptstadt gegen sichtbare Stapel von Fraktionen und Boss und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
  *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu] [--merkmal beritten]
+ *   --alt: der Bot spielt wie vor dem Umbau und nutzt neue Regeln nicht (Vergleich)
  *   bun scripts/sim.ts --paare [--seeds 200]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
@@ -30,7 +31,7 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
+import { ME, attackable, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
 import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, actRange, isPflicht, merkmalOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
@@ -83,9 +84,13 @@ function threat(t: number) {
   const G = S.G!, B = G.battle!;
   return S.P!.adj[t]!.filter((v) => G.owner[v] !== ME && G.owner[v] !== B.neutral && G.owner[v]! >= 0).reduce((s, v) => s + G.armies[v]!, 0);
 }
+/** Feindliche Armeen neben t, deren Besitzer selbst angreift (Fraktionen und Boss) */
+const sichtbar = (t: number) => feindeNebenan(t).reduce((s, v) => s + S.G!.armies[v]!, 0);
+/** --alt: der Bot nutzt die neuen Regeln nicht (Vergleich von Regel und Spielweise) */
+const ALT = process.argv.includes('--alt');
 /** Armeen, die in t bleiben sollen: die befestigte Hauptstadt braucht etwa 70 % der Bedrohung. */
-const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT === 'region' ? announced(t) : threat(t)) * 0.7)) : 0);
-/** Bot „region“ liest die Ansagen: Armeen, die nach diesem Zug wirklich auf t zulaufen */
+const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT !== 'region' ? threat(t) : ALT ? announced(t) : sichtbar(t)) * 0.7)) : 0);
+/** Nur noch mit --alt: Armeen, deren Marsch auf t angesagt ist (Boss) */
 const announced = (t: number) => S.G!.battle!.plans.filter((x) => planTarget(x) === t).reduce((s, x) => s + planSize(x), 0);
 
 /** Mission Region: Anteil der Zielregion, der dir schon gehört; 0, wenn t nicht dazugehört. */
