@@ -62,7 +62,7 @@ export class KkApp extends LightElement {
     Object.assign(bus, {
       dock,
       toast: (m: string) => toast.show(m),
-      info: (t: number, m: string | null) => info.show(t, m),
+      info: (t: number, m: string | null, bleibt?: boolean) => info.show(t, m, bleibt),
       feed: (m: string) => feed.push(m),
       busy: (t: string | false) => {
         if (t) busy.textContent = t;

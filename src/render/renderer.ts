@@ -2,8 +2,8 @@ import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { spaeherZiele } from '../game/ai.ts';
-import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
-import { buildingOf } from '../run/data.ts';
+import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget, welleChance } from '../run/battle.ts';
+import { WELLE_CHANCE, buildingOf } from '../run/data.ts';
 import { LOOK } from '../look.ts';
 import { INS, S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
 import type { Ev } from '../types.ts';
@@ -404,6 +404,55 @@ function label(tx: string, x: number, y: number, MK: number, col: string, pad = 
   return [x - hw, y] as const;
 }
 
+/** Schild für die Chance, eine Welle abzuwehren: rot mit Riss, gelb halb gefüllt oder grün gefüllt mit Haken. */
+function shield(x: number, y: number, MK: number, p: number) {
+  const C = R.C, s = 8 * MK, stufe = WELLE_CHANCE.filter((c) => p >= c).length, col = ['#ff6b5b', '#f2c14e', '#7fd08a'][stufe]!;
+  const form = () => {
+    C.beginPath();
+    C.moveTo(x, y - s);
+    C.lineTo(x + s * 0.85, y - s * 0.65);
+    C.quadraticCurveTo(x + s * 0.85, y + s * 0.5, x, y + s);
+    C.quadraticCurveTo(x - s * 0.85, y + s * 0.5, x - s * 0.85, y - s * 0.65);
+    C.closePath();
+  };
+  C.save();
+  C.lineJoin = 'round';
+  form();
+  C.fillStyle = stufe === 2 ? col : '#1a120a';
+  C.fill();
+  if (stufe === 1) {
+    C.save();
+    form();
+    C.clip();
+    C.fillStyle = col;
+    C.fillRect(x - s, y, s * 2, s);
+    C.restore();
+  }
+  form();
+  C.lineWidth = 3.4;
+  C.strokeStyle = LOOK.ink;
+  C.stroke();
+  C.lineWidth = 1.8;
+  C.strokeStyle = col;
+  C.stroke();
+  C.beginPath();
+  if (stufe === 0) {
+    // Riss
+    C.moveTo(x + s * 0.15, y - s * 0.8);
+    C.lineTo(x - s * 0.25, y - s * 0.25);
+    C.lineTo(x + s * 0.25, y + s * 0.1);
+    C.lineTo(x - s * 0.1, y + s * 0.75);
+  } else if (stufe === 2) {
+    // Haken
+    C.moveTo(x - s * 0.4, y - s * 0.05);
+    C.lineTo(x - s * 0.08, y + s * 0.32);
+    C.lineTo(x + s * 0.42, y - s * 0.35);
+    C.strokeStyle = LOOK.ink;
+  }
+  C.stroke();
+  C.restore();
+}
+
 /** Kleine Fackel als Zeichen für Unruhe. */
 function torch(x: number, y: number, MK: number, k: number) {
   const C = R.C, s = 5 * MK;
@@ -478,7 +527,10 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     C.setLineDash([]);
     C.globalAlpha = 1;
     // Trifft die Welle dich, ist die Zeile kräftiger rot; auf großen Schirmen mit Zusatzzeile
-    if (wave) label(wave, x, below(t, y), MK, mine ? '#ff5a4a' : '#ff8a7a');
+    if (wave) {
+      const [lx, ly] = label(wave, x + (mine ? 9 * MK : 0), below(t, y), MK, mine ? '#ff5a4a' : '#ff8a7a', mine ? 20 * MK : 0);
+      if (mine) shield(lx - 11 * MK, ly, MK, welleChance(t));
+    }
     if (mine && !small) label('greift dich an', x, below(t, y), MK, '#ff5a4a');
     if (goal.includes(t)) label(small ? 'Zielregion' : 'liegt in deiner Zielregion', x, below(t, y), MK, '#ffe08a');
   }

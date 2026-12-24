@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { ME, announceEvent, announceUnrest, announceWaves, ergaenzeGefecht, goalTiles, onRound, startBattle } from '../src/run/battle.ts';
+import { bus } from '../src/bus.ts';
+import { leseProfil, profil, setProfil } from '../src/run/profil.ts';
+import { ME, WELLE_HINWEIS, onBeginTurn, resolve, welleChance, announceEvent, announceUnrest, announceWaves, ergaenzeGefecht, goalTiles, onRound, startBattle } from '../src/run/battle.ts';
 import { EVENT_REST, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_ROUND, isBoss } from '../src/run/data.ts';
-import { eventBudget, letzteAnsage, planGueltig, rollTermine } from '../src/run/ereignisse.ts';
+import { halteChance, prozent, eventBudget, letzteAnsage, planGueltig, rollTermine } from '../src/run/ereignisse.ts';
 import { chooseMission, chooseVolk, defaultMission, newRun } from '../src/run/run.ts';
 import type { MissionOffer, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
@@ -50,6 +52,71 @@ describe('Ereignisse: Zeitplan', () => {
     expect(rollTermine(11, 2, rng(1))).toEqual([]);
     expect(planGueltig([{ r: 1, k: 'welle' }, { r: 2, k: 'welle' }])).toBe(false);
     expect(planGueltig([{ r: 1, k: 'unruhe' }])).toBe(false);
+  });
+});
+
+describe('Welle: angezeigte Chance', () => {
+  test('stimmt mit dem echten Kampf überein, für Größen, Gelände, Bauten, Merkmale und Gegner-Boni', () => {
+    const N = 3000, real = Math.random;
+    for (const [volk, mehr] of [['land', {}], ['stein', {}], ['stein', { berg: true }], ['stein', { berg: true, tuerme: true }], ['land', { festung: true }], ['land', { verschanzt: true }], ['asche', {}], ['asche', { festung: true, tuerme: true }]] as [VolkId, { berg?: boolean; festung?: boolean; tuerme?: boolean; verschanzt?: boolean }][]) {
+      const { run, G, B } = gefecht(3, 6, { id: 'halten' }, volk), t = alive().find((x) => x !== B.capital && G.owner[x] === ME)!;
+      B.terrain[t] = mehr.berg ? 'berg' : 'flach';
+      if (mehr.tuerme) B.foe = ['tuerme'];
+      if (mehr.verschanzt) run.merkmal = 'verschanzt';
+      if (mehr.festung) Object.assign((run.buildings = ['festung'], B), { place: [t], razed: [false] });
+      for (const [runde, d] of [[1, 2], [2, 4], [3, 6]] as const) {
+        G.turn = runde;
+        G.owner[t] = ME;
+        G.armies[t] = d;
+        B.razed = [false];
+        const p = welleChance(t);
+        let haelt = 0;
+        Math.random = rng(runde * 100 + d);
+        try {
+          for (let i = 0; i < N; i++) {
+            Object.assign(B, { waves: [t], termine: [], unrest: [], log: [], place: mehr.festung ? [t] : [], razed: [false] });
+            B.rep!.ev = [];
+            G.owner[t] = ME;
+            G.armies[t] = d;
+            G.turn = runde + 1;
+            onRound();
+            if (G.owner[t] === ME) haelt++;
+          }
+        } finally {
+          Math.random = real;
+        }
+        // Vier Standardabweichungen Spielraum
+        expect(Math.abs(haelt / N - p)).toBeLessThan(4 * Math.sqrt((p * (1 - p)) / N) + 0.002);
+      }
+    }
+  }, 60000);
+
+  test('Ränder: ohne Verteidiger verloren, 0 % und 100 % nur, wenn es sicher ist', () => {
+    const k = (ad: number[], dd: number[]) => resolve(ad, dd);
+    expect(halteChance(5, 0, 2, k)).toBe(0);
+    expect(halteChance(0, 3, 2, k)).toBe(1);
+    // Ein Würfel gegen einen: Gleichstand gewinnt der Verteidiger, 21 von 36
+    expect(halteChance(1, 1, 2, k)).toBeCloseTo(21 / 36, 10);
+    expect([prozent(0), prozent(0.004), prozent(0.52), prozent(0.998), prozent(1)]).toEqual(['0 %', 'unter 1 %', '52 %', '99 %', '100 %']);
+  });
+
+  test('der Hinweis zur ersten Welle auf dein Land kommt genau einmal, alte Profile kennen ihn noch nicht', () => {
+    const { G, B } = gefecht(3, 6), t = alive().find((x) => x !== B.capital && G.owner[x] === ME)!, da: (string | null)[] = [], alt = bus.info;
+    setProfil(leseProfil('{"werte":{"runs":2}}'));
+    bus.info = (_t, m) => void (m && da.push(m));
+    try {
+      B.waves = [alive().find((x) => G.owner[x] !== ME)!];
+      onBeginTurn(ME);
+      expect(da).toEqual([]);
+      B.waves = [t];
+      onBeginTurn(ME);
+      onBeginTurn(ME);
+      expect(da).toEqual([WELLE_HINWEIS]);
+      expect(leseProfil(JSON.stringify(profil()))!.hinweise).toEqual(['welle']);
+    } finally {
+      bus.info = alt;
+      setProfil(null);
+    }
   });
 });
 

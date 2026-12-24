@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { aiAttackPick, aiTurn, attackTargets, spaeherZiele } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
@@ -523,9 +523,19 @@ describe('Kronenfeldzug: Randwellen', () => {
     const { G, B } = battleFor(11, 4);
     const t = alive().find((x) => G.owner[x] !== ME)!;
     B.waves = [t];
-    expect(markInfo(t)).toContain(`Welle ${waveSize(4, G.turn + 1, false)}`);
+    const s = waveSize(4, G.turn + 1, false);
+    G.owner[t] = 1;
+    G.players[1]!.name = 'Die Sturmmark';
+    expect(markInfo(t)).toBe(`Welle ${s} greift hier die Sturmmark an.`);
     G.owner[t] = ME;
-    expect(markInfo(t)).toContain('gegen dich');
+    G.armies[t] = 1;
+    expect(markInfo(t)).toContain(`Welle ${s} landet nächste Runde und greift dieses Gebiet an. Halten deine Armeen stand, ist sie abgewehrt. Sonst gehört das Gebiet den Grenzhorden.`);
+    expect(markInfo(t)).toMatch(/Mit 1 Armee: .* % · mit 3: \d+ % · mit 5: \d+ %/);
+    // Mehr Armeen, bessere Chance
+    const vorher = welleChance(t);
+    G.armies[t] = 5;
+    expect(welleChance(t)).toBeGreaterThan(vorher);
+    expect(markInfo(t)).toContain('Mit 5 Armeen:');
   });
 });
 
@@ -568,8 +578,10 @@ describe('Kronenfeldzug: Unruhe', () => {
     G.step = 1;
     G.armies[t] = UNREST_NEED - 2;
     B.unrest = [{ t, left: UNREST_ROUNDS }];
+    expect(markInfo(t)).toContain(`Bring ${UNREST_NEED} Armeen hierher, dann endet sie sofort. Es fehlen noch 2.`);
     gTap(t);
     expect(G.armies[t]).toBe(UNREST_NEED - 1);
+    expect(markInfo(t)).toContain('Es fehlt noch 1.');
     expect(B.unrest.length).toBe(1);
     gTap(t);
     expect(G.armies[t]).toBe(UNREST_NEED);

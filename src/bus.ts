@@ -18,8 +18,8 @@ export interface FxText {
 export const bus = {
   dock: () => {},
   toast: (_m: string) => {},
-  /** Info-Karte zu Gebiet t am unteren Rand; m = null schließt sie */
-  info: (_t: number, _m: string | null) => {},
+  /** Info-Karte zu Gebiet t am unteren Rand; m = null schließt sie, bleibt = offen bis zum nächsten Tipp */
+  info: (_t: number, _m: string | null, _bleibt = false) => {},
   feed: (_m: string) => {},
   busy: (_t: string | false) => {},
   save: () => {},

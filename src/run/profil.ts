@@ -10,7 +10,7 @@ export const DEFEKT_KEY = 'kk-profil-defekt';
 const VERSION = 1;
 const KEYS = Object.keys(PROFIL_NAMES) as ProfilKey[];
 
-export const neuesProfil = (): Profil => ({ v: VERSION, werte: Object.fromEntries(KEYS.map((k) => [k, 0])) as Record<ProfilKey, number>, frei: [], zuletzt: '' });
+export const neuesProfil = (): Profil => ({ v: VERSION, werte: Object.fromEntries(KEYS.map((k) => [k, 0])) as Record<ProfilKey, number>, frei: [], hinweise: [], zuletzt: '' });
 
 /** Profil aus gespeichertem Text lesen; fehlende oder unsinnige Felder bekommen Standardwerte. null, wenn es kein Profil ist. */
 export function leseProfil(text: string): Profil | null {
@@ -27,6 +27,7 @@ export function leseProfil(text: string): Profil | null {
     if (Number.isFinite(v) && v > 0) p.werte[k] = Math.floor(v);
   }
   if (Array.isArray(o.frei)) p.frei = [...new Set(o.frei.filter((x) => typeof x === 'string'))];
+  if (Array.isArray(o.hinweise)) p.hinweise = [...new Set(o.hinweise.filter((x) => typeof x === 'string'))];
   if (typeof o.zuletzt === 'string') p.zuletzt = o.zuletzt;
   return p;
 }
@@ -49,6 +50,15 @@ export function profil(): Profil {
 const sichern = () => cur && lsSet(PROFIL_KEY, JSON.stringify(cur));
 /** Profil ersetzen (Tests und Simulation); null lädt beim nächsten Zugriff neu. */
 export const setProfil = (p: Profil | null) => (cur = p);
+
+/** Einmaliger Hinweis: true beim ersten Mal, danach nie wieder. */
+export function ersterHinweis(id: string): boolean {
+  const p = profil();
+  if (p.hinweise.includes(id)) return false;
+  p.hinweise.push(id);
+  sichern();
+  return true;
+}
 
 /* ---------- Freischaltungen ---------- */
 

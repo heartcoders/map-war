@@ -6,13 +6,13 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
-import { letzteAnsage, planGueltig, rollTermine } from './ereignisse.ts';
+import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
-import { zaehleGefecht, zaehleStart } from './profil.ts';
+import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Plan, Run } from './types.ts';
 
@@ -170,6 +170,7 @@ export function placeBuilding(i: number, t: number): string | null {
 export function placeTap(t: number) {
   const i = nextPlace(), G = S.G!;
   if (i < 0 || G.cur !== ME || G.phase !== 'reinforce') return false;
+  bus.info(-1, null);
   if (t < 0) return true;
   const why = placeBuilding(i, t);
   if (why) bus.toast(why);
@@ -223,7 +224,26 @@ export function nextWaveSize() {
   return waveSize(b.n, S.G!.turn + 1, b.elite);
 }
 
-/** Kurze Regel-Erklärung zu einer Markierung auf Gebiet t, sonst null. */
+/** Name mit Artikel im 4. Fall: „die Sturmmark“, „den Salzbund“, „Haus Vorrn“ */
+const wen = (p: number) => S.G!.players[p]!.name.replace(/^Die /, 'die ').replace(/^Der /, 'den ').replace(/^Freie /, 'die Freien ');
+
+/** Erklärung zur angekündigten Welle auf t: was passiert, und auf deinem Land die Chance, sie abzuwehren */
+function welleText(t: number): string[] {
+  const G = S.G!, s = nextWaveSize(), n = G.armies[t]!;
+  if (G.owner[t] !== ME) return [`Welle ${s} greift hier ${wen(G.owner[t]!)} an.`];
+  return [
+    `Welle ${s} landet nächste Runde und greift dieses Gebiet an. Halten deine Armeen stand, ist sie abgewehrt. Sonst gehört das Gebiet den ${HORDE_NAME}.`,
+    `Chance abzuwehren: ${WELLE_MEHR.map((k, i) => `${i ? 'mit' : 'Mit'} ${n + k}${i ? '' : n === 1 ? ' Armee' : ' Armeen'}: ${prozent(welleChance(t, n + k))}`).join(' · ')}`,
+  ];
+}
+
+/** Erklärung zur Unruhe auf t */
+function unruheText(t: number, left: number): string {
+  const k = UNREST_NEED - S.G!.armies[t]!;
+  return `Unruhe: Bring ${UNREST_NEED} Armeen hierher, dann endet sie sofort. ${k > 0 ? `Es ${k > 1 ? 'fehlen' : 'fehlt'} noch ${k}. ` : ''}Sonst verlierst du hier jede Runde 1 Armee, noch ${left} ${left === 1 ? 'Runde' : 'Runden'} lang.`;
+}
+
+/** Kurze Regel-Erklärung zu einer Markierung auf Gebiet t, eine Zeile je Tatsache, sonst null. */
 export function markInfo(t: number): string | null {
   const b = B(), G = S.G!;
   if (!b || G.over) return null;
@@ -234,15 +254,15 @@ export function markInfo(t: number): string | null {
     const nm = S.P!.T, hit = G.owner[to] === ME;
     out.push(`${G.players[pl.p]!.name} ${hit ? 'greift' : 'zieht'} nach deinem Zug mit ${planSize(pl)} Armeen von ${nm[pl.from]!.name} ${hit ? `${nm[to]!.name}${to === b.capital ? ', deine Hauptstadt,' : ''} an` : `nach ${nm[to]!.name}`}.`);
   }
-  if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.${goalTiles().includes(t) ? ' Das Gebiet liegt in deiner Zielregion.' : ''}`);
-  if (u) out.push(`Unruhe: ${UNREST_NEED} Armeen hier bis Rundenbeginn, sonst −1 Armee pro Runde. Legt sich in ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
+  if (b.waves.includes(t)) out.push(...welleText(t));
+  if (u) out.push(unruheText(t, u.left));
   for (const z of spaeherZiele()) if (z.to === t) out.push(`Späher: ${G.players[z.p]!.name} greift hier wahrscheinlich als Nächstes an, aus ${S.P!.T[z.from]!.name}.`);
   b.place?.forEach((p, i) => {
     if (p !== t) return;
     const d = buildingOf(run().buildings[i]!);
     out.push(b.razed![i] ? `${d.name} ist gefallen und wirkt in diesem Gefecht nicht mehr.` : `${d.name}: ${d.text}.`);
   });
-  return out.length ? out.join(' ') : null;
+  return out.length ? out.join('\n') : null;
 }
 
 /** Nachbargebiete von t, deren Besitzer selbst angreift (Fraktionen und Boss; Grenzhorden und Freie Lande ziehen nie) */
@@ -266,7 +286,7 @@ export function regionOf(t: number): string {
 export function explainMark(t: number) {
   if (t < 0 || S.G!.over) return;
   const i = [markInfo(t), nebenanText(t), `${S.P!.T[t]!.name}: ${regionOf(t)}`].filter(Boolean).join('\n');
-  if (i) bus.info(t, i);
+  bus.info(t, i || null);
 }
 
 /** Reichen a angreifende Armeen für einen vernünftigen Angriff auf d Verteidiger? */
@@ -634,6 +654,9 @@ export function skipTurn(p: number) {
   return p === b.neutral || p === b.horde || (p !== ME && !terrOf(p).length);
 }
 
+/** Einmaliger Hinweis zur ersten Welle, die dich trifft */
+export const WELLE_HINWEIS = 'Eine Welle zielt auf dein Land. Du kannst sie abwehren: Tippe das Gebiet mit dem Schild an, dann siehst du deine Chance. Jede Armee, die du dort setzt, erhöht sie.';
+
 /** Zu Beginn des eigenen Zuges: Verschieben, Neuwürfe und Hinterhalt zurücksetzen. */
 export function onBeginTurn(p: number) {
   const b = B();
@@ -646,6 +669,8 @@ export function onBeginTurn(p: number) {
   b.uzAt = undefined;
   b.mut = 0;
   if (typeof b.ambush === 'string') b.ambush = false;
+  const w = b.waves.find((t) => S.G!.owner[t] === ME);
+  if (w !== undefined && !S.G!.players[ME]!.ai && ersterHinweis('welle')) bus.info(w, WELLE_HINWEIS, true);
 }
 
 /** Ende eines Zuges: Vorschau auf das Gebietsgold, das erst am Gefechtsende kommt. */
@@ -802,42 +827,63 @@ export function announceWaves(r: () => number = Math.random) {
   rep('ankuendigung', `Welle ${nextWaveSize()} angekündigt: ${S.P!.T[t]!.name} (${who(G.owner[t]!)} ${G.armies[t]}), landet in Runde ${G.turn + 1}`, b.horde, { t, groesse: nextWaveSize() });
 }
 
+/** Verteidigungsbonus von t gegen eine Welle mit seinen Quellen. Nur dein Land hat Boni, der Bonus der Hauptstadt entfällt: dort landet nie eine. */
+function wellenDef(t: number) {
+  const b = B()!, mods: RollMod[] = [], note = (q: string, v?: number) => mods.push({ s: 'd', q, v });
+  let dB = 0;
+  if (S.G!.owner[t] !== ME) return { dB, mods, festung: false, stand: 0 };
+  const v = volkOf(run().volk), festung = buildingAt(t, 'festung'), stand = standDef(t);
+  dB = eff(run()).verteidigung;
+  for (const [q, n] of statParts(run(), 'verteidigung')) note(q, n);
+  if (v.bergDef && b.terrain[t] === 'berg') {
+    dB += v.bergDef;
+    note(`Berge (${v.name})`, v.bergDef);
+  }
+  if (defDice(t) < 2) note(`${v.name} (nur ein Würfel)`);
+  if (festung) {
+    dB += FESTUNG_DEF;
+    note('Festung', FESTUNG_DEF);
+  }
+  if (stand) {
+    dB += stand;
+    note(merkmal()!.name, stand);
+  }
+  if (b.foe.includes('tuerme') && dB > 0) {
+    dB--;
+    note('Belagerungstürme', -1);
+  }
+  return { dB, mods, festung, stand };
+}
+
+/** Ein Wurf im Kampf gegen eine Welle; Anzeige der Chance und echter Kampf rechnen beide hiermit. */
+const wellenWurf = (dB: number) => (ad: number[], dd: number[]) => resolve(ad, bump(dd, dB));
+
+const CHANCE = new Map<string, number>();
+/** Chance, dass n Armeen auf t die angekündigte Welle abwehren, nach den Regeln von landWave */
+export function welleChance(t: number, n = S.G!.armies[t]!): number {
+  const { dB } = wellenDef(t), s = nextWaveSize(), dn = defDice(t), k = `${s},${n},${dn},${dB}`;
+  let v = CHANCE.get(k);
+  if (v === undefined) CHANCE.set(k, (v = halteChance(s, n, dn, wellenWurf(dB))));
+  return v;
+}
+
 /** Welle landet auf Gebiet t; kämpft sofort, wenn das Gebiet besetzt ist. */
 function landWave(t: number, size: number): boolean {
   const b = B()!, G = S.G!, P = S.P!, own = G.owner[t]!;
   // Wellen landen nie auf Land der Horden
   if (own === b.horde) return false;
-  bus.fx({ type: 'txt', t, tx: `Welle +${size}`, col: '#ff8a7a', dur: 1500 });
   bus.pop(t);
   if (!attackable(t)) {
     log(`Der Sturm hält die Welle vor ${P.T[t]!.name} ab`);
     return false;
   }
-  const fights: Parameters<typeof repWave>[5] = [], mods: RollMod[] = [], before = G.armies[t]!;
+  const fights: Parameters<typeof repWave>[5] = [], before = G.armies[t]!, { dB, mods, festung, stand } = wellenDef(t), wurf = wellenWurf(dB);
   let a = size, d = before;
-  const e = own === ME ? eff(run()) : null;
-  let dB = e ? e.verteidigung + (volkOf(run().volk).bergDef && b.terrain[t] === 'berg' ? 1 : 0) : 0;
-  if (e) for (const [q, v] of statParts(run(), 'verteidigung')) mods.push({ s: 'd', q, v });
-  if (e && dB > e.verteidigung) mods.push({ s: 'd', q: `Berge (${volkOf(run().volk).name})`, v: dB - e.verteidigung });
-  if (defDice(t) < 2) mods.push({ s: 'd', q: `${volkOf(run().volk).name} (nur ein Würfel)` });
-  if (e && buildingAt(t, 'festung')) {
-    mods.push({ s: 'd', q: 'Festung', v: FESTUNG_DEF });
-    dB += FESTUNG_DEF;
-    trigger('festung', t, `Festung +${FESTUNG_DEF}`);
-  }
-  const sd = standDef(t);
-  if (sd) {
-    mods.push({ s: 'd', q: merkmal()!.name, v: sd });
-    dB += sd;
-    trigger('verschanzt', t, `${merkmal()!.name} +${sd}`);
-  }
-  if (e && b.foe.includes('tuerme') && dB > 0) {
-    dB--;
-    mods.push({ s: 'd', q: 'Belagerungstürme', v: -1 });
-  }
+  if (festung) trigger('festung', t, `Festung +${FESTUNG_DEF}`);
+  if (stand) trigger('verschanzt', t, `${merkmal()!.name} +${stand}`);
   while (a > 0 && d > 0) {
-    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(defDice(t), d) }, d6).sort((x, y) => y - x), dd = bump(raw, dB), r = resolve(ad, dd);
-    fights.push({ ad, raw, dd, la: r.la, ld: r.ld });
+    const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(defDice(t), d) }, d6).sort((x, y) => y - x), r = wurf(ad, raw);
+    fights.push({ ad, raw, dd: r.dd, la: r.la, ld: r.ld });
     a -= r.la;
     d -= r.ld;
   }
@@ -845,12 +891,16 @@ function landWave(t: number, size: number): boolean {
     G.armies[t] = d;
     repWave(t, own, size, before, `zurückgeschlagen, ${d} bleiben`, fights, mods);
     log(`${P.T[t]!.name} schlägt eine Welle zurück`, false);
+    bus.fx({ type: 'txt', t, tx: 'Welle abgewehrt!', col: '#9fe6a0', dur: 2600 });
+    bus.fx({ type: 'ring', t, col: '#9fe6a0', dur: 1600 });
     return false;
   }
   G.owner[t] = b.horde;
   G.armies[t] = Math.max(1, a);
   repWave(t, own, size, before, `überrannt, ${G.armies[t]} ${HORDE_NAME} besetzen es`, fights, mods);
   log(`${HORDE_NAME} überrennen ${P.T[t]!.name}`, false);
+  bus.fx({ type: 'txt', t, tx: `${P.T[t]!.name} überrannt`, col: '#ff8a7a', dur: 2600 });
+  bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
   if (own === ME) raze(t);
   if (own >= 0 && own !== ME && !terrOf(own).length && !keepsAlive(own)) G.players[own]!.alive = false;
   if (t === b.capital) {

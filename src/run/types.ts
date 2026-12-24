@@ -250,6 +250,8 @@ export interface Profil {
   werte: Record<ProfilKey, number>;
   /** Freigeschaltet, als „art:id“; einmal frei bleibt frei */
   frei: string[];
+  /** Einmalige Hinweise, die schon zu sehen waren, z. B. „welle“ */
+  hinweise: string[];
   /** Zuletzt gezähltes Gefecht „seed:n“: zählt nach dem Neuladen nicht doppelt */
   zuletzt: string;
 }

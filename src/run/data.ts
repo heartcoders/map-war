@@ -128,6 +128,10 @@ export const EVENT_REST = 2;
 export const WAVE_BASE = 2;
 export const WAVE_PER_N = 0.7;
 export const WAVE_PER_ROUND = 1.5;
+/** Info-Karte einer Welle: Chance mit den jetzigen Armeen und mit so vielen mehr */
+export const WELLE_MEHR = [0, 2, 4] as const;
+/** Schild an der Welle: rot unter der ersten Chance, gelb bis zur zweiten, darüber grün */
+export const WELLE_CHANCE = [0.35, 0.65] as const;
 /** Faktor auf die Wellen in Elitegefechten */
 export const WAVE_ELITE = 1.3;
 
