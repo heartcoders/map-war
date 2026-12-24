@@ -110,18 +110,20 @@ export function pruefeFrist() {
   }
 }
 
-/* ---------- Nebelkönig: verdecktes Land, versteckter Thron ---------- */
+/* ---------- Nebel: verdeckte Armeen, beim Nebelkönig auch verdecktes Land und ein versteckter Thron ---------- */
 
-/** Liegt gerade Nebel über der Karte? */
-export const nebel = () => B()?.bossId === 'nebelkoenig' && !S.G!.over;
-/** Siehst du Besitzer und Armeen von t? Im Nebel nur auf deinem Land und direkt daneben */
+/** Verbirgt der Nebelkönig gerade, wem fernes Land gehört und wo sein Thron steht? */
+export const landVerdeckt = () => B()?.bossId === 'nebelkoenig' && !S.G!.over;
+/** Liegt gerade Nebel über der Karte? Beim Nebelkönig oder als Modifikator des Gefechts */
+export const nebel = () => landVerdeckt() || (B()?.mission.mod === 'nebel' && !S.G!.over);
+/** Siehst du die Armeen von t? Im Nebel nur auf deinem Land und direkt daneben */
 export const gesehen = (t: number) => !nebel() || S.G!.owner[t] === ME || S.P!.adj[t]!.some((v) => S.G!.owner[v] === ME);
-/** Besitzer von t, wie du ihn siehst: -1 im Nebel */
-export const besitzerSicht = (t: number) => (gesehen(t) ? S.G!.owner[t]! : -1);
+/** Besitzer von t, wie du ihn siehst: -1 im Nebel des Nebelkönigs; der Modifikator Nebel verbirgt nur Armeen */
+export const besitzerSicht = (t: number) => (!landVerdeckt() || gesehen(t) ? S.G!.owner[t]! : -1);
 /** Throne, deren Ort du kennst */
-export const bekannteThrone = () => (nebel() && !B()!.gefunden ? [] : throne());
+export const bekannteThrone = () => (landVerdeckt() && !B()!.gefunden ? [] : throne());
 /** Orte, an denen der Thron nach allem, was du weißt, noch stehen kann; leer, sobald er gefunden ist */
-export const moeglicheOrte = () => (nebel() && !B()!.gefunden ? B()!.orte!.filter((t) => !B()!.widerlegt?.includes(t)) : []);
+export const moeglicheOrte = () => (landVerdeckt() && !B()!.gefunden ? B()!.orte!.filter((t) => !B()!.widerlegt?.includes(t)) : []);
 
 /** Nach jedem Landgewinn: Neben deinem Land lichtet sich der Nebel, Orte ohne Thron scheiden aus. */
 export function lichteNebel() {

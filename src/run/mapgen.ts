@@ -4,7 +4,7 @@ import { genWorld } from '../core/worldgen.ts';
 import { S, alive, opt, regMembers } from '../state.ts';
 import type { Project } from '../types.ts';
 import { rng, shuffle } from '../util.ts';
-import { FACTION_NAMES, TWO_FACTIONS_FROM, actOf, isBoss } from './data.ts';
+import { FACTION_NAMES, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, TWO_FACTIONS_FROM, actOf, isBoss } from './data.ts';
 import type { Aufstellung } from './aufstellung.ts';
 import type { RegionGoal, Run, Terrain } from './types.ts';
 
@@ -130,10 +130,14 @@ export function battleLayout(run: Run) {
   return L;
 }
 
-/** Zielregion auf der Karte S.P: die mit den wenigsten Gebieten, die dir noch fehlen, bei Gleichstand die mit deinem größeren Anteil. */
-export function pickRegion(mine: number[]): RegionGoal | undefined {
+/**
+ * Zielregion auf der Karte S.P: die mit den wenigsten Gebieten, die dir noch fehlen, bei Gleichstand die mit deinem größeren Anteil.
+ * Sie muss verdient sein: Dir gehört höchstens REGION_ANTEIL_MAX davon, und mindestens REGION_FEHLT_MIN Gebiete fehlen; sonst undefined.
+ * alt: jede Region ist recht, für alte Spielstände ohne festes Ziel.
+ */
+export function pickRegion(mine: number[], alt = false): RegionGoal | undefined {
   const P = S.P!, own = (m: number[]) => m.filter((t) => mine.includes(t)).length;
-  const L = P.R.map((_, i) => ({ i, m: regMembers(i) })).filter((x) => x.m.length);
+  const L = P.R.map((_, i) => ({ i, m: regMembers(i) })).filter((x) => x.m.length && (alt || (own(x.m) / x.m.length <= REGION_ANTEIL_MAX && x.m.length - own(x.m) >= REGION_FEHLT_MIN)));
   L.sort((a, b) => (a.m.length - own(a.m)) - (b.m.length - own(b.m)) || own(b.m) / b.m.length - own(a.m) / a.m.length || a.i - b.i);
   const g = L[0];
   return g && { i: g.i, name: P.R[g.i]!.name, bonus: P.R[g.i]!.bonus, gebiete: g.m.map((t) => P.T[t]!.name), own: own(g.m) };
@@ -153,4 +157,4 @@ export function layoutOf<T>(run: Run, f: (L: Layout) => T): T {
 }
 
 /** Zielregion des nächsten Gefechts vorab berechnen */
-export const previewRegion = (run: Run): RegionGoal | undefined => layoutOf(run, (L) => pickRegion(L.mine));
+export const previewRegion = (run: Run, alt = false): RegionGoal | undefined => layoutOf(run, (L) => pickRegion(L.mine, alt));

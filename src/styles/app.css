@@ -261,6 +261,11 @@ body[data-scr=setup] #ov2{top:var(--kopf);padding-top:20px;z-index:3;padding-bot
 :root #feed{top:calc(var(--it) + 58px)}
 :root #feed div{background:var(--pn);border:1px solid #2b3242;border-left:2px solid #b8975a;padding:3px 9px;width:fit-content}
 :root #toast{background:var(--pn);border:1px solid #b8975a;box-shadow:0 6px 16px #000b}
+/* Karawane: Schalter über dem Befehlsknopf */
+.pill.karawane{min-height:44px;margin:0 auto 4px;pointer-events:auto}
+.pill.karawane svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5}
+.pill.karawane i{display:inline-flex;margin-left:4px;opacity:.7}
+:root .pill.karawane.an{border-color:#9fe6a0;color:#9fe6a0}
 :root .pill{background:var(--pn);border-color:#b8975a;border-radius:2px}
 :root .gems i{width:9px;height:9px;transform:rotate(45deg);border:1px solid #b8975a;background:#0d1118;transition:background .3s,box-shadow .3s}
 :root .gems .done{background:#6f5c35}
@@ -297,6 +302,7 @@ body[data-scr=run] #feed,body[data-scr=run] #phase{display:none}
 .rsheet.bottom{background:var(--solid);border:1px solid var(--line2);border-radius:var(--r);padding:16px;max-width:440px}
 .rsheet.sieg h1{color:#9fe6a0}.rsheet.teil h1{color:#f2c14e}.rsheet.niederlage h1{color:#ff8a7a}
 .rsheet:has(.rfoot){padding-bottom:0}
+.rsheet.wahl{gap:8px}
 /* Fußleiste mit der Hauptaktion: klebt unten, immer sichtbar */
 .rfoot{position:sticky;bottom:0;z-index:1;align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 0 max(14px,var(--sab));background:linear-gradient(transparent,var(--bg) 12px)}
 .rsheet.bottom .rfoot{background:var(--solid);border-top:1px solid var(--line)}
@@ -370,12 +376,18 @@ kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
 .prog .bossinfo{display:block;max-width:420px;margin:2px auto 0;text-transform:none;letter-spacing:0;font-size:12px;line-height:1.35}
 .rcard.boss>b svg{width:16px;height:16px;margin-right:6px;vertical-align:-2px;color:#ff8a7a}
 .foe{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;align-items:center;font-size:14px;color:#ff9a8a}.foe .tag{border-color:#ff8a7a88;margin:0}
-.rcard.mission>span{display:block;text-align:left}
-.rcard.mission>span>small{display:block;opacity:.75}
-.rcard .kronen{display:flex!important;align-items:center;gap:4px}
-.rcard .kronen small{margin-right:4px}
-.rcard .kronen i{display:inline-flex;opacity:.28}.rcard .kronen i.an{opacity:1;color:#f2c14e}
-.rcard .kronen svg{width:18px;height:18px;fill:currentColor}
+.rcard.mission{position:relative;padding:0;min-height:0}
+.rcard .waehl{display:flex;flex-direction:column;gap:5px;align-items:flex-start;width:100%;flex:1;min-height:0;height:auto;padding:11px 12px;background:none;border:0;box-shadow:none;color:inherit;font:inherit;text-align:left;text-transform:none;letter-spacing:0;white-space:normal}
+.rcard .waehl>span:not(.kopf){display:block}
+.rcard .kopf{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding-right:64px;min-height:24px}
+.rcard .kopf small{display:none}
+.rcard .mod b{font:inherit;font-weight:700;color:#8fc1e0}
+.rcard .ende{font-weight:700}
+.rcard .mehr{position:absolute;top:0;right:0;min-height:44px;height:44px;padding:0 12px;background:none;border:0;box-shadow:none;color:var(--mute);font:inherit;font-size:13.5px;text-transform:none;letter-spacing:0;text-decoration:underline dotted 1px;text-underline-offset:3px}
+.kronen{display:flex!important;align-items:center;gap:4px}
+.kronen small{margin-right:4px}
+.kronen i{display:inline-flex;opacity:.28}.kronen i.an{opacity:1;color:#f2c14e}
+.kronen svg{width:18px;height:18px;fill:currentColor}
 .hist{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:6px 0}
 /* Ausgang an Form, Füllung und Zeichen erkennbar, nicht nur an der Farbe */
 .hist .h{all:unset;cursor:pointer;width:44px;height:44px;display:grid;place-items:center}

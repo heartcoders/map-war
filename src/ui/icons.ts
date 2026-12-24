@@ -43,6 +43,7 @@ const I = {
   fit: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
   sword: '<path d="M13.5 2.5L6 10M3.8 7.2l5 5M5.8 10.2l-3.3 3.3"/>',
   shield: '<path d="M8 1.8l5 1.9v3.8c0 3.2-2 5.4-5 6.7-3-1.3-5-3.5-5-6.7V3.7z"/>',
+  wagen: '<path d="M2 11V7c0-3 2-4.5 5-4.5S12 4 12 7v4zM12 8.5h2.5"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="9.5" cy="12" r="1.6"/>',
   storm: '<path d="M4 9a3 3 0 01.5-6 4 4 0 017.5 1.5A2.5 2.5 0 0111.5 9M8 9l-1.5 3h3L8 15"/>',
 } as const;
 export type IconName = keyof typeof I;

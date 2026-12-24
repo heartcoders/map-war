@@ -1,4 +1,4 @@
-import { HORDE_NAME, NEUTRAL_NAME, RUECK_FAKTOR, RUECK_FAST, RUECK_GEWICHT, RUECK_MAX, RUECK_PLUS, RUECK_RUHEND, RUECK_SCHWACH } from './data.ts';
+import { HORDE_NAME, NEUTRAL_NAME, SCHLUESSEL_PUNKTE, RUECK_FAKTOR, RUECK_FAST, RUECK_GEWICHT, RUECK_MAX, RUECK_PLUS, RUECK_RUHEND, RUECK_SCHWACH } from './data.ts';
 import { worthIt } from './battle.ts';
 import type { BeobArt, Beobachtung, RepEv, Report } from './types.ts';
 
@@ -29,12 +29,14 @@ export const liste = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', 
 export const akkusativ = (n: string) => n.replace(/^Die /, 'die ').replace(/^Der /, 'den ').replace(/^Das /, 'das ').replace(/^Freie /, 'die Freien ');
 const beob = (art: BeobArt, m: string, t: number[], anteil = 1): Beobachtung => ({ art, m, t, w: RUECK_GEWICHT[art] * Math.min(1, anteil) });
 
+/** Missionen, bei denen bestimmte Gebiete zählen; die Karawane hat zwar ein Ziel, braucht aber kein Land am Ende */
+const mitGebieten = (R: Report) => ['region', 'sturm', 'schluessel'].includes(R.head.ziel?.id ?? '');
 const steht = (R: Report, s: Stand) => s.o[R.head.hauptstadt] === DU;
 /** So viele Gebiete fehlen der Mission in diesem Stand; 0, wenn sie kein Land braucht. */
 function luecke(R: Report, s: Stand) {
   const z = R.head.ziel;
-  if (z?.id === 'landnahme') return Math.max(0, (z.anzahl ?? 0) - R.head.gebiete.filter((g) => s.o[g.id] === DU).length);
-  if (z?.id === 'region') return (z.gebiete ?? []).filter((t) => s.o[t] !== DU).length;
+  if (z?.id === 'landnahme' || z?.id === 'blitz') return Math.max(0, (z.anzahl ?? 0) - R.head.gebiete.filter((g) => s.o[g.id] === DU).length);
+  if (mitGebieten(R)) return (z!.gebiete ?? []).filter((t) => s.o[t] !== DU).length;
   return 0;
 }
 /** Lücke am Ende. Fällt die Hauptstadt, hat nicht fehlendes Land entschieden: dann 0. */
@@ -42,8 +44,8 @@ function fehlt(R: Report) {
   const e = endstand(R);
   return e && steht(R, e) ? luecke(R, e) : 0;
 }
-/** Zählt t für die Mission? Bei Landnahme jedes Gebiet, bei Region nur die Zielgebiete. */
-const zaehlt = (R: Report, t: number) => R.head.ziel?.id !== 'region' || !!R.head.ziel.gebiete?.includes(t);
+/** Zählt t für die Mission? Bei Landnahme und Blitzkrieg jedes Gebiet, sonst nur die Zielgebiete. */
+const zaehlt = (R: Report, t: number) => !mitGebieten(R) || !!R.head.ziel?.gebiete?.includes(t);
 const angriffe = (R: Report, t = -1) => R.ev.filter((e) => e.k === 'angriff' && e.p === DU && (t < 0 || num(e, 'd') === t));
 
 /** Armeen neben t, deren Besitzer selbst angreift (nicht Grenzhorden und Freie Lande); je Stapel bleibt eine zurück */
@@ -86,11 +88,11 @@ export function verlauf(R: Report): Beobachtung | null {
     t.push(g);
   }
   if (!weg.size) return null;
-  const alle = R.head.ziel!.id === 'region' ? R.head.ziel!.gebiete!.length : R.head.ziel!.anzahl!, L = [...weg].sort((a, b) => b[1] - a[1]).map(([an, n]) => `${n} an ${an}`);
+  const alle = mitGebieten(R) ? R.head.ziel!.gebiete!.length : R.head.ziel!.anzahl!, L = [...weg].sort((a, b) => b[1] - a[1]).map(([an, n]) => `${n} an ${an}`);
   const verloren = L.length > 2 ? `${liste(L)} verloren` : `${L[0]} verloren${L[1] ? ` und ${L[1]}` : ''}`;
   // Bei Landnahme können es auch mehr als nötig gewesen sein
-  const hatte = R.head.ziel!.id === 'region' ? alle - l : R.head.gebiete.filter((x) => best.o[x.id] === DU).length;
-  return beob('verlauf', `Nach Runde ${best.r} hattest du ${hatte} von ${alle} ${R.head.ziel!.id === 'region' ? 'Zielgebieten' : 'Gebieten'}. Danach ${weg.size === 1 && L[0]!.startsWith('1 ') ? 'ging' : 'gingen'} ${verloren}.`, [...new Set(t)]);
+  const hatte = mitGebieten(R) ? alle - l : R.head.gebiete.filter((x) => best.o[x.id] === DU).length;
+  return beob('verlauf', `Nach Runde ${best.r} hattest du ${hatte} von ${alle} ${mitGebieten(R) ? 'Zielgebieten' : 'Gebieten'}. Danach ${weg.size === 1 && L[0]!.startsWith('1 ') ? 'ging' : 'gingen'} ${verloren}.`, [...new Set(t)]);
 }
 
 /** Ein Gebiet, das der Mission fehlte und das freie Armeen nebenan leicht hätten angreifen können; angegriffen hast du es nie. */
@@ -114,10 +116,10 @@ export function verpassteGebiete(R: Report): Beobachtung | null {
 /** Zielgebiet, das neben dir lag, erst schwach war und dann bis zum Ende viel stärker; nur wenn du damals genug freie Armeen hattest. */
 export function staerkerGeworden(R: Report): Beobachtung | null {
   const k = fehlt(R), end = endstand(R);
-  if (!k || !end || R.head.ziel?.id !== 'region') return null;
+  if (!k || !end || !mitGebieten(R)) return null;
   const S = zugenden(R);
   let best: { t: number; r: number; a: number; b: number; fest: boolean } | null = null;
-  for (const t of R.head.ziel.gebiete ?? []) {
+  for (const t of R.head.ziel!.gebiete ?? []) {
     if (end.o[t] === DU) continue;
     for (let i = 0; i < S.length; i++) {
       const s = S[i]!, a = s.a[t]!;
@@ -168,10 +170,36 @@ export function guteWehr(R: Report): Beobachtung | null {
   return beob('wehr', `Gut verteidigt: ${name(R, cap)} hielt in Runde ${e.r} ${armeen(n(e))} aus ${name(R, num(e, 'a'))} stand, der Feldzug geht weiter.`, [cap, num(e, 'a')]);
 }
 
+/** Woran Hauptstadtsturm, Karawane oder Schlüsselorte scheiterten: stärkster Angriff, letzter Ort der Karawane, Punkte je Ort. */
+export function missionVerpasst(R: Report): Beobachtung | null {
+  const end = endstand(R), z = R.head.ziel, Z = zugenden(R), orte = z?.gebiete ?? [];
+  if (!end || !steht(R, end) || !orte.length) return null;
+  if (z!.id === 'sturm') {
+    const t = orte[0]!, vorher = (e: RepEv) => e.d!.vorher as number[], L = angriffe(R, t);
+    if (!L.length) return beob('ziel', `Die Hauptstadt ${name(R, t)} hast du nie angegriffen.`, [t]);
+    const e = L.reduce((x, y) => (vorher(y)[0]! > vorher(x)[0]! ? y : x));
+    return beob('ziel', `Dein stärkster Angriff auf die Hauptstadt ${name(R, t)} kam in Runde ${e.r} aus ${name(R, num(e, 'a'))}: ${armeen(vorher(e)[0]!)} gegen ${vorher(e)[1]}.`, [num(e, 'a'), t]);
+  }
+  if (z!.id === 'schluessel') {
+    const L = R.ev.filter((e) => e.k === 'punkte'), k = L.length ? num(L[L.length - 1]!, 'punkte') : 0, n = (t: number) => L.filter((e) => (e.d!.orte as number[]).includes(t)).length;
+    return beob('ziel', `Die Schlüsselorte brachten ${k} von ${SCHLUESSEL_PUNKTE} Punkten: ${liste(orte.map((t) => `${name(R, t)} ${n(t)}`))}.`, orte.slice());
+  }
+  if (z!.id !== 'karawane') return null;
+  const K = R.ev.filter((e) => e.k === 'karawane'), weg = K.find((e) => e.d!.verloren);
+  if (weg) {
+    const t = num(weg, 't'), i = R.ev.indexOf(weg), e = R.ev.slice(0, i).findLast((x) => x.k === 'erobert' && x.r === weg.r && num(x, 'd') === t), s = Z.findLast((x) => x.i < i);
+    return beob('ziel', `Deine Karawane fiel in Runde ${weg.r} in ${name(R, t)}${e ? ` an ${akkusativ(R.head.spieler[e.p]!)} aus ${name(R, num(e, 'a'))}` : ''}.${s?.o[t] === DU ? ` Nach deinem Zug standen dort ${armeen(s.a[t]!)}.` : ''}`, [t, ...(e ? [num(e, 'a')] : [])]);
+  }
+  const t = K.length ? num(K[K.length - 1]!, 'd') : R.head.hauptstadt, D = new Map([[t, 0]]), q = [t], still = Z.filter((s) => !K.some((e) => e.r === s.r)).length;
+  for (let h = 0; h < q.length; h++) for (const v of nachbarn(R, q[h]!)) if (!D.has(v)) (D.set(v, D.get(q[h]!)! + 1), q.push(v));
+  const k = D.get(orte[0]!) ?? 0;
+  return beob('ziel', `Deine Karawane kam bis ${name(R, t)}, bis ${name(R, orte[0]!)} ${k === 1 ? 'fehlte noch 1 Gebiet' : `fehlten noch ${k} Gebiete`}.${still ? ` In ${still} von ${Z.length} Zügen stand sie still.` : ''}`, [t, orte[0]!]);
+}
+
 /** Die wichtigsten Beobachtungen nach Teilerfolg oder Niederlage, höchstens RUECK_MAX; nach einem Sieg keine. Lob steht nie allein: es erklärt das Ergebnis nicht. */
 export function rueckschau(R: Report): Beobachtung[] {
   if (!R.end || R.end.ausgang === 'sieg') return [];
-  const verpasst = verpassteGebiete(R), L = [hauptstadtVerloren(R), verlauf(R), verpasst, staerkerGeworden(R), verpasst ? null : ungenutzteArmeen(R)]
+  const verpasst = verpassteGebiete(R), L = [hauptstadtVerloren(R), missionVerpasst(R), verlauf(R), verpasst, staerkerGeworden(R), verpasst ? null : ungenutzteArmeen(R)]
     .filter((b): b is Beobachtung => !!b)
     .filter((b) => b.art !== 'gewachsen' || !verpasst?.t.includes(b.t[0]!));
   if (!L.length) return [];

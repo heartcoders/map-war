@@ -5,6 +5,7 @@ import { spaeherZiele } from '../game/ai.ts';
 import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget, welleChance } from '../run/battle.ts';
 import { bekannteThrone, besitzerSicht, gesehen, moeglicheOrte } from '../run/boss.ts';
 import { WELLE_CHANCE, buildingOf } from '../run/data.ts';
+import { karawaneOrt, karawaneZiel, schluessel, sturmZiel, zielOrte } from '../run/missionen.ts';
 import { LOOK } from '../look.ts';
 import { S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
 import type { BossId } from '../run/types.ts';
@@ -286,11 +287,12 @@ export function highlightMissing(ms: number) {
   flags.dirty = true;
 }
 
-/** Kronenfeldzug: Umriss und Schraffur der Zielregion; fehlende Gebiete leuchten nur beim Tipp auf die Mission. */
+/** Kronenfeldzug: Umriss und Schraffur der Zielregion; fehlende und markierte Gebiete leuchten nur beim Tipp auf die Mission. */
 function regionMarks(now: number) {
   const C = R.C, B = S.G!.battle!, ziel = goalTiles().length ? B.region : -1;
-  if (ziel < 0) return;
-  const { reg, terr } = regionPaths(), miss = missing(), lit = now < showMissing;
+  const miss = [...missing(), ...zielOrte()], lit = now < showMissing && miss.length > 0;
+  if (ziel < 0 && !lit) return;
+  const { reg, terr } = regionPaths();
   const line = (p: Path2D | undefined, col: string, w: number, dash: number[] = []) => {
     if (!p) return;
     C.lineWidth = w / view.s;
@@ -309,6 +311,7 @@ function regionMarks(now: number) {
     for (const t of miss) if (terr[t]) C.fill(terr[t]);
     C.globalAlpha = 1;
   }
+  if (ziel < 0) return C.restore();
   if (reg[ziel]) hatch(reg[ziel], now);
   C.globalAlpha = 0.35;
   line(reg[ziel], LOOK.ink, 3.5);
@@ -331,7 +334,7 @@ function regionNames(Sx: (t: number) => [number, number], MK: number) {
     namePos = [];
   }
   // Krone oder Thron stehen über dem Abzeichen
-  const hoch = (t: number) => t === B.capital || bekannteThrone().includes(t) || moeglicheOrte().includes(t);
+  const hoch = (t: number) => t === B.capital || zielOrte().includes(t) || bekannteThrone().includes(t) || moeglicheOrte().includes(t);
   // Belegt: Abzeichen (mit Krone und Bau) und alles, was schon beschriftet ist
   const used: Box[] = [...LBL as Box[], ...alive().map((t): Box => {
     const [x, y] = Sx(t);
@@ -523,6 +526,86 @@ function thron(x: number, y: number, MK: number, id: BossId, nr: number, viellei
   C.stroke();
 }
 
+/** Rundes Schild einer Mission über (oben) oder links neben dem Armee-Abzeichen mit seinem Zeichen: Burg, Wagen, Flagge oder Schlüssel. Rund, damit es nicht mit Krone und Thron verwechselt wird. */
+function missionsMarke(x: number, y: number, MK: number, art: 'burg' | 'wagen' | 'flagge' | 'schluessel', col: string) {
+  const C = R.C, r = 11 * MK, s = r * 0.62;
+  if (art === 'wagen') (x -= 21 * MK), (y -= 15 * MK);
+  else y -= 27 * MK;
+  C.save();
+  C.lineJoin = C.lineCap = 'round';
+  C.beginPath();
+  C.arc(x, y, r, 0, 7);
+  C.fillStyle = '#17110a';
+  C.fill();
+  C.lineWidth = 4;
+  C.strokeStyle = LOOK.ink;
+  C.stroke();
+  C.lineWidth = 2;
+  C.strokeStyle = col;
+  C.stroke();
+  C.fillStyle = C.strokeStyle = col;
+  C.lineWidth = 1.7 * MK;
+  C.beginPath();
+  if (art === 'burg') {
+    // Mauer mit drei Zinnen und Tor
+    for (const [i, [px, py]] of ([[-0.95, 0.9], [-0.95, -0.8], [-0.5, -0.8], [-0.5, -0.3], [-0.22, -0.3], [-0.22, -0.8], [0.22, -0.8], [0.22, -0.3], [0.5, -0.3], [0.5, -0.8], [0.95, -0.8], [0.95, 0.9], [0.28, 0.9], [0.28, 0.25], [-0.28, 0.25], [-0.28, 0.9]] as const).entries()) C[i ? 'lineTo' : 'moveTo'](x + px * s, y + py * s);
+    C.closePath();
+    C.fill();
+  } else if (art === 'flagge') {
+    C.moveTo(x - 0.5 * s, y + s);
+    C.lineTo(x - 0.5 * s, y - s);
+    C.stroke();
+    C.beginPath();
+    C.moveTo(x - 0.5 * s, y - s);
+    C.lineTo(x + 0.9 * s, y - 0.45 * s);
+    C.lineTo(x - 0.5 * s, y + 0.1 * s);
+    C.closePath();
+    C.fill();
+  } else if (art === 'wagen') {
+    // Plane und zwei Räder
+    C.moveTo(x - s, y + 0.3 * s);
+    C.quadraticCurveTo(x - s, y - 0.95 * s, x, y - 0.95 * s);
+    C.quadraticCurveTo(x + s, y - 0.95 * s, x + s, y + 0.3 * s);
+    C.closePath();
+    C.fill();
+    for (const k of [-0.5, 0.5]) {
+      C.beginPath();
+      C.arc(x + k * s, y + 0.68 * s, 0.27 * s, 0, 7);
+      C.stroke();
+    }
+  } else {
+    // Schlüssel: Ring, Schaft, Bart
+    C.arc(x - 0.5 * s, y, 0.42 * s, 0, 7);
+    C.stroke();
+    C.beginPath();
+    C.moveTo(x - 0.08 * s, y);
+    C.lineTo(x + s, y);
+    C.moveTo(x + 0.55 * s, y);
+    C.lineTo(x + 0.55 * s, y + 0.5 * s);
+    C.moveTo(x + 0.95 * s, y);
+    C.lineTo(x + 0.95 * s, y + 0.5 * s);
+    C.stroke();
+  }
+  C.restore();
+}
+
+/** Markierungen von Hauptstadtsturm, Karawane und Schlüsselorten; Gold = noch offen, Grün = gehört dir gerade */
+function missionsMarken(Sx: (t: number) => [number, number], MK: number, below: (t: number, y: number) => number) {
+  const G = S.G!, small = R.cv.clientWidth < 480, st = sturmZiel(), kz = karawaneZiel(), ko = karawaneOrt();
+  if (st >= 0) {
+    const [x, y] = Sx(st);
+    missionsMarke(x, y, MK, 'burg', '#ffb56b');
+    label(small ? 'Hauptstadt' : 'feindliche Hauptstadt', x, below(st, y), MK, '#ffb56b');
+  }
+  if (kz >= 0) {
+    const [x, y] = Sx(kz);
+    missionsMarke(x, y, MK, 'flagge', '#ffe08a');
+    label('Ziel', x, below(kz, y), MK, '#ffe08a');
+    missionsMarke(...Sx(ko), MK, 'wagen', '#9fe6a0');
+  }
+  for (const t of schluessel()) missionsMarke(...Sx(t), MK, 'schluessel', G.owner[t] === ME ? '#9fe6a0' : '#ffe08a');
+}
+
 /** Kronenfeldzug: Hauptstadt, Throne, angekündigte Wellen, Unruhe und Sturmschild. */
 function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
   const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('side')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
@@ -647,6 +730,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
       label(`Frist: Runde ${bis}`, x, below(t, y), MK, '#d9c2ff');
     }
   }
+  if (!G.over) missionsMarken(Sx, MK, below);
   if (regionView()) regionNames(Sx, MK);
   if (G.owner[B.capital] === 0) {
     const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;
@@ -769,7 +853,7 @@ export function draw(now: number) {
         } else delete POP[t];
       }
       if (gesehen(t)) marker(x, y, G!.armies[t]!, playerColor(G!.owner[t]!), t === G!.sel ? 'sel' : t === G!.tgt ? 'tgt' : '', sc, G!.owner[t]!);
-      else marker(x, y, '?', playerColor(besitzerSicht(t)), '', 0.85, 0);
+      else marker(x, y, '?', playerColor(besitzerSicht(t)), '', 0.85, Math.max(0, besitzerSicht(t)));
     }
     if (G!.battle) battleMarks(Sx, MK, tm);
     // Mehrere Texte auf demselben Gebiet stapeln, statt sie übereinander zu zeichnen

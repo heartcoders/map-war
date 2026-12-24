@@ -5,7 +5,7 @@
  *   region: bewacht die Hauptstadt gegen sichtbare Stapel von Fraktionen und Boss und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
- *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung]
+ *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--mod winter] [--ohne-befoerderung]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu] [--merkmal beritten]
  *   --boss kriegsherr|nebelkoenig|zwillinge: immer dieser Boss; ohne Angabe wie im Spiel ausgelost
  *   --alt: der Bot spielt wie vor dem Umbau und nutzt neue Regeln nicht (Vergleich)
@@ -13,7 +13,7 @@
  *   bun scripts/sim.ts --missionen [--seeds 200] [--bot region]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
- *   Mission zufällig, in Elitegefechten Halten, wenn angeboten;
+ *   Mission zufällig, in Elitegefechten Halten, wenn angeboten, sonst die mit weniger Kronen; als General den selteneren;
  *   Beförderung zufällig, im Shop immer das billigste bezahlbare Angebot, Relikte und Generäle zuerst
  *   (Befehlskarten kauft der Bot nicht, weil er sie nicht spielt), kein Neuwürfeln.
  *   Bauten setzt der Bot automatisch; bei voller Reliktleiste kauft er keine neuen Relikte.
@@ -25,6 +25,9 @@
  *   bis zum Boss von Akt 1 und markiert starke Ausreißer gegenüber dem Durchschnitt aller Paare.
  * --missionen spielt mit jedem spielbaren Volk jede Mission in den Gefechten 1–4 und 6–9 (gleiche Seeds) und vergleicht ihren Wert:
  *   Gold aus Gefecht und Mission plus Befehlskarte und Relikt zum Shoppreis; eine Niederlage zählt 0, weil der Run endet.
+ * Missionen mit markierten Orten spielen halter und region gezielt: Hauptstadtsturm, Schlüsselorte und Karawane mit einem Stapel, der auf das Ziel zieht.
+ *   Sie nutzen nur, was ein Mensch sieht, auch im Nebel: Armeen nur neben dem eigenen Land.
+ * --mission x [--mod nebel|winter|ernte]: immer diese Mission; Karten, auf denen sie nicht geht, fallen weg (unter Abbrüche).
  * Bossgefechte: beide Bots halter und region ziehen auf bekannte Throne oder mögliche Orte zu, greifen sie nach echter Siegchance an und
  *   verteidigen die Hauptstadt gegen den angesagten Stapel, wenn das Aussicht hat. Sie nutzen nur, was ein Mensch sieht.
  *   Nach 40 Runden bricht die Simulation ab und zählt das; im Spiel gibt es keine Grenze.
@@ -46,13 +49,14 @@ import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
 import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, siegChance, startBattle, welleChance, zugLimit } from '../src/run/battle.ts';
 import { bekannteThrone, moeglicheOrte, throne } from '../src/run/boss.ts';
-import { BOSSES, BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
+import { BOSSES, BUILDINGS, MERKMALE, GEFECHT_MODS, MISSION_AB, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, buildingOf, generalOf, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
-import { distFrom, karten, previewRegion } from '../src/run/mapgen.ts';
+import { distFrom, karten } from '../src/run/mapgen.ts';
+import { karawaneKann, karawaneOrt, karawaneZiel, karawaneZieht, missionAngebot, schluessel, sturmZiel, waehleKarawane } from '../src/run/missionen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
-import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, landTarget, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
+import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, generalPasst, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions, waehleGeneral } from '../src/run/run.ts';
 import type { RepEv, Run } from '../src/run/types.ts';
-import type { BossId, MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
+import type { BossId, GefechtModId, MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
@@ -127,7 +131,7 @@ const sichtbar = (t: number) => feindeNebenan(t).reduce((s, v) => s + S.G!.armie
 /** --alt: der Bot nutzt die neuen Regeln nicht (Vergleich von Regel und Spielweise) */
 const ALT = process.argv.includes('--alt');
 /** Armeen, die in t bleiben sollen: die befestigte Hauptstadt braucht etwa 70 % der Bedrohung. */
-const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT !== 'region' ? threat(t) : ALT ? announced(t) : sichtbar(t)) * 0.7)) : 0);
+const reserve = (t: number): number => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT !== 'region' ? threat(t) : ALT ? announced(t) : sichtbar(t)) * 0.7)) : 0);
 /** Nur noch mit --alt: Armeen, deren Marsch auf t angesagt ist (Boss) */
 const announced = (t: number) => S.G!.battle!.plans.filter((x) => planTarget(x) === t).reduce((s, x) => s + planSize(x), 0);
 
@@ -151,7 +155,7 @@ function pick(): [number, number] | null {
   if (BOT === 'region' && goalTiles().length && !way) return null;
   let best: [number, number] | null = null, bs = -1e9;
   for (const a of alive().filter((t) => G.owner[t] === ME)) {
-    const av = G.armies[a]! - 1 - reserve(a);
+    const av = G.armies[a]! - 1 - bleibtDa(a);
     if (av < 1) continue;
     for (const d of P.adj[a]!) {
       if (G.owner[d] === ME || !attackable(d)) continue;
@@ -178,7 +182,7 @@ function soeldnerBot(need: number) {
   while (!canHire() && (need > S.G!.left || kriegsgold() - soeldnerPreis() >= priceOf(n, 'relic', 0))) hire();
 }
 /** Land holen: Zuschlag für jedes Ziel, solange die Mission Land braucht oder der Landbonus in der nächsten Runde noch zählt */
-const landZug = () => (ALT ? 0 : S.G!.turn < zugLimit() || (S.G!.battle!.mission.id === 'landnahme' && !missionDone()) ? 0.5 : 0);
+const landZug = () => (ALT ? 0 : S.G!.turn < zugLimit() || (['landnahme', 'blitz'].includes(S.G!.battle!.mission.id) && !missionDone()) ? 0.5 : 0);
 
 /* ---------- Bossgefecht: beide Bots suchen den Thron und verteidigen die Hauptstadt, wenn es sich lohnt ---------- */
 
@@ -275,11 +279,83 @@ async function bossZug() {
   endTurn();
 }
 
+/* ---------- Missionen mit markierten Orten: beide Bots spielen sie gezielt, nur mit dem, was ein Mensch sieht ---------- */
+
+/** Schlüsselorte in deinem Besitz, solange sie noch Punkte bringen, und das Gebiet der Karawane: hier bleiben Wachen */
+const wachOrte = () => [...schluessel().filter((t) => S.G!.owner[t] === ME), karawaneOrt()].filter((t) => t >= 0);
+/** Wohin es gerade geht: markierte Hauptstadt, fehlende Schlüsselorte oder das Ziel der Karawane */
+const missionZiele = () => [sturmZiel(), ...schluessel().filter((t) => S.G!.owner[t] !== ME), karawaneZiel()].filter((t) => t >= 0);
+/** Wache an einem Ort der Mission: Anteil der sichtbaren Armeen von Fraktionen nebenan, und davon höchstens dieser Anteil des Nachschubs je Ort */
+const WACHE = 0.7, WACHE_MAX = 0.5;
+/** In der letzten Runde lohnt sich am Ziel auch ein unsicherer Angriff */
+const LETZTE_AB = 0.25;
+const wache = (t: number) => (wachOrte().includes(t) ? Math.max(1, Math.ceil(sichtbar(t) * WACHE)) : 0);
+/** So viele Armeen lässt der Bot in t stehen */
+const bleibtDa = (t: number) => Math.max(reserve(t), wache(t));
+
+/** Zug mit Ziel: Hauptstadt und Orte sichern, den Rest zu einem Stapel, der auf das Ziel zieht; die Karawane reist im Stapel mit */
+async function zielZug() {
+  const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME), w = () => wege(missionZiele());
+  G.fast = true;
+  // Wie im Bossgefecht: höchstens die Hälfte des Nachschubs für die Hauptstadt, sonst wächst der Stapel nie
+  const need = () => Math.min(Math.ceil(G.left / 2), Math.max(0, reserve(cap) + 1 - G.armies[cap]!));
+  soeldnerBot(need());
+  const setze = (t: number, k: number) => ((G.armies[t]! += k), (G.left -= k));
+  setze(cap, Math.min(G.left, need()));
+  for (const t of wachOrte()) setze(t, Math.min(Math.ceil(G.left * WACHE_MAX), Math.max(0, wache(t) + 1 - G.armies[t]!)));
+  // Front: die Karawane, sonst der stärkste Stapel nah am Ziel
+  const W0 = w(), ort = karawaneOrt();
+  setze(ort >= 0 ? ort : own().sort((x, y) => W0[x]! * 4 - G.armies[x]! - (W0[y]! * 4 - G.armies[y]!))[0]!, G.left);
+  G.phase = 'attack';
+  for (let it = 0; it < 60 && missionZiele().length; it++) {
+    const W = w(), Z = missionZiele(), K = karawaneOrt();
+    let best: [number, number, number] | null = null;
+    for (const a of own()) {
+      // Mit der Karawane nur vorwärts und nur, solange sie noch Schritte hat: sonst stünde sie ohne Schutz da
+      const wagen = a === K, bleibt = wagen && B.karawane!.schritte > 0 ? reserve(a) : bleibtDa(a);
+      if (G.armies[a]! - 1 - bleibt < 1) continue;
+      for (const d of P.adj[a]!) {
+        if (G.owner[d] === ME || !attackable(d) || (wagen && W[d]! >= W[a]!)) continue;
+        const p = siegChance(a, d), ziel = Z.includes(d), nah = W[d]! < W[a]!;
+        if (p < (ziel ? (G.turn >= zugLimit(B) ? LETZTE_AB : THRON_AB) : nah ? WEG_AB : LAND_AB)) continue;
+        const v = p + (wagen ? 20 : 0) + (ziel ? 10 : nah ? 3 - W[d]! * 0.2 : 0) + G.armies[a]! * 0.01;
+        if (!best || v > best[2]) best = [a, d, v];
+      }
+    }
+    if (!best) break;
+    const [a, d] = best, wagen = a === K, rest = wagen && B.karawane!.schritte > 0 ? reserve(a) : bleibtDa(a);
+    let won = false;
+    while (!won && !G.over && G.armies[a]! - 1 > rest && siegChance(a, d) > 0.25) won = await animRoll(a, d, 0);
+    if (G.over) return;
+    if (won && G.move) applyMove(Math.max(G.move.min, G.move.max - (wagen ? reserve(a) : bleibtDa(a))));
+  }
+  G.phase = 'fortify';
+  // Die Karawane zieht über eigenes Land weiter, danach rücken Stapel ohne Feind nebenan auf
+  while (B.moves > 0 && missionZiele().length) {
+    const W = w(), K = karawaneOrt(), weit = (t: number) => [...reach(t, ME, moveDepth(ME))].filter((v) => W[v]! < W[t]!).sort((x, y) => W[x]! - W[y]! || G.armies[y]! - G.armies[x]!);
+    const frei = (t: number) => G.armies[t]! - 1 - bleibtDa(t);
+    let a = K, to = K >= 0 && G.armies[K]! - 1 - reserve(K) > 0 ? weit(K).find((v) => karawaneKann(K, v)) : undefined, v = to === undefined ? 0 : G.armies[K]! - 1 - reserve(K);
+    if (to === undefined) {
+      a = own().filter((t) => t !== cap && t !== K && frei(t) > 0).sort((x, y) => frei(y) * W[y]! - frei(x) * W[x]!).find((t) => (K >= 0 && reach(t, ME, moveDepth(ME)).has(K)) || weit(t).length) ?? -1;
+      if (a < 0) break;
+      to = K >= 0 && reach(a, ME, moveDepth(ME)).has(K) ? K : weit(a)[0]!;
+      v = frei(a);
+    }
+    G.armies[a]! -= v;
+    G.armies[to!]! += v;
+    waehleKarawane(a, to!);
+    karawaneZieht(a, to!, v);
+    B.moves--;
+  }
+  endTurn();
+}
+
 /** Wellen abwehren: ab dieser Chance und mit höchstens so vielen zusätzlichen Armeen */
 const WEHR_AB = 0.5, WEHR_MAX = 4;
 
 async function botTurn() {
   if (S.G!.battle!.boss >= 0) return bossZug();
+  if (missionZiele().length) return zielZug();
   const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME);
   G.fast = true;
   if (!ALT) soeldnerBot(reserve(cap) + 1 - G.armies[cap]!);
@@ -289,6 +365,12 @@ async function botTurn() {
   if (need > 0) {
     const k = Math.min(left, need);
     G.armies[cap]! += k;
+    left -= k;
+  }
+  // Beide Schlüsselorte gehören dir: bewachen
+  for (const t of wachOrte()) {
+    const k = Math.min(Math.ceil(left * WACHE_MAX), Math.max(0, wache(t) + 1 - G.armies[t]!));
+    G.armies[t]! += k;
     left -= k;
   }
   // Welle auf eigenes Land: aufstocken, wenn wenige Armeen für eine Chance von WEHR_AB reichen
@@ -328,7 +410,7 @@ async function botTurn() {
     if (!mv) break;
     const [a, d] = mv;
     let won = false;
-    while (!won && !G.over && G.armies[a]! - 1 > reserve(a)) won = await animRoll(a, d, 0);
+    while (!won && !G.over && G.armies[a]! - 1 > bleibtDa(a)) won = await animRoll(a, d, 0);
     if (G.over) return;
     if (won && G.move) {
       const m = G.move;
@@ -342,7 +424,7 @@ async function botTurn() {
   }
   // Verschieben: größter Stapel im Hinterland an die bedrohteste Grenze
   G.phase = 'fortify';
-  const inner = own().filter((t) => t !== cap && G.armies[t]! > 1 && !B.unrest.some((u) => u.t === t) && P.adj[t]!.every((v) => G.owner[v] === ME)).sort((x, y) => G.armies[y]! - G.armies[x]!);
+  const inner = own().filter((t) => t !== cap && !wachOrte().includes(t) && G.armies[t]! > 1 && !B.unrest.some((u) => u.t === t) && P.adj[t]!.every((v) => G.owner[v] === ME)).sort((x, y) => G.armies[y]! - G.armies[x]!);
   for (const t of inner) {
     const R = [...reach(t, ME, moveDepth(ME))].filter((v) => P.adj[v]!.some((w) => G.owner[w] !== ME));
     if (!R.length) continue;
@@ -392,7 +474,8 @@ function fair() {
   return {
     boss: B.bossId, runde: G.turn, an: res?.outcome === 'sieg' ? '' : G.owner[B.capital] === B.boss ? 'Boss' : G.owner[B.capital] === B.horde ? 'Welle' : 'Fraktion',
     n: B.n, mission: B.mission.id, outcome: B.outcome!, gold: (res?.earned ?? 0) + (res?.bonus ?? 0) + (res?.sold ?? 0), bonus: res?.bonus ?? 0, relikt: res?.relic ?? '',
-    ware: (res?.relic ? priceOf(B.n, 'relic', relicOf(res.relic).rarity) : 0) + (res?.order ? priceOf(B.n, 'order', orderOf(res.order).rarity) : 0),
+    ware: (res?.relic ? priceOf(B.n, 'relic', relicOf(res.relic).rarity) : 0) + (res?.order ? priceOf(B.n, 'order', orderOf(res.order).rarity) : 0) + (res?.bau ? priceOf(B.n, 'building', buildingOf(res.bau.id).rarity) : 0) + (res?.bauGold ?? 0) + (res?.general ? priceOf(B.n, 'general', generalOf(res.general).rarity) : 0),
+    mod: B.mission.mod ?? '', rabatt: B.rabatt ? B.rabatt * ev.filter((e) => e.k === 'soeldner').length : -1, angebot: S.run!.missions.map((m) => m.id),
     cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, zugLimit(B)), swaps: k / alive().length, nach,
     nachF: nachFraktion(ev, B.horde, nach.length), kette: kette(ev, true), ketteF: kette(ev, false), duenn: duenn(ev, B.horde), mine: res?.parts?.extra?.filter(([q]) => q.startsWith('Mine')).reduce((a, x) => a + x[1], 0) ?? 0,
     welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
@@ -402,6 +485,15 @@ function fair() {
   };
 }
 type Fair = ReturnType<typeof fair>;
+
+/** Belohnung Hauptstadtsturm: der seltenere General, bei vollen Plätzen gegen den schwächsten, wenn der seltener nicht ist */
+function nimmGeneral(run: Run) {
+  const L = run.generalWahl, wert = (id: string) => generalOf(id).rarity;
+  if (!L?.length) return;
+  const i = L.map((id, k) => ({ id, k })).sort((a, b) => wert(b.id) - wert(a.id))[0]!.k, sell = run.generals.map((g, k) => ({ x: wert(g.id) + g.tier, k })).sort((a, b) => a.x - b.x)[0]?.k ?? -1;
+  if (generalPasst(run, L[i]!) || (sell >= 0 && wert(run.generals[sell]!.id) + run.generals[sell]!.tier <= wert(L[i]!) + 1)) waehleGeneral(run, i, sell);
+  else waehleGeneral(run, -1);
+}
 
 /** So viele Bossgefechte erreichten BOSS_RUNDEN, die technische Grenze der Simulation */
 let zuLang = 0;
@@ -454,6 +546,10 @@ interface One {
   fair: Fair;
 }
 
+/** --mod gibt der festen Mission diesen Modifikator */
+const MOD = arg('mod', '') as GefechtModId | '';
+if (MOD && !GEFECHT_MODS[MOD]) throw new Error(`Modifikator ${MOD} gibt es nicht`);
+
 async function play(n: number, seed: number, MISSION: MissionId | '' = arg('mission', '') as MissionId | ''): Promise<One | null> {
   // Alles Zufällige im Gefecht hängt am Seed, damit Läufe vergleichbar sind
   Math.random = rng(seed * 7919 + n);
@@ -470,12 +566,16 @@ async function play(n: number, seed: number, MISSION: MissionId | '' = arg('miss
     }
   run.missions = rollMissions(run, rng(seed + 1));
   run.mission = run.missions.length ? null : defaultMission(run);
-  if (MISSION) run.missions = [{ id: MISSION }];
-  if (MISSION && run.missions[0]!.id === 'landnahme') run.missions[0]!.target = landTarget(n);
-  if (MISSION === 'region') run.missions[0]!.region = previewRegion(run);
+  if (MISSION) {
+    // Nur Missionen, die auf dieser Karte möglich sind, wie im Spiel
+    const m = missionAngebot(run, MISSION);
+    if (!m) return null;
+    run.missions = [MOD ? { ...m, mod: MOD } : m];
+  }
   chooseMission(run, MISSION ? 0 : seed % 2);
   const last = run.mission!.id === 'boss' ? 0 : missionLast(run, run.mission!), kr = kronen(run, run.mission!);
   if (!(await fight())) return null;
+  nimmGeneral(run);
   const G = S.G!;
   return { last, kronen: kr, mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0, fair: fair() };
 }
@@ -525,6 +625,29 @@ function details(F: Fair[]) {
   }
 }
 
+/** Angebot, Erfolg und Wert je Mission und je Modifikator über ganze Runs, ohne Bossgefechte. Elite zählt getrennt: dort liegt auf jeder Mission noch ein episches Relikt. */
+function angebote(F: Fair[]) {
+  const L = F.filter((x) => !x.boss), mw = (X: number[]) => X.reduce((a, x) => a + x, 0) / Math.max(1, X.length);
+  const zeile = (id: MissionId) => {
+    const da = L.filter((x) => x.n >= MISSION_AB[id as keyof typeof MISSION_AB]), g = da.filter((x) => x.angebot.includes(id)), r = L.filter((x) => x.mission === id && !isPflicht(x.n, RUN_LENGTH)), w = r.filter((x) => x.outcome === 'sieg'), e = L.filter((x) => x.mission === id && isPflicht(x.n, RUN_LENGTH));
+    return { id, elite: [e.filter((x) => x.outcome === 'sieg').length, e.length] as [number, number], moeglich: da.length, angeboten: g.length, gespielt: r.length, erfolg: w.length, verloren: r.filter((x) => x.outcome === 'niederlage').length, wertErfolg: mw(w.map((x) => x.bonus + x.ware)), wert: mw(r.map((x) => (x.outcome === 'sieg' ? x.bonus + x.ware : 0))) };
+  };
+  const mod = (id: string) => {
+    const r = L.filter((x) => x.mod === id);
+    return { id: id || 'ohne', gespielt: r.length, erfolg: r.filter((x) => x.outcome === 'sieg').length, verloren: r.filter((x) => x.outcome === 'niederlage').length };
+  };
+  const rab = L.filter((x) => x.rabatt >= 0);
+  return { missionen: (Object.keys(MISSION_AB) as MissionId[]).map(zeile), mods: ['', ...Object.keys(GEFECHT_MODS)].map(mod), rabatt: [rab.length, mw(rab.map((x) => x.rabatt))] as [number, number] };
+}
+function zeigeAngebote(F: Fair[]) {
+  const a = angebote(F);
+  console.log('\nAngebot je Mission (ohne Boss, Anteil an den Gefechten, ab denen es sie gibt)\nMission         | angeboten | gespielt | Erfolg | Run zu Ende | Wert bei Erfolg | Wert je Versuch | Erfolg in Elite');
+  for (const m of a.missionen) console.log(`${MISSIONS[m.id].name.padEnd(15)} | ${pct(m.angeboten, m.moeglich).padStart(9)} | ${String(m.gespielt).padStart(8)} | ${pct(m.erfolg, m.gespielt)} | ${pct(m.verloren, m.gespielt).padStart(11)} | ${num(m.wertErfolg).padStart(15)} | ${num(m.wert).padStart(15)} | ${`${pct(...m.elite).trim()} von ${m.elite[1]}`.padStart(15)}`);
+  console.log(`Gespielt bis Wert je Versuch: normale Gefechte. Wert: Gold plus Waren zum Shop-Preis, ohne Rabatt. Söldner-Rabatt: ${a.rabatt[0]}-mal, im Schnitt ${a.rabatt[1].toFixed(1)} Gold gespart`);
+  console.log('\nModifikator     | gespielt | Erfolg | Run zu Ende');
+  for (const m of a.mods) console.log(`${(m.id === 'ohne' ? 'ohne' : GEFECHT_MODS[m.id as GefechtModId].name).padEnd(15)} | ${String(m.gespielt).padStart(8)} | ${pct(m.erfolg, m.gespielt)} | ${pct(m.verloren, m.gespielt).padStart(11)}`);
+}
+
 /* ---------- Ganze Runs (--run) ---------- */
 
 interface RunOut {
@@ -569,12 +692,13 @@ async function playRun(seed: number, bis = Infinity): Promise<RunOut> {
   const out: RunOut = { reached: 1, won: false, gold: [], bought5: 0, stuck: false, fair: [] };
   for (;;) {
     out.reached = run.n;
-    // Mission: in Pflichtgefechten Halten, wenn angeboten (wie ein vorsichtiger Mensch), sonst zufällig
-    const h = run.missions.findIndex((m) => m.id === 'halten');
-    chooseMission(run, isPflicht(run.n, run.length) && h >= 0 ? h : r() < 0.5 ? 0 : 1);
+    // Mission: in Pflichtgefechten Halten, wenn angeboten, sonst die mit weniger Kronen (wie ein vorsichtiger Mensch), sonst zufällig
+    const h = run.missions.findIndex((m) => m.id === 'halten'), kr = run.missions.map((m) => m.kronen ?? kronen(run, m));
+    chooseMission(run, !isPflicht(run.n, run.length) ? (r() < 0.5 ? 0 : 1) : h >= 0 ? h : (kr[1] ?? 3) < kr[0]! ? 1 : 0);
     const g0 = run.gold;
     if (!(await fight())) return { ...out, stuck: true };
     tally();
+    nimmGeneral(run);
     out.fair.push(fair());
     if (run.result!.outcome === 'niederlage') return (owned(run), out);
     const res = run.result!;
@@ -628,7 +752,7 @@ if (process.argv.includes('--paare')) {
 /* ---------- Missionen im Vergleich (--missionen) ---------- */
 
 if (process.argv.includes('--missionen')) {
-  const BLOCK = [[1, 2, 3, 4], [6, 7, 8, 9]], IDS: MissionId[] = ['halten', 'landnahme', 'region'], voelker = VOELKER.filter((v) => v.playable);
+  const BLOCK = [[1, 2, 3, 4], [6, 7, 8, 9]], IDS: MissionId[] = ['halten', 'schluessel', 'landnahme', 'region', 'sturm', 'blitz', 'karawane'], voelker = VOELKER.filter((v) => v.playable);
   type Zelle = { sieg: number; aus: number; wert: number; bonus: number; k: number };
   const parts = await spread(async () => {
     const out: Zelle[] = [];
@@ -652,14 +776,14 @@ if (process.argv.includes('--missionen')) {
   });
   if (RAW) await raw(parts[0]);
   console.log(`Missionen im Vergleich, Bot ${BOT}: ${SEEDS} Gefechte je Zeile\n`);
-  console.log('Volk         | Gefecht | Mission    | Erfolg | Run zu Ende | Wert der Belohnung | Wert gesamt');
+  console.log('Volk         | Gefecht | Mission         | Erfolg | Run zu Ende | Wert der Belohnung | Wert gesamt');
   let i = 0;
   for (const v of voelker)
     for (const b of BLOCK)
       for (const id of IDS) {
         const z = parts.map((p) => p[i]!).reduce((a, x) => ({ sieg: a.sieg + x.sieg, aus: a.aus + x.aus, wert: a.wert + x.wert, bonus: a.bonus + x.bonus, k: a.k + x.k }));
         i++;
-        console.log(`${v.name.padEnd(12)} | ${`${b[0]}–${b.at(-1)}`.padEnd(7)} | ${MISSIONS[id].name.padEnd(10)} | ${pct(z.sieg, z.k)} | ${pct(z.aus, z.k).padStart(11)} | ${num(z.bonus / z.k).padStart(18)} | ${num(z.wert / z.k).padStart(11)}`);
+        console.log(`${v.name.padEnd(12)} | ${`${b[0]}–${b.at(-1)}`.padEnd(7)} | ${MISSIONS[id].name.padEnd(15)} | ${pct(z.sieg, z.k)} | ${pct(z.aus, z.k).padStart(11)} | ${num(z.bonus / z.k).padStart(18)} | ${num(z.wert / z.k).padStart(11)}`);
       }
   Math.random = realRandom;
   process.exit(0);
@@ -685,7 +809,7 @@ if (process.argv.includes('--run')) {
   const at5 = ok.filter((x) => x.reached >= 5);
   if (JSON_AUS) {
     const boss = Object.fromEntries((Object.keys(BOSSES) as BossId[]).map((id) => [id, [10, 20].map((n) => fairs.filter((x) => x.boss === id && x.n === n)).map((L) => [L.filter((x) => !x.an).length, L.length])]));
-    console.log(JSON.stringify({ N, g5: reach(5) / N, elite5: survive(5) / N, boss10: survive(10) / N, sieg: ok.filter((x) => x.won).length / N, gold: avg(gAct1), abbruch: runs.length - N, zuLang, boss, alle: vergleich(fairs.filter((x) => !x.boss)), elite: vergleich(fairs.filter((x) => x.n === 5)) }));
+    console.log(JSON.stringify({ N, g5: reach(5) / N, elite5: survive(5) / N, boss10: survive(10) / N, sieg: ok.filter((x) => x.won).length / N, gold: avg(gAct1), abbruch: runs.length - N, zuLang, boss, angebote: angebote(fairs), alle: vergleich(fairs.filter((x) => !x.boss)), elite: vergleich(fairs.filter((x) => x.n === 5)) }));
     process.exit(0);
   }
   const rows: [string, string][] = [
@@ -710,6 +834,7 @@ if (process.argv.includes('--run')) {
   ];
   for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
   details(fairs);
+  zeigeAngebote(fairs);
   zeigeVergleich('Alle Gefechte ohne Boss', fairs.filter((x) => !x.boss));
   zeigeVergleich('Elitegefecht 5', fairs.filter((x) => x.n === 5));
   bossTabelle(fairs);

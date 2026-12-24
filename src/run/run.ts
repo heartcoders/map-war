@@ -1,12 +1,13 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BEWEG_ERSATZ_HEER, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
+  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
+import { karawaneGold, missionAngebot } from './missionen.ts';
 import { previewRegion } from './mapgen.ts';
 import { istFrei } from './profil.ts';
-import type { Battle, BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedBuilding, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+import type { Battle, BattleResult, BossId, FoeModId, GefechtModId, GenClass, MissionId, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedBuilding, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
 
@@ -16,7 +17,7 @@ export function newRun(seed = (Math.random() * 1e9) >>> 0, length = RUN_LENGTH):
   return {
     seed, volk: 'land', n: 1, length, stage: 'volk',
     stats: { ...volkOf('land').stats }, gold: 0, generals: [], relics: [], pending: null, buildings: [], orders: [],
-    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [], logs: [], neu: [], wahl: rollPaare(rng(seed)),
+    missions: [], mission: null, promo: [], shop: [], rerolls: 0, result: null, history: [], foe: [], bosses: [], generalWahl: null, logs: [], neu: [], wahl: rollPaare(rng(seed)),
   };
 }
 
@@ -55,9 +56,16 @@ export function migrateRun(run: Run, b?: Pick<Battle, 'place' | 'razed'>) {
   run.foe = run.foe || [];
   run.bosses = run.bosses || [];
   run.pending = run.pending ?? null;
+  run.generalWahl = run.generalWahl ?? null;
   legeBautenZusammen(run, b);
   run.logs = run.logs || [];
   run.neu = run.neu || [];
+  // Was früher angeboten wurde, steht nur für die gewählten Missionen fest
+  if (!run.angebote) {
+    run.angebote = {};
+    for (const h of run.history) if (h.mission && h.mission !== 'boss') run.angebote[h.mission] = h.n;
+    if (run.stage === 'mission' || run.stage === 'battle') merkeAngebot(run);
+  }
   // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
   const old = run.relics as (OwnedRelic | string)[];
   if (old.some((x) => typeof x === 'string')) {
@@ -73,7 +81,7 @@ export function migrateRun(run: Run, b?: Pick<Battle, 'place' | 'razed'>) {
   if (run.stage !== 'volk') rollBosses(run);
   else run.wahl ??= rollPaare(rng(run.seed));
   // Angebote ohne feste Zielregion nachtragen
-  if (run.stage === 'mission') for (const m of run.missions) if (m.id === 'region') m.region ??= previewRegion(run);
+  if (run.stage === 'mission') for (const m of run.missions) if (m.id === 'region') m.region ??= previewRegion(run, true);
   return run;
 }
 
@@ -118,8 +126,14 @@ export const bossOf = (run: Run, act = actOf(run.n, run.length)): BossId => run.
 export function prepareBattle(run: Run, r: Rnd = Math.random) {
   rollBosses(run, r);
   run.missions = rollMissions(run, r);
+  merkeAngebot(run);
   run.mission = run.missions.length ? null : defaultMission(run);
   run.foe = rollFoe(run.n, r);
+}
+
+/** Festhalten, was vor Gefecht run.n angeboten wurde */
+function merkeAngebot(run: Run) {
+  for (const m of run.missions) (run.angebote ??= {})[m.id] = run.n;
 }
 
 /** Gegner-Boni: ab Gefecht 11 einer, ab Gefecht 15 zwei. */
@@ -132,11 +146,30 @@ export function rollFoe(n: number, r: Rnd = Math.random): FoeModId[] {
 
 export const landTarget = (n: number) => 6 + Math.floor(n / 5);
 
-/** Zwei Missionen zur Wahl; vor einem Boss gibt es keine Wahl. */
+/**
+ * Zwei Missionen zur Wahl, erst eine ruhige, dann eine gewagte; vor einem Boss gibt es keine Wahl. Nur was auf der Karte des Gefechts geht.
+ * Es kommt immer die, die am längsten nicht angeboten wurde, bei Gleichstand entscheidet der Zufall. Von einem Gefecht zum nächsten wiederholt sich
+ * deshalb nichts, solange es eine andere gibt, und jede Mission kommt in fünf Gefechten mit Wahl mindestens einmal dran.
+ */
 export function rollMissions(run: Run, r: Rnd = Math.random): MissionOffer[] {
   if (isBoss(run.n, run.length)) return [];
-  const ids = shuffle<MissionOffer['id']>(['halten', 'landnahme', 'region'], r).slice(0, 2);
-  return ids.map((id): MissionOffer => (id === 'landnahme' ? { id, target: landTarget(run.n) } : id === 'region' ? { id, region: previewRegion(run) } : { id })).map((m) => ({ ...m, kronen: kronen(run, m) }));
+  const zuletzt = (id: MissionId) => run.angebote?.[id] ?? 0, ids = Object.keys(MISSION_STIL) as (keyof typeof MISSION_STIL)[];
+  return (['ruhig', 'gewagt'] as const).flatMap((stil) => {
+    const L = shuffle(ids.filter((id) => MISSION_STIL[id] === stil && run.n >= MISSION_AB[id]), r).sort((a, b) => zuletzt(a) - zuletzt(b));
+    for (const id of L) {
+      const m = missionAngebot(run, id);
+      if (!m) continue;
+      const mod = rollMod(run.n, run.length, r);
+      return [{ ...m, kronen: kronen(run, m), ...(mod ? { mod } : {}) }];
+    }
+    return [];
+  });
+}
+
+/** Modifikator für ein Angebot auslosen, sonst undefined */
+export function rollMod(n: number, len: number, r: Rnd = Math.random): GefechtModId | undefined {
+  const chance = isBoss(n, len) ? 0 : (MOD_CHANCE.findLast(([ab]) => n >= ab)?.[1] ?? 0), L = Object.keys(GEFECHT_MODS) as GefechtModId[];
+  return r() < chance ? L[(r() * L.length) | 0] : undefined;
 }
 
 /** Mission ohne Wahl: vor dem Boss dessen Pflichtmission, sonst Belagerung. */
@@ -147,15 +180,17 @@ export function chooseMission(run: Run, i: number) {
   run.stage = 'battle';
 }
 
-export const missionGold = (run: Run, m: MissionOffer) => MISSIONS[m.id].gold + Math.floor(run.n / 2);
+/** Gold der Mission vor allen Boni; bei der Karawane zählen die angekommenen Armeen (steht das noch nicht fest: der Höchstbetrag) */
+export const missionGold = (run: Run, m: MissionOffer) => (m.id === 'karawane' ? karawaneGold(m.ankunft ?? Infinity) : OHNE_GOLD.includes(m.id) ? 0 : MISSIONS[m.id].gold + Math.floor(run.n / 2));
 
-/** Was ein Erfolg bringt: Gold mit allen Boni, Seltenheit des Belohnungs-Relikts und ob es eine Befehlskarte gibt */
-export function missionLohn(run: Run, m: MissionOffer): { gold: number; relikt?: Rarity; befehl: boolean } {
+/** Was ein Erfolg bringt: Gold mit allen Boni, Seltenheit des Belohnungs-Relikts, Befehlskarte, Generäle zur Wahl, Bau, Söldner-Rabatt */
+export function missionLohn(run: Run, m: MissionOffer): { gold: number; relikt?: Rarity; befehl: boolean; generaele?: number; bau?: boolean; rabatt?: number } {
   const elite = isElite(run.n, run.length);
   return {
     gold: Math.round(missionGold(run, m) * eff(run).goldMul) + (isBoss(run.n, run.length) ? 20 + run.n : 0),
     ...(elite ? { relikt: 2 as const } : m.id === 'region' ? { relikt: 1 as const } : {}),
     befehl: m.id === 'halten',
+    ...(m.id === 'sturm' ? { generaele: STURM_GENERAELE } : m.id === 'schluessel' ? { bau: true } : m.id === 'blitz' ? { rabatt: BLITZ_RABATT } : {}),
   };
 }
 
@@ -294,18 +329,23 @@ export const soldOf = (e: Eff, n: number) => Math.round((SOLD_BASE + SOLD_PER_N 
 /** Ergebnis eines Gefechts verbuchen. */
 export function settle(run: Run, outcome: Outcome, earned: number, missionDone: boolean, r: Rnd = Math.random): BattleResult {
   const m = run.mission ?? defaultMission(run), e = eff(run), sold = outcome === 'niederlage' ? 0 : soldOf(e, run.n);
-  let bonus = 0, relic: string | undefined, order: string | undefined;
+  let bonus = 0, relic: string | undefined, order: string | undefined, lohnBau: Pick<BattleResult, 'bau' | 'bauGold'> = {};
+  const rabatt = outcome === 'sieg' ? missionLohn(run, m).rabatt : undefined;
   if (outcome === 'sieg') {
     const lohn = missionLohn(run, m);
     bonus = lohn.gold;
     if (lohn.relikt !== undefined) relic = randomRelic(run, lohn.relikt, r) ?? (m.id === 'region' ? randomRelic(run, 1, r) : undefined);
     if (lohn.befehl) run.orders.push((order = ORDERS[(r() * ORDERS.length) | 0]!.id));
+    if (lohn.bau) lohnBau = schenkeBau(run, r);
+    if (lohn.generaele) run.generalWahl = generalAuswahl(run, lohn.generaele, r);
+    if (rabatt) run.rabatt = rabatt;
   }
   if (relic && addRelic(run, relic, priceOf(run.n, 'relic', relicOf(relic).rarity)) === 'voll') run.pending = { id: relic, paid: priceOf(run.n, 'relic', relicOf(relic).rarity) };
-  run.gold += earned + bonus + sold;
-  const res: BattleResult = { outcome, earned, bonus, sold, missionDone, relic, ...(order ? { order } : {}) };
+  const gold = earned + bonus + sold + (lohnBau.bauGold ?? 0);
+  run.gold += gold;
+  const res: BattleResult = { outcome, earned, bonus, sold, missionDone, relic, ...(order ? { order } : {}), ...(rabatt ? { rabatt } : {}), ...lohnBau };
   run.result = res;
-  run.history.push({ n: run.n, outcome, gold: earned + bonus + sold, mission: m.id });
+  run.history.push({ n: run.n, outcome, gold, mission: m.id });
   run.stage = 'result';
   return res;
 }
@@ -314,6 +354,40 @@ export function settle(run: Run, outcome: Outcome, earned: number, missionDone: 
 function randomRelic(run: Run, rarity: Rarity, r: Rnd) {
   const pool = RELICS.filter((x) => x.rarity === rarity && istFrei('relic', x.id) && (run.relics.find((o) => o.id === x.id)?.tier ?? 0) < RELIC_MAX_TIER);
   return pool.length ? pool[(r() * pool.length) | 0]!.id : undefined;
+}
+
+/** Belohnung der Schlüsselorte: ein zufälliger Bau, der auf einen freien Platz passt oder eine Stufe steigen kann; passt keiner, die Hälfte eines Preises in Gold. */
+function schenkeBau(run: Run, r: Rnd): Pick<BattleResult, 'bau' | 'bauGold'> {
+  const frei = BUILDINGS.filter((b) => istFrei('building', b.id)), pool = frei.filter((b) => {
+    const t = buildingTier(run, b.id);
+    return t ? t < BUILDING_MAX_TIER : run.buildings.length < buildingSlots(run);
+  }), L = pool.length ? pool : frei, b = L[(r() * L.length) | 0]!, paid = priceOf(run.n, 'building', b.rarity);
+  if (!pool.length) return { bauGold: Math.floor(paid / 2) };
+  nimmBau(run, b.id, paid);
+  return { bau: { id: b.id, tier: buildingTier(run, b.id) } };
+}
+
+/** Belohnung des Hauptstadtsturms: k verschiedene Generäle zur Wahl, nur aus Seltenheiten, die es im Shop schon gibt */
+export function generalAuswahl(run: Run, k: number, r: Rnd = Math.random): string[] {
+  return shuffle(GENERALS.filter((g) => g.rarity <= maxRarity(run.n)), r).slice(0, k).map((g) => g.id);
+}
+
+/** Ist für diesen General Platz, oder wird er gleich mit einem vorhandenen zusammengelegt? */
+export const generalPasst = (run: Run, id: string) => run.generals.length < GENERAL_SLOTS || run.generals.some((g) => g.id === id && g.tier === 1);
+
+/** General i aus der Belohnung nehmen (i < 0: auslassen). Sind alle Plätze belegt, muss dafür General sell gehen; ohne passt es nicht: false. */
+export function waehleGeneral(run: Run, i: number, sell = -1): boolean {
+  const id = run.generalWahl?.[i];
+  if (id && !generalPasst(run, id)) {
+    if (!run.generals[sell]) return false;
+    sellGeneral(run, sell);
+  }
+  run.generalWahl = null;
+  if (!id) return true;
+  run.generals.push({ id, tier: 1 });
+  mergeGenerals(run);
+  if (run.result) run.result.general = id;
+  return true;
 }
 
 /* ---------- Reliktleiste ---------- */
@@ -364,6 +438,7 @@ export function resolvePending(run: Run, i: number) {
 export function afterResult(run: Run, r: Rnd = Math.random) {
   const o = run.result?.outcome;
   run.pending = null;
+  run.generalWahl = null;
   if (o === 'niederlage') run.stage = 'over';
   else if (run.n >= run.length) run.stage = 'won';
   else {
@@ -470,8 +545,7 @@ export function canBuy(run: Run, i: number): string | null {
   const o = run.shop[i];
   if (!o || o.sold) return 'Schon gekauft';
   if (run.gold < o.price) return 'Zu wenig Gold';
-  if (o.kind === 'general' && run.generals.length >= GENERAL_SLOTS && !run.generals.some((g) => g.id === o.id && g.tier === 1))
-    return 'Alle Plätze für Generäle sind belegt';
+  if (o.kind === 'general' && !generalPasst(run, o.id)) return 'Alle Plätze für Generäle sind belegt';
   if (o.kind === 'building') {
     const t = buildingTier(run, o.id);
     if (t >= BUILDING_MAX_TIER) return 'Höchste Stufe';
@@ -495,13 +569,16 @@ export function buy(run: Run, i: number) {
     run.generals.push({ id: o.id, tier: 1 });
     mergeGenerals(run);
   } else if (o.kind === 'relic') addRelic(run, o.id, o.price);
-  else if (o.kind === 'building') {
-    const have = run.buildings.find((x) => x.id === o.id);
-    if (have) (have.tier++, (have.paid += o.price));
-    else run.buildings.push({ id: o.id, tier: 1, paid: o.price });
-  }
+  else if (o.kind === 'building') nimmBau(run, o.id, o.price);
   else run.orders.push(o.id);
   return true;
+}
+
+/** Bau hinzufügen oder die Stufe eines vorhandenen heben (Platz und Höchststufe vorher prüfen) */
+function nimmBau(run: Run, id: string, paid: number) {
+  const have = run.buildings.find((x) => x.id === id);
+  if (have) (have.tier++, (have.paid += paid));
+  else run.buildings.push({ id, tier: 1, paid });
 }
 
 /** General verkaufen (halber Preis), um einen Platz freizumachen. */

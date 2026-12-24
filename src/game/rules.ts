@@ -6,6 +6,7 @@ import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
 import { gesehen, nebel, onBossVerlust } from '../run/boss.ts';
 import { ME, ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
+import { karawaneZieht, waehleKarawane } from '../run/missionen.ts';
 import { rep, repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
@@ -349,6 +350,7 @@ export function applyMove(v: number) {
   G.armies[m.a]! -= v;
   G.armies[m.d]! += v;
   if (G.battle) repMove(G.cur, m.a, m.d, v, 'nachruecken');
+  if (G.battle) karawaneZieht(m.a, m.d, v);
   G.move = null;
   G.tgt = -1;
   G.sel = G.armies[m.d]! > 1 ? m.d : G.armies[m.a]! > 1 ? m.a : -1;
@@ -362,6 +364,7 @@ export function fortify() {
   rec({ type: 'fort', a: G.sel, d: G.tgt, n: v });
   if (G.battle) repMove(G.cur, G.sel, G.tgt, v);
   onArmies(G.tgt);
+  karawaneZieht(G.sel, G.tgt, v);
   log(`${G.players[G.cur]!.name} verlegt ${v} nach ${S.P!.T[G.tgt]!.name}`, false);
   if (G.battle && --G.battle.moves > 0) {
     G.sel = G.tgt = -1;
@@ -441,6 +444,7 @@ export function gTap(t: number) {
     else if (G.sel >= 0 && t !== G.sel && reach(G.sel, p, moveDepth(p)).has(t)) {
       G.tgt = t;
       G.fv = G.armies[G.sel]! - 1;
+      waehleKarawane(G.sel, t);
     } else if (G.armies[t]! > 1) {
       G.sel = t;
       G.tgt = -1;
