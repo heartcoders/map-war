@@ -1,3 +1,4 @@
+import { besitzerSicht } from '../run/boss.ts';
 import { html } from 'lit';
 import { playerColor } from '../game/rules.ts';
 import { LOOK } from '../look.ts';
@@ -32,7 +33,7 @@ export class KkMinimap extends LightElement {
     for (const t of alive()) {
       if (!terr[t]) continue;
       C.globalAlpha = this.marks.includes(t) ? 1 : 0.5;
-      C.fillStyle = playerColor(G.owner[t]!);
+      C.fillStyle = playerColor(besitzerSicht(t));
       C.fill(terr[t]);
       C.globalAlpha = 1;
       C.strokeStyle = LOOK.ink;

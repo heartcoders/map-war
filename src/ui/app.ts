@@ -1,3 +1,4 @@
+import { gesehen } from '../run/boss.ts';
 import { html } from 'lit';
 import { bus } from '../bus.ts';
 import { doUndo } from '../core/edit.ts';
@@ -72,7 +73,7 @@ export class KkApp extends LightElement {
       fit,
       fx,
       pop,
-      follow,
+      follow: (t: number) => gesehen(t) && follow(t),
       modal: openModal,
       gameOver,
     });

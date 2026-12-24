@@ -1,10 +1,18 @@
 import { html } from 'lit';
+import { nebel } from '../run/boss.ts';
 import { bus } from '../bus.ts';
 import { logText } from '../run/battle.ts';
 import { reportFile, reportText } from '../run/report.ts';
 import type { Report } from '../run/types.ts';
 import { S } from '../state.ts';
 import { act, openModal } from './modal.ts';
+
+/** Im Nebel verriete das Log laufender Gefechte, was du nicht siehst: Es gibt es erst danach. */
+const gesperrt = (R?: Report) => {
+  const zu = nebel() && R === S.G?.battle?.rep;
+  if (zu) bus.toast('Das Log gibt es nach dem Gefecht, der Nebel verbirgt noch vieles');
+  return zu;
+};
 
 /** Kurzes Log mit Überschrift, für Gefechte aus alten Spielständen ohne Analyse-Log */
 function shortText() {
@@ -14,6 +22,7 @@ function shortText() {
 
 /** Log in die Zwischenablage kopieren (Standard: aktuelles Gefecht) */
 export async function copyLog(R: Report | undefined = S.G?.battle?.rep) {
+  if (gesperrt(R)) return;
   try {
     await navigator.clipboard.writeText(R ? reportText(R) : shortText());
     bus.toast('Log kopiert');
@@ -25,7 +34,7 @@ export async function copyLog(R: Report | undefined = S.G?.battle?.rep) {
 /** Log als .txt herunterladen: Text, danach dieselben Daten als JSON (wie exportMap) */
 export function saveLog(R: Report | undefined = S.G?.battle?.rep) {
   const n = R?.head.n ?? S.G?.battle?.n;
-  if (!n) return;
+  if (!n || gesperrt(R)) return;
   try {
     const url = URL.createObjectURL(new Blob([R ? reportFile(R) : shortText()], { type: 'text/plain;charset=utf-8' })), a = document.createElement('a');
     a.href = url;

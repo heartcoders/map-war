@@ -1,8 +1,8 @@
 import { bus } from '../bus.ts';
 import { log, terrOf } from '../game/rules.ts';
 import { S, alive } from '../state.ts';
-import { ME, announcePlan, planSize, planTarget, takePlan } from './battle.ts';
-import { AUSFALL_MIN, BOSSES, BOSS_GOLD_BIS, THRON_BLUTET_JE, THRON_MIN, ZORN_AB } from './data.ts';
+import { ME, announcePlan, keepsAlive, onAusgeschieden, planSize, planTarget, siegChance, takePlan } from './battle.ts';
+import { AUSFALL_MIN, BOSSES, BOSS_GOLD_BIS, THRON_BLUTET_JE, THRON_DEF, THRON_MIN, UMKEHR_AB, ZORN_AB, ZWILLING_RUECKKEHR, ZWILLING_ZUEGE } from './data.ts';
 import { rollTermine } from './ereignisse.ts';
 import { distFrom } from './mapgen.ts';
 import type { Battle, BossId } from './types.ts';
@@ -40,20 +40,34 @@ function schritt(s: number, ziel: number): [number, number] | null {
   return next === undefined ? null : [s, next];
 }
 
-/** Was der Boss als Nächstes tut: Der Stapel zieht zur Hauptstadt. Ist keiner unterwegs, rückt aus dem Thron aus, was über der Besatzung steht. */
+/** Kriegsherr: Stehst du neben dem Thron t, mit echter Chance, ihn zu erobern? */
+const bedroht = (t: number) => B()!.bossId === 'kriegsherr' && S.P!.adj[t]!.some((v) => S.G!.owner[v] === ME && siegChance(v, t) >= UMKEHR_AB);
+
+/** Kriegsherr: Kehrt der Stapel auf s um? Nur, wenn sein Thron bedroht ist und näher liegt als deine Hauptstadt. */
+function kehrtUm(s: number) {
+  const b = B()!, t = throne()[0], d = distFrom(S.P!, s);
+  return t !== undefined && bedroht(t) && d[t]! < d[b.capital]!;
+}
+
+/** Was der Boss als Nächstes tut: Der Stapel zieht zur Hauptstadt oder schützt den Thron. Ist keiner unterwegs, rückt aus einem unbedrohten Thron aus, was über der Besatzung steht. */
 export function bossStep(): [number, number] | null {
   const b = B(), G = S.G!;
   if (!b || b.boss < 0) return null;
   const s = bossStapel();
-  if (s >= 0) return schritt(s, b.capital);
-  const voll = throne().filter((t) => G.armies[t]! - bleibt(t) >= AUSFALL_MIN).sort((x, y) => G.armies[y]! - G.armies[x]!)[0];
+  if (s >= 0) return schritt(s, kehrtUm(s) ? throne()[0]! : b.capital);
+  const voll = throne().filter((t) => G.armies[t]! - bleibt(t) >= AUSFALL_MIN && !bedroht(t)).sort((x, y) => G.armies[y]! - G.armies[x]!)[0];
   return voll === undefined ? null : schritt(voll, b.capital);
 }
 
 /** Der Boss sagt immer seinen nächsten Schritt an, egal wem das Gebiet gerade gehört. */
 export function announceBoss() {
-  const b = B(), mv = bossStep();
-  if (b && mv) announcePlan(b.boss, mv[0], mv[1]);
+  const b = B(), mv = bossStep(), s = b && b.boss >= 0 ? bossStapel() : -1, um = s >= 0 && kehrtUm(s);
+  if (!b) return;
+  if (um !== !!b.umkehr) {
+    b.umkehr = um;
+    log(um ? `${S.G!.players[b.boss]!.name} kehrt um: Du bedrohst seinen Thron` : `${S.G!.players[b.boss]!.name} zieht wieder auf deine Hauptstadt zu`);
+  }
+  if (mv) announcePlan(b.boss, mv[0], mv[1]);
 }
 
 /** Zug des Bosses: der angekündigte Schritt. Ohne Ansage betritt er dein Gebiet nicht. */
@@ -63,6 +77,94 @@ export function bossMove(): [number, number] | null {
   // Aus dem Thron rückt nur aus, wer es angekündigt hat
   const mv = bossStapel() >= 0 ? bossStep() : null;
   return mv && S.G!.owner[mv[1]] !== ME && planSize({ p: b.boss, from: mv[0], to: mv[1], n: 0 }) >= 1 ? mv : null;
+}
+
+/* ---------- Zwillingskönige: beide Throne kurz nacheinander ---------- */
+
+/** Du hast einen Thron erobert, der andere steht noch: Die Frist läuft. */
+export function onThronFall(t: number) {
+  const b = B()!;
+  b.gefallen = { t, bis: S.G!.turn + ZWILLING_ZUEGE };
+  log(`Der erste Thron ist gefallen. Erobere den zweiten bis zum Ende deines Zuges in Runde ${b.gefallen.bis}, sonst wird der erste wieder besetzt.`);
+}
+
+/** Ende deines Zuges: Ist die Frist um und der zweite Thron steht noch, besetzt der Boss den ersten wieder. Wer dort steht, weicht in ein eigenes Nachbargebiet zurück. */
+export function pruefeFrist() {
+  const b = B(), G = S.G!, P = S.P!, f = b?.gefallen;
+  if (!b || !f || G.turn < f.bis) return;
+  delete b.gefallen;
+  const { t } = f, o = G.owner[t]!, n = G.armies[t]!, nach = P.adj[t]!.filter((v) => G.owner[v] === o).sort((x, y) => G.armies[y]! - G.armies[x]!)[0];
+  G.owner[t] = b.boss;
+  G.armies[t] = Math.max(1, Math.ceil((b.besatzung ?? 1) * ZWILLING_RUECKKEHR));
+  if (nach !== undefined) G.armies[nach]! += n;
+  b.waves = b.waves.filter((x) => x !== t);
+  b.unrest = b.unrest.filter((x) => x.t !== t);
+  const wer = o === ME ? 'Deine' : 'Die';
+  log(`Die Frist ist um: Der Boss besetzt ${P.T[t]!.name} wieder mit ${G.armies[t]} Armeen. ${nach === undefined ? `${wer} ${n} Armeen dort sind verloren.` : `${wer} ${n} Armeen weichen nach ${P.T[nach]!.name} zurück.`}`);
+  bus.pop(t);
+  bus.fx({ type: 'txt', t, tx: 'Thron wieder besetzt', col: '#ff8a7a', dur: 2200 });
+  if (nach !== undefined) bus.fx({ type: 'txt', t: nach, tx: `+${n}`, col: '#ffffff', dur: 1800 });
+  if (o !== ME && !terrOf(o).length && !keepsAlive(o)) {
+    G.players[o]!.alive = false;
+    log(`${G.players[o]!.name} ist ausgeschieden`);
+    onAusgeschieden(o);
+  }
+}
+
+/* ---------- Nebelkönig: verdecktes Land, versteckter Thron ---------- */
+
+/** Liegt gerade Nebel über der Karte? */
+export const nebel = () => B()?.bossId === 'nebelkoenig' && !S.G!.over;
+/** Siehst du Besitzer und Armeen von t? Im Nebel nur auf deinem Land und direkt daneben */
+export const gesehen = (t: number) => !nebel() || S.G!.owner[t] === ME || S.P!.adj[t]!.some((v) => S.G!.owner[v] === ME);
+/** Besitzer von t, wie du ihn siehst: -1 im Nebel */
+export const besitzerSicht = (t: number) => (gesehen(t) ? S.G!.owner[t]! : -1);
+/** Throne, deren Ort du kennst */
+export const bekannteThrone = () => (nebel() && !B()!.gefunden ? [] : throne());
+/** Orte, an denen der Thron nach allem, was du weißt, noch stehen kann; leer, sobald er gefunden ist */
+export const moeglicheOrte = () => (nebel() && !B()!.gefunden ? B()!.orte!.filter((t) => !B()!.widerlegt?.includes(t)) : []);
+
+/** Nach jedem Landgewinn: Neben deinem Land lichtet sich der Nebel, Orte ohne Thron scheiden aus. */
+export function lichteNebel() {
+  const b = B()!, T = S.P!.T;
+  for (const t of moeglicheOrte()) {
+    if (!gesehen(t)) continue;
+    if (istThron(t)) b.gefunden = true;
+    else {
+      (b.widerlegt ??= []).push(t);
+      log(`In ${T[t]!.name} steht kein Thron`);
+    }
+  }
+  // Bleibt nur ein Ort übrig, muss es dieser sein
+  if (moeglicheOrte().length === 1) b.gefunden = true;
+  if (b.gefunden && b.orte) {
+    log(`Der Thron des Nebelkönigs steht in ${T[throne()[0]!]!.name}`);
+    bus.fx({ type: 'ring', t: throne()[0]!, col: '#ffe08a', dur: 2000 });
+    delete b.orte;
+  }
+}
+
+/* ---------- Anzeige ---------- */
+
+/** Stand des Bossgefechts in wenigen Worten */
+export function bossStand(): string {
+  const b = B()!, G = S.G!, L = throne();
+  if (!L.length) return b.bossId === 'zwillinge' ? 'Beide Throne erobert' : 'Thron erobert';
+  if (b.gefallen) return `Thron 1/2, zweiter bis Runde ${b.gefallen.bis}`;
+  if (b.bossId === 'zwillinge') return 'Throne 0/2';
+  if (moeglicheOrte().length) return `Thron: ${moeglicheOrte().length} mögliche Orte`;
+  return `Thron: ${gesehen(L[0]!) ? `${G.armies[L[0]!]} Armeen` : S.P!.T[L[0]!]!.name}`;
+}
+
+/** Erklärung zum Thron oder möglichen Ort auf t für die Info-Karte, sonst '' */
+export function thronText(t: number): string {
+  const b = B();
+  if (!b || b.boss < 0) return '';
+  if (moeglicheOrte().includes(t)) return 'Hier könnte der Thron des Nebelkönigs stehen. Besitzt du ein Gebiet daneben, siehst du es.';
+  if (b.widerlegt?.includes(t) && !b.gefunden) return 'Hier steht kein Thron.';
+  if (b.gefallen?.t === t) return `Dieser Thron ist gefallen. Fällt der andere nicht bis zum Ende deines Zuges in Runde ${b.gefallen.bis}, besetzt der Boss ihn wieder.`;
+  if (!bekannteThrone().includes(t)) return '';
+  return `Thron: ${throne().length > 1 ? 'Du musst beide Throne kurz nacheinander erobern' : 'Eroberst du ihn, hast du gewonnen'}. Verteidigung +${THRON_DEF}. Je ${THRON_BLUTET_JE} Armeen, die der Boss beim Angriff auf dich verliert, verliert er hier 1.`;
 }
 
 /* ---------- Zorn ---------- */

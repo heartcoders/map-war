@@ -98,6 +98,14 @@ export const THRON_BLUTET_JE = 3;
 export const THRON_MIN = 3;
 /** Ab so vielen Armeen über der Besatzung rückt der Boss aus dem Thron aus */
 export const AUSFALL_MIN = 6;
+/** Kriegsherr: ab dieser Siegchance gegen seinen Thron kehrt der Stapel um */
+export const UMKEHR_AB = 0.4;
+/** Zwillingskönige: so viele deiner Züge bleiben nach dem ersten Thron für den zweiten */
+export const ZWILLING_ZUEGE = 1;
+/** Zwillingskönige: Anteil der Startbesatzung, mit dem ein gefallener Thron wieder besetzt wird */
+export const ZWILLING_RUECKKEHR = 0.5;
+/** Nebelkönig: so viele mögliche Orte hat sein Thron */
+export const NEBEL_ORTE = 3;
 /** Zorn: ab dieser Runde wächst der Boss, in ihr um 1 Armee, in jeder weiteren um 1 mehr */
 export const ZORN_AB = 6;
 /** Bossgefechte: nur in den ersten Runden bis hier gibt es Gold aus Beute, Land und Besatzungssold */
@@ -416,11 +424,19 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', schwer: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', gold: 0 },
 };
 
-/** Bosse. heer: Stapel, der ausrückt, thron: Besatzung je Thron, beides als Grundwert und Zuwachs je Gefecht */
-export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; ziel: string; heer: [number, number]; thron: [number, number] }> = {
+/** Bosse. spieler: Name auf der Karte, wenn der andere eine Mehrzahl ist, heer: Stapel, der ausrückt, thron: Besatzung je Thron, beides als Grundwert und Zuwachs je Gefecht */
+export const BOSSES: Record<BossId, { name: string; spieler?: string; rule: string; konter: string; ziel: string; heer: [number, number]; thron: [number, number] }> = {
   kriegsherr: {
     name: 'Der Kriegsherr', rule: 'Ein riesiger Stapel marschiert auf deine Hauptstadt zu', konter: 'Weich dem Stapel aus und greif den schwach besetzten Thron an',
     ziel: 'Erobere seinen Thron', heer: [20, 2], thron: [4, 0.4],
+  },
+  nebelkoenig: {
+    name: 'Der Nebelkönig', rule: 'Armeen und Besitzer siehst du nur neben deinem Land, sein Thron steht an einem von drei Orten', konter: 'Breite dich früh aus: Neben deinem Land lichtet sich der Nebel',
+    ziel: 'Finde und erobere seinen Thron', heer: [0, 0], thron: [10, 1],
+  },
+  zwillinge: {
+    name: 'Die Zwillingskönige', spieler: 'Das Zwillingsheer', rule: 'Zwei Throne: Fällt einer, muss der andere bis zum Ende deines nächsten Zuges fallen', konter: 'Stell vor beiden Thronen Armeen bereit, bevor du den ersten nimmst',
+    ziel: 'Erobere beide Throne', heer: [0, 0], thron: [8, 0.6],
   },
 };
 

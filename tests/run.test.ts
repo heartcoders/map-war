@@ -825,7 +825,7 @@ describe('Kronenfeldzug: Akte und Bossvorschau', () => {
     const run = newRun(4);
     chooseVolk(run, 'land', rng(1));
     expect(run.bosses.length).toBe(1);
-    expect(bossOf(run)).toBe('kriegsherr');
+    expect(run.bosses[0]).toBe(bossOf(run));
     run.n = 10;
     run.stage = 'shop';
     leaveShop(run, rng(2));

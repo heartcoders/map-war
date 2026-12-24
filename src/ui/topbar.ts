@@ -9,6 +9,7 @@ import { screen } from './dock.ts';
 import { icon, type IconName } from './icons.ts';
 import { bus } from '../bus.ts';
 import { openOrders, openRelics } from './run.ts';
+import { nebel } from '../run/boss.ts';
 import { kriegsgold } from '../run/battle.ts';
 import { relicSlots } from '../run/run.ts';
 
@@ -63,7 +64,7 @@ export class KkTopbar extends DockedElement {
             aria-label=${p.name}
             @click=${() => A.playerInfo(i)}
           >
-            <span>${terrOf(i).length}</span>
+            <span>${i !== w && nebel() ? '?' : terrOf(i).length}</span>
           </button>`,
         )}
       </div>

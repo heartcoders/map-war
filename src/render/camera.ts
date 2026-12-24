@@ -1,3 +1,4 @@
+import { gesehen } from '../run/boss.ts';
 import { terrOf, viewer } from '../game/rules.ts';
 import { INS, S, flags, isGame, view } from '../state.ts';
 import { $, clamp, reduced } from '../util.ts';
@@ -148,7 +149,7 @@ export const follow = (t: number) => followAll([t]);
 let auswahl = '';
 /** Gewähltes Gebiet und Ziel im Bild halten, wenn sich die Auswahl oder der freie Bereich ändert */
 export function followAuswahl() {
-  const G = S.G, L = isGame() && G && !G.over ? [G.sel, G.tgt].filter((t) => t >= 0) : [], k = L.length ? `${L.join()}|${INS.ib}|${INS.il}|${INS.it}` : '';
+  const G = S.G, L = isGame() && G && !G.over ? [G.sel, G.tgt].filter((t) => t >= 0 && gesehen(t)) : [], k = L.length ? `${L.join()}|${INS.ib}|${INS.il}|${INS.it}` : '';
   if (k === auswahl) return;
   auswahl = k;
   if (L.length) followAll(L);

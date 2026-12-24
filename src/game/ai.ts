@@ -2,8 +2,8 @@ import { bus, redraw } from '../bus.ts';
 import { PCOL } from '../look.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
-import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
-import { announceBoss, bleibt, bossMove, istThron } from '../run/boss.ts';
+import { animRoll, applyMove, endTurn, findSet, log, logOrt, reach, rec, terrOf, trade } from './rules.ts';
+import { announceBoss, bleibt, bossMove, gesehen, istThron } from '../run/boss.ts';
 import { ME, attackable, belagert, inGrace, isFaction, siegChance, worthIt, zugLimit } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
 import { prozent } from '../run/ereignisse.ts';
@@ -72,7 +72,7 @@ export function attackTargets(p: number) {
   for (const t of terrOf(p)) {
     if (G.armies[t]! < 2) continue;
     for (const e of P.adj[t]!) {
-      if (G.owner[e] === p || (fac && (inGrace(e) || istThron(e))) || !attackable(e)) continue;
+      if (G.owner[e] === p || (fac && (inGrace(e) || istThron(e) || !!G.battle!.orte?.includes(e))) || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!;
       if (fac ? siegChance(t, e) < AI_ANGRIFF_AB : !worthIt(a, d)) continue;
       out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) });
@@ -88,7 +88,7 @@ export function spaeherZiele(): { p: number; from: number; to: number }[] {
   return G.players.flatMap((_, p) => {
     if (!isFaction(p) || B.truce === p) return [];
     const seen = new Set<number>();
-    return attackTargets(p).filter((x) => !seen.has(x.d) && seen.size < k && seen.add(x.d)).map((x) => ({ p, from: x.a, to: x.d }));
+    return attackTargets(p).filter((x) => !seen.has(x.d) && seen.size < k && gesehen(x.a) && gesehen(x.d) && seen.add(x.d)).map((x) => ({ p, from: x.a, to: x.d }));
   });
 }
 
@@ -116,7 +116,7 @@ export function aiFortify(p: number) {
     G.tgt = to;
     rec({ type: 'fort', a: t, d: to, n: v });
     if (G.battle) repMove(p, t, to, v);
-    log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[to]!.name}`, false);
+    logOrt(`${G.players[p]!.name} verlegt ${v} nach ${P.T[to]!.name}`, [to], false);
     return;
   }
 }
@@ -136,7 +136,7 @@ function aiGather(p: number) {
   G.tgt = front;
   rec({ type: 'fort', a: src, d: front, n: v });
   repMove(p, src, front, v);
-  log(`${G.players[p]!.name} verlegt ${v} nach ${P.T[front]!.name}`, false);
+  logOrt(`${G.players[p]!.name} verlegt ${v} nach ${P.T[front]!.name}`, [front], false);
   return true;
 }
 
@@ -167,7 +167,7 @@ export async function aiTurn() {
       G.armies[mv[1]]! += v;
       rec({ type: 'fort', a: mv[0], d: mv[1], n: v });
       repMove(p, mv[0], mv[1], v);
-      log(`${pl.name} marschiert nach ${P.T[mv[1]]!.name}`, false);
+      logOrt(`${pl.name} marschiert nach ${P.T[mv[1]]!.name}`, [mv[1]], false);
       redraw();
       bus.dock();
       await zz(ms);
@@ -192,7 +192,7 @@ export async function aiTurn() {
       const m = G.move, danger = P.adj[m.a]!.some((v) => G.owner[v] !== p);
       if (boss) m.max = Math.max(1, G.armies[m.a]! - rest), (m.min = Math.min(m.min, m.max));
       applyMove(boss ? m.max : danger ? Math.max(m.min, Math.ceil(m.max * 0.6)) : m.max);
-    } else if (!won) log(`${pl.name} scheitert an ${P.T[mv[1]]!.name}`);
+    } else if (!won) logOrt(`${pl.name} scheitert an ${P.T[mv[1]]!.name}`, [mv[1]]);
     redraw();
     bus.dock();
     if (G.over) return false;
@@ -222,7 +222,7 @@ export async function aiTurn() {
     bus.pop(t);
     G.armies[t]! += G.left;
     if (G.battle) repPlace(p, t, G.left);
-    log(`${pl.name} verstärkt ${P.T[t]!.name} (+${G.left})`, false);
+    logOrt(`${pl.name} verstärkt ${P.T[t]!.name} (+${G.left})`, [t], false);
     G.left = 0;
     G.sel = t;
     G.phase = fac ? 'fortify' : 'attack';

@@ -4,9 +4,9 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { onBossVerlust } from '../run/boss.ts';
+import { gesehen, nebel, onBossVerlust } from '../run/boss.ts';
 import { ME, ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onAusgeschieden, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
-import { repMove, repPlace, repRoll } from '../run/report.ts';
+import { rep, repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
 
@@ -62,6 +62,15 @@ export function log(m: string, rep = true) {
   if (G.battle) onLog(m, rep);
   if (!/ist am Zug/.test(m)) bus.feed(m);
 }
+
+/** Meldung zu Gebieten: Liegt eins davon im Nebel, steht sie nur im Analyse-Log. */
+export function logOrt(m: string, orte: number[], bericht = true) {
+  if (orte.every(gesehen)) log(m, bericht);
+  else if (bericht) rep('meldung', m);
+}
+
+/** Darfst du dieses Ereignis sehen? Angriffe auf dich immer, sonst nichts aus dem Nebel. */
+const sichtbar = (e: Ev) => !nebel() || e.p === ME || e.q === ME || [e.t, e.a, e.d].every((t) => t == null || gesehen(t));
 
 export function evText(e: Ev) {
   const G = g(), n = G.players[e.p]!.name, T = S.P!.T;
@@ -196,12 +205,12 @@ export function beginTurn() {
   G.move = null;
   G.turnStart = G.hist.length;
   if (!pl.ai) {
-    G.recap = G.hist.slice(pl.seen || 0).filter((e) => e.p !== G.cur);
+    G.recap = G.hist.slice(pl.seen || 0).filter((e) => e.p !== G.cur && sichtbar(e));
     G.recapN = G.recap.length;
     G.showRecap = G.recap.length > 0;
     pl.seen = G.hist.length;
   }
-  log(`${pl.name} ist am Zug (+${G.left})`, false);
+  log(`${pl.name} ist am Zug${pl.ai && nebel() ? '' : ` (+${G.left})`}`, false);
   if (pl.ai) {
     void aiTurn();
     return;
@@ -275,7 +284,7 @@ export function applyRoll(a: number, d: number, r: Roll) {
 
 export async function animRoll(a: number, d: number, dur: number) {
   const G = g();
-  if (!G.fast && opt.dice === 'table' && !reduced && diceHooks.roll3D) {
+  if (!G.fast && gesehen(a) && gesehen(d) && opt.dice === 'table' && !reduced && diceHooks.roll3D) {
     const tk = G.tok, da = () => !!S.G && S.G.tok === tk;
     // Einmal gewertet zählt der Wurf, auch wenn die Anzeige danach scheitert
     let fertig: Roll | null = null;
@@ -283,7 +292,7 @@ export async function animRoll(a: number, d: number, dur: number) {
     if (r3 || fertig) return da() ? applyRoll(a, d, (fertig ?? r3)!) : false;
   }
   const r = modRoll(a, d, rollDice(a, d));
-  if (G.fast || !diceHooks.show) return applyRoll(a, d, r);
+  if (G.fast || !gesehen(a) || !gesehen(d) || !diceHooks.show) return applyRoll(a, d, r);
   const T = S.P!.T;
   await diceHooks.show(r, `${T[a]!.name} (${G.armies[a]})`, `${T[d]!.name} (${G.armies[d]})`, dur);
   return applyRoll(a, d, r);
@@ -312,7 +321,7 @@ export function conquer(a: number, d: number, an: number) {
   bus.pop(d);
   const max = G.armies[a]! - 1;
   G.move = { a, d, min: Math.min(an, max), max, v: max };
-  log(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`, false);
+  logOrt(`${G.players[me]!.name} erobert ${S.P!.T[d]!.name}`, op === ME ? [] : [d], false);
   if (onConquer(d, me, a, op)) return;
   if (op >= 0 && !terrOf(op).length && !keepsAlive(op)) {
     const o = G.players[op]!;
@@ -494,7 +503,7 @@ export async function replay() {
 /** Liste der Pfeile, die gerade gezeigt werden. */
 export function arrowList(): Ev[] {
   const G = g(), pl = G.players[G.cur]!;
-  if (pl.ai || G.busy) return G.hist.slice(G.turnStart || 0);
+  if (pl.ai || G.busy) return G.hist.slice(G.turnStart || 0).filter(sichtbar);
   if (G.showRecap && G.recap) return G.recap.slice(0, G.recapN);
   return [];
 }

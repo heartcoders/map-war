@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { bus } from '../src/bus.ts';
 import { attackTargets } from '../src/game/ai.ts';
 import { applyRoll, conquer, endTurn, terrOf } from '../src/game/rules.ts';
-import { ME, announceEvent, announceWaves, defBoni, finishBattle, onBeginTurn, onConquer, ergaenzeGefecht, lastRound, onRound, startBattle } from '../src/run/battle.ts';
-import { bleibt, bossHeer, bossStapel, bossStep, istThron, thronBesatzung, throne, wandleBoss, zorn, zornText } from '../src/run/boss.ts';
+import { ME, announceEvent, announceWaves, defBoni, finishBattle, infoInhalt, markInfo, onBeginTurn, onEndTurn, planSize, onConquer, ergaenzeGefecht, lastRound, onRound, startBattle } from '../src/run/battle.ts';
+import { announceBoss, bekannteThrone, besitzerSicht, bleibt, bossHeer, bossStand, bossStapel, bossStep, gesehen, istThron, lichteNebel, moeglicheOrte, pruefeFrist, thronBesatzung, throne, wandleBoss, zorn, zornText } from '../src/run/boss.ts';
 import { BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, THRON_DEF, THRON_MIN } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
@@ -204,13 +205,13 @@ describe('D2: Zorn und Gold', () => {
     expect([B.pay!.landN, B.pay!.land]).toEqual([2, 1]);
   });
 
-  test('wer nur in der Hauptstadt sitzt, verliert immer', async () => {
+  for (const boss of ['kriegsherr', 'nebelkoenig', 'zwillinge'] as BossId[]) test(`wer nur in der Hauptstadt sitzt, verliert immer: ${boss}`, async () => {
     opt.dice = 'tray';
     const real = Math.random;
     try {
       for (const volk of ['land', 'stein', 'asche'] as VolkId[]) for (const seed of [1, 3]) {
         Math.random = rng(seed * 31);
-        const { G, B, run } = gefecht('kriegsherr', 10, seed, volk);
+        const { G, B, run } = gefecht(boss, 10, seed, volk);
         G.fast = true;
         B.place = [];
         while (!G.over && G.turn <= 60) {
@@ -261,4 +262,175 @@ describe('D3: Angriffe schwächen den Thron', () => {
     for (let i = 0; i < 6; i++) applyRoll(B.capital, s, { ad: [6, 6], dd: [1, 1], la: 0, ld: 2, an: 2 });
     expect(G.armies[t]).toBe(vor!);
   });
+});
+
+describe('D4: Kriegsherr', () => {
+  test('rückt mit allem über der Besatzung aus und kehrt um, wenn du seinen Thron bedrohst', () => {
+    const { G, B, P } = gefecht(), t = throne()[0]!, d = distFrom(P, t), c = distFrom(P, B.capital);
+    expect(planSize(B.plans[0]!)).toBe(bossHeer('kriegsherr', 10));
+    raeumen();
+    G.armies[t] = 8;
+    const s = P.adj[t]!.find((x) => c[x]! > 1)!, a = P.adj[t]!.find((x) => x !== s && x !== B.capital)!;
+    G.owner[s] = B.boss;
+    G.armies[s] = 40;
+    expect(c[bossStep()![1]]).toBe(c[s]! - 1);
+    // Mit zu wenigen Armeen nebenan ist der Thron nicht in Gefahr
+    G.owner[a] = ME;
+    G.armies[a] = 4;
+    expect(bossStep()![1]).not.toBe(t);
+    G.armies[a] = 20;
+    expect(d[s]).toBe(1);
+    announceBoss();
+    expect(B.plans[0]).toMatchObject({ from: s, to: t });
+    expect(B.log!.some((l) => /kehrt um/.test(l.m))).toBe(true);
+    // Wieder zu Hause bleibt er, solange du drohst
+    G.owner[s] = B.neutral;
+    G.armies[t] = 47;
+    G.armies[a] = 80;
+    expect(bossStep()).toBeNull();
+    G.armies[a] = 4;
+    expect(bossStep()![0]).toBe(t);
+  });
+});
+
+describe('D4: Zwillingskönige', () => {
+  /** Ersten Thron erobern; dein Heer von 9 rückt ein */
+  const erster = () => {
+    const x = gefecht('zwillinge'), { G, B, P } = x;
+    raeumen();
+    const [t, u] = throne() as [number, number], a = P.adj[t]!.find((v) => v !== u)!;
+    G.turn = 3;
+    G.cur = ME;
+    G.owner[a] = ME;
+    G.armies[a] = 2;
+    G.owner[t] = ME;
+    G.armies[t] = 7;
+    onConquer(t, ME, a, B.boss);
+    return { ...x, t, u, a };
+  };
+
+  test('zwei Throne; erst der zweite beendet das Gefecht', () => {
+    const { G, B, run, u } = erster();
+    expect(B.throne!.length).toBe(2);
+    expect(G.over).toBe(false);
+    expect(B.gefallen!.bis).toBe(4);
+    expect(bossStand()).toBe('Thron 1/2, zweiter bis Runde 4');
+    G.turn = 4;
+    G.owner[u] = ME;
+    onConquer(u, ME, -1, B.boss);
+    expect(run.result!.outcome).toBe('sieg');
+  });
+
+  test('fällt der zweite nicht bis zum Ende deines nächsten Zuges, kommt der erste zurück und deine Armeen weichen aus', () => {
+    const { G, B, t, a } = erster();
+    onEndTurn(ME);
+    expect(G.owner[t]).toBe(ME);
+    G.turn = 4;
+    onEndTurn(ME);
+    expect([G.owner[t], G.armies[t], G.armies[a]]).toEqual([B.boss, Math.ceil(B.besatzung! / 2), 9]);
+    expect(B.gefallen).toBeUndefined();
+    expect(throne().length).toBe(2);
+    expect(B.log!.some((l) => /weichen nach/.test(l.m))).toBe(true);
+  });
+
+  test('ohne eigenes Gebiet nebenan sind die Armeen verloren', () => {
+    const { G, B, t, P } = erster();
+    for (const v of P.adj[t]!) if (!istThron(v)) G.owner[v] = B.neutral;
+    G.turn = 4;
+    const sonst = alive().filter((v) => v !== t).map((v) => G.armies[v]!);
+    pruefeFrist();
+    expect(G.owner[t]).toBe(B.boss);
+    expect(alive().filter((v) => v !== t).map((v) => G.armies[v]!)).toEqual(sonst);
+  });
+
+  test('was über der Besatzung steht, rückt angekündigt aus', () => {
+    const { G, B } = gefecht('zwillinge'), t = throne()[1]!;
+    expect(bossStep()).toBeNull();
+    G.armies[t]! += 6;
+    announceBoss();
+    expect(B.plans[0]!.from).toBe(t);
+    expect(planSize(B.plans[0]!)).toBe(6);
+  });
+});
+
+describe('D4: Nebelkönig', () => {
+  test('drei mögliche Orte, einer davon ist es; Besitzer und Armeen nur neben deinem Land', () => {
+    const wahr = new Set<number>();
+    for (let s = 1; s <= 12; s++) {
+      const { G, B, P } = gefecht('nebelkoenig', 10, s);
+      expect(throne().length).toBe(1);
+      if (moeglicheOrte().length) {
+        expect(moeglicheOrte()).toContain(throne()[0]!);
+        expect(bekannteThrone()).toEqual([]);
+        wahr.add(B.orte!.indexOf(throne()[0]!));
+      }
+      for (const t of alive()) {
+        const nah = G.owner[t] === ME || P.adj[t]!.some((v) => G.owner[v] === ME);
+        expect(gesehen(t)).toBe(nah);
+        expect(besitzerSicht(t)).toBe(nah ? G.owner[t]! : -1);
+      }
+    }
+    expect(wahr.size).toBeGreaterThan(1);
+  });
+
+  test('Land daneben zeigt den Thron oder schließt den Ort aus', () => {
+    const { G, B, P } = gefecht('nebelkoenig', 10, 1);
+    raeumen();
+    const t = throne()[0]!, falsch = B.orte!.filter((x) => x !== t), nimm = (x: number) => {
+      G.owner[P.adj[x]!.find((v) => v !== t && !P.adj[t]!.includes(v)) ?? P.adj[x]![0]!] = ME;
+      lichteNebel();
+    };
+    expect(bossStand()).toBe('Thron: 3 mögliche Orte');
+    nimm(falsch[0]!);
+    expect(moeglicheOrte()).not.toContain(falsch[0]!);
+    nimm(t);
+    expect(bekannteThrone()).toEqual([t]);
+    expect(moeglicheOrte()).toEqual([]);
+  });
+
+  test('ein Ausfall nennt nur das Ziel, nicht den Thron', () => {
+    const { G, B, P } = gefecht('nebelkoenig', 10, 1);
+    raeumen();
+    const t = throne()[0]!, name = P.T[t]!.name;
+    B.log = [];
+    G.armies[t]! += 8;
+    announceBoss();
+    const pl = B.plans[0]!;
+    expect(pl.from).toBe(t);
+    expect(B.log.map((l) => l.m).join()).toContain(P.T[pl.to]!.name);
+    expect(B.log.map((l) => l.m).join()).not.toContain(name);
+    expect(markInfo(pl.to)).not.toContain(name);
+    S.info = { offen: true, t, hinweis: '' };
+    expect(infoInhalt()!.zeilen.join()).toMatch(/^Im Nebel: Besitzer und Armeen siehst du nur neben deinem Land · [^·]*Hier könnte der Thron/);
+  });
+
+  test('Meldungen, Rückblick und Log verraten nichts aus dem Nebel', async () => {
+    opt.dice = 'tray';
+    const real = Math.random, feed = bus.feed, toast = bus.toast, meldungen: string[] = [];
+    try {
+      Math.random = rng(7);
+      const { G, B, P } = gefecht('nebelkoenig', 10, 3), pruefe = (m: string) => {
+        // Jede Meldung über ein Gebiet, das du nicht siehst, wäre verraten; erlaubt sind Ansagen, Wellen und deine Verluste
+        for (const t of alive()) if (!gesehen(t) && m.includes(P.T[t]!.name) && !/rückt aus|Welle|Thron|erobert|scheitert|greift|Unruhe|Aufstand|überrennen|Sturm/.test(m)) meldungen.push(m);
+      };
+      bus.feed = bus.toast = pruefe;
+      while (!G.over && G.turn <= 8) {
+        if (G.cur === ME && !G.busy) {
+          for (const e of G.recap ?? []) if (e.q !== ME) for (const t of [e.t, e.a, e.d]) if (t != null) expect(gesehen(t)).toBe(true);
+          G.armies[B.capital]! += G.left + 30;
+          G.left = 0;
+          endTurn();
+        } else {
+          G.fast = true;
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      expect(G.turn).toBeGreaterThan(4);
+      expect(meldungen).toEqual([]);
+    } finally {
+      Math.random = real;
+      bus.feed = feed;
+      bus.toast = toast;
+    }
+  }, 30000);
 });

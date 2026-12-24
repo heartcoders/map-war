@@ -10,7 +10,7 @@ export type VolkId = 'land' | 'stein' | 'steppe' | 'asche' | 'hain' | 'silber' |
 export type MerkmalId = 'beritten' | 'pluendernd' | 'tollkuehn' | 'wachsam' | 'verschanzt' | 'baumeisterlich';
 export type GenClass = 'ritter' | 'schuetzen' | 'taktiker' | 'pluenderer' | 'magier';
 export type MissionId = 'halten' | 'landnahme' | 'region' | 'boss';
-export type BossId = 'kriegsherr';
+export type BossId = 'kriegsherr' | 'nebelkoenig' | 'zwillinge';
 /** Gegner-Boni ab Akt 2 */
 export type FoeModId = 'tuerme' | 'kasse' | 'garde' | 'spaeher';
 export type OfferKind = 'general' | 'relic' | 'order' | 'building';
@@ -427,6 +427,14 @@ export interface Battle {
   /** Throne des Bosses und ihre Startbesatzung (fehlen in alten Spielständen) */
   throne?: number[];
   besatzung?: number;
+  /** Zwillingskönige: der Thron, der schon gefallen ist, und die Runde, bis zu deren Zugende auch der andere fallen muss */
+  gefallen?: { t: number; bis: number };
+  /** Nebelkönig: die drei möglichen Orte seines Throns, die davon schon widerlegten, und ob du ihn gefunden hast */
+  orte?: number[];
+  widerlegt?: number[];
+  gefunden?: boolean;
+  /** Kriegsherr: der Stapel kehrt gerade um, weil du seinen Thron bedrohst */
+  umkehr?: boolean;
   /** Verluste des Bosses bei Angriffen auf dich, die noch keine Armee auf dem Thron gekostet haben */
   blutzoll?: number;
   /** Bossgefecht: so viele Gebiete zählen fürs Gebietsgold, festgehalten nach der letzten Runde mit Gold */

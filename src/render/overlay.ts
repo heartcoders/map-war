@@ -1,3 +1,4 @@
+import { besitzerSicht } from '../run/boss.ts';
 import { targetSet } from '../game/rules.ts';
 import { S, isGame } from '../state.ts';
 import { canvas, mixc, type RGB } from '../util.ts';
@@ -37,7 +38,7 @@ export function renderOv() {
   const d = ovImg!.data, td = tintImg.data, tg = targetSet(), G = S.G, game = isGame(), [s1, s2] = selPair(), n = T.length, realm = new Int16Array(n), col: RGB[][] = [],
     dist = P.dist && P.dist.length === N ? P.dist : null, rd = rdBuf, q = rq!;
   for (let t = 0; t < n; t++) {
-    const r = game ? G!.owner[t]! : T[t]!.region == null ? -1 : T[t]!.region;
+    const r = game ? besitzerSicht(t) : T[t]!.region == null ? -1 : T[t]!.region;
     realm[t] = r;
     const c = realmColor(r);
     col[t] = [t === s1 || t === s2 ? mixc(c, 0.5, 255) : tg.has(t) ? mixc(c, 0.3, 255) : c, mixc(c, 0.2, 0), mixc(c, 0.35, 255)];

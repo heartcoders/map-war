@@ -1,6 +1,7 @@
 import { winP } from '../game/rules.ts';
 import { S } from '../state.ts';
 import { ME, OBERGRENZE, defBoni, isFaction, kampfBoni, nextWaveSize, planSize, planTarget } from './battle.ts';
+import { gesehen, istThron } from './boss.ts';
 import type { RollMod } from './report.ts';
 import { DEF_MAX, volkOf } from './data.ts';
 
@@ -31,7 +32,7 @@ function drohung(t: number): string[] {
   return [
     ...(b.waves.includes(t) ? [`Welle ${nextWaveSize()}`] : []),
     ...(b.unrest.some((u) => u.t === t) ? ['Unruhe'] : []),
-    ...b.plans.filter((x) => planTarget(x) === t).map((x) => `Angriff ${planSize(x)}`),
+    ...b.plans.filter((x) => planTarget(x) === t).map((x) => gesehen(x.from) ? `Angriff ${planSize(x)}` : 'Ausfall'),
   ];
 }
 
@@ -80,6 +81,7 @@ export function boniZeilen(t: number): string[] {
     const k = kampfBoni(a, t);
     zeile(`Dein Angriff von ${S.P!.T[a]!.name}`, k.aB + k.top + k.all, k.mods, 'a');
   }
+  if (istThron(t)) zeile('Verteidigung', defBoni(t).dB, defBoni(t).mods, 'd');
   if (isFaction(G.owner[t]!) || G.owner[t] === G.battle!.boss) {
     const k = kampfBoni(t, -1);
     zeile('Angriff', k.aB, k.mods, 'a');
