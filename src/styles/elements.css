@@ -1,5 +1,5 @@
 /* Eigene Elemente verhalten sich wie die ursprünglichen Blöcke */
-kk-app,kk-topbar,kk-command,kk-overlay,kk-rail,kk-prop,kk-phase,kk-feed,kk-call,kk-toast,kk-modal{display:block}
+kk-app,kk-topbar,kk-command,kk-overlay,kk-rail,kk-prop,kk-phase,kk-feed,kk-toast,kk-modal{display:block}
 kk-app{height:100%}
 [hidden]{display:none!important}
 

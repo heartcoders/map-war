@@ -30,7 +30,7 @@ export class KkApp extends LightElement {
         <main id="stage">
           <canvas id="cv" aria-label="Spielkarte"></canvas><svg id="names" aria-hidden="true"></svg>
           <div id="fx"></div>
-          <kk-phase id="phase"></kk-phase><kk-feed id="feed" aria-live="polite"></kk-feed><kk-call id="call" hidden></kk-call>
+          <kk-phase id="phase"></kk-phase><kk-feed id="feed" aria-live="polite"></kk-feed>
           <kk-side id="side" role="toolbar" aria-label="Karte" aria-orientation="vertical"></kk-side>
           <canvas id="gl" hidden></canvas>
           <div id="table" hidden></div>

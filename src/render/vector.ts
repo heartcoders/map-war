@@ -223,6 +223,9 @@ export function drawVec() {
       C.stroke(V.terr[t]!);
       C.strokeStyle = '#fff';
       C.lineWidth = 2.4 / s;
+      // Angreifer mit durchgezogenem, Ziel mit gestricheltem Rand
+      if (t === s2 && isGame()) C.setLineDash([9 / s, 6 / s]);
       C.stroke(V.terr[t]!);
+      C.setLineDash([]);
     }
 }

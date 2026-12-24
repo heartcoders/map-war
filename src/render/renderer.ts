@@ -678,7 +678,7 @@ export function draw(now: number) {
   if (game) {
     if (G!.sel >= 0 && G!.tgt >= 0 && !G!.move) {
       const [ax, ay] = Sx(G!.sel), [bx, by] = Sx(G!.tgt);
-      taper(ax, ay, bx, by, [236, 206, 130], true, 12);
+      taper(ax, ay, bx, by, [236, 206, 130], true, 5);
     }
     for (const t of alive()) {
       const [x, y] = Sx(t);
@@ -737,12 +737,6 @@ export function draw(now: number) {
     });
     C.stroke();
     C.setLineDash([]);
-  }
-  if (R.callT >= 0 && P.T[R.callT]) {
-    const c = document.getElementById('call')!, x = view.x + P.T[R.callT]!.lx * view.s, y = view.y + P.T[R.callT]!.ly * view.s;
-    const hw = c.offsetWidth / 2 + 8;
-    c.style.left = clamp(x, hw, Math.max(hw, w - hw)) + 'px';
-    c.style.top = Math.max(INS.it + 40, y - 26 * MK) + 'px';
   }
   if (S.G?.battle) unblock(w);
   holeLabels();

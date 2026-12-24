@@ -1,9 +1,8 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { bus } from '../bus.ts';
-import { findSet, humanAttack, playerColor, winP } from '../game/rules.ts';
-import { R } from '../render/ctx.ts';
+import { findSet, humanAttack, playerColor } from '../game/rules.ts';
 import { highlightMissing } from '../render/renderer.ts';
-import { S, alive, flags, opt } from '../state.ts';
+import { S, alive, opt } from '../state.ts';
 import { clamp } from '../util.ts';
 import * as A from './actions.ts';
 import { DockedElement } from './base.ts';
@@ -12,9 +11,9 @@ import { screen } from './dock.ts';
 import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget, regionInfo, zeigeHinweis } from '../run/battle.ts';
+import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, regionInfo, zeigeHinweis } from '../run/battle.ts';
 import { HINWEIS_NACH_MS, buildingOf } from '../run/data.ts';
-import { TERRAIN_NAMES } from '../run/mapgen.ts';
+import { type Seite, type Zeile, kampfZeile, sg } from '../run/anzeige.ts';
 
 const SPEEDS = ['Langsam', 'Normal', 'Schnell'];
 const winner = () => {
@@ -27,6 +26,14 @@ function soeldnerKnopf() {
   const k = soeldnerFrei(), p = soeldnerPreis(), name = `Söldner anheuern: +1 Armee für ${p} Gold, noch ${k} in dieser Runde`;
   return html`<button class="pill soeldner" title=${name} aria-label=${name} @click=${hire}>${icon('coin')}+1 · ${p} Gold (${k})</button>`;
 }
+
+/** Symbol mit Zahl: Schwert für Angriff, Schild für Verteidigung; 0 bleibt weg */
+const bonus = (k: number | undefined, art: 'Angriff' | 'Verteidigung') =>
+  k ? html`<span class="plus" role="img" aria-label="${art} ${sg(k)}">${icon(art === 'Angriff' ? 'sword' : 'shield')}${sg(k)}</span>` : '';
+const seite = (s: Seite) => html`<b>${s.name}</b>${s.text ? html`<span>${s.text}</span>` : ''}${bonus(s.angriff, 'Angriff')}${bonus(s.verteidigung, 'Verteidigung')}`;
+/** Schmale Zeile: Lange Namen werden gekürzt, bevor etwas umbricht. */
+const zeile = (z: Zeile, letzte: boolean) =>
+  html`<div class="hint zeile">${letzte ? html`<em>Letzte Runde</em>` : ''}${seite(z.von)}${z.nach ? html`<i aria-label="nach">→</i>${seite(z.nach)}` : ''}${z.zusatz.length ? html`<small>· ${z.zusatz.join(' · ')}</small>` : ''}</div>`;
 
 /** Großer Befehlsknopf unten (#cmd) mit zwei Nebenknöpfen. */
 export class KkCommand extends DockedElement {
@@ -124,8 +131,8 @@ export class KkCommand extends DockedElement {
       if (G.battle) L = sat(openOrders, icon('scroll'), 'Befehle');
     }
     // Höchstens eine Zeile, die Warnung zur letzten Runde geht vor
-    const last = lastRound(), text = last || hint || (zeigeHinweis(this.pause) ? tipp : '');
-    return html`${text ? html`<div class="hint ${last ? 'last' : ''}">${text}</div>` : ''}<div class="deck">${L}${O}<div class="rechts">${extra}${Rt}</div></div>`;
+    const last = lastRound(), z = hint ? null : kampfZeile(), text = last || hint || (zeigeHinweis(this.pause) ? tipp : '');
+    return html`${z ? zeile(z, !!last) : text ? html`<div class="hint ${last ? 'last' : ''}">${text}</div>` : ''}<div class="deck">${L}${O}<div class="rechts">${extra}${Rt}</div></div>`;
   }
 }
 customElements.define('kk-command', KkCommand);
@@ -164,25 +171,3 @@ export class KkPhase extends DockedElement {
   }
 }
 customElements.define('kk-phase', KkPhase);
-
-/** Etikett über dem gewählten Gebiet (#call) mit Siegchance. */
-export class KkCall extends DockedElement {
-  protected override render() {
-    const G = S.G, human = !!G && screen() === 'game' && !G.players[G.cur]!.ai && !G.over;
-    if (!human || G!.sel < 0 || G!.move || G!.phase === 'reinforce') {
-      this.hidden = true;
-      R.callT = -1;
-      return nothing;
-    }
-    const P = S.P!, a = G!.sel, d = G!.tgt, nm = (t: number) => P.T[t]!.name;
-    R.callT = d >= 0 ? d : a;
-    this.hidden = false;
-    flags.dirty = true;
-    const B = G!.battle, tag = (t: number) => (B ? `${t === B.capital ? 'Hauptstadt · ' : ''}${TERRAIN_NAMES[B.terrain[t]!]}${B.coast[t] ? ', Küste' : ''}${B.waves.includes(t) ? ` · Welle ${nextWaveSize()} nächste Runde` : ''}${B.unrest.some((u) => u.t === t) ? ' · Unruhe' : ''}${B.plans.filter((x) => planTarget(x) === t).map((x) => ` · Angriff ${planSize(x)} nach deinem Zug`).join('')}` : '');
-    if (d < 0) return html`<b>${nm(a)}</b><span>${G!.armies[a]} Armeen${B ? ' · ' + tag(a) : ''}</span>`;
-    if (G!.phase === 'attack')
-      return html`<b>${nm(a)} gegen ${nm(d)}</b><span>${G!.armies[a]} zu ${G!.armies[d]}${B && G!.armies[a]! < G!.armies[d]! ? ' · Unterzahl' : ''}${B ? ` · ${tag(d)}` : `, Siegchance ${Math.round(winP(G!.armies[a]! - 1, G!.armies[d]!) * 100)} %`}</span>`;
-    return html`<b>${nm(a)} nach ${nm(d)}</b><span>${G!.armies[a]! - 1} verfügbar</span>`;
-  }
-}
-customElements.define('kk-call', KkCall);

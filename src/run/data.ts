@@ -325,6 +325,8 @@ export function relicText(id: string, t = 1) {
 
 /** Plätze für Bauten */
 export const BUILDING_SLOTS = 3;
+/** Verteidigung deiner Hauptstadt */
+export const HAUPTSTADT_DEF = 1;
 /** Festung: zusätzliche Verteidigung im Gebiet */
 export const FESTUNG_DEF = 2;
 /** Mine: Gold am Gefechtsende, wenn das Gebiet noch dir gehört */

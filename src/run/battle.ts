@@ -7,13 +7,14 @@ import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
   AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
-  FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
+  FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { TERRAIN_NAMES, battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { aufstellung } from './aufstellung.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
+import { boniZeilen } from './anzeige.ts';
 import { akkusativ } from './rueckschau.ts';
 import { bossOf, defaultMission, eff, landGold, relicTier, settle, statParts } from './run.ts';
 import type { Battle, Outcome, Plan, Run } from './types.ts';
@@ -256,7 +257,7 @@ export function infoInhalt(): { titel: string; zeilen: string[] } | null {
   const n = G.armies[t]!;
   return {
     titel: `${S.P!.T[t]!.name}${t === b.capital ? ' (deine Hauptstadt)' : ''}`,
-    zeilen: [`${n} ${n === 1 ? 'Armee' : 'Armeen'} · ${G.owner[t] === ME ? 'gehört dir' : G.players[G.owner[t]!]!.name} · ${TERRAIN_NAMES[b.terrain[t]!]}${b.coast[t] ? ', Küste' : ''}`, ...(markInfo(t)?.split('\n') ?? []), nebenanText(t), regionOf(t)].filter(Boolean),
+    zeilen: [`${n} ${n === 1 ? 'Armee' : 'Armeen'} · ${G.owner[t] === ME ? 'gehört dir' : G.players[G.owner[t]!]!.name} · ${TERRAIN_NAMES[b.terrain[t]!]}${b.coast[t] ? ', Küste' : ''}`, ...boniZeilen(t), ...(markInfo(t)?.split('\n') ?? []), nebenanText(t), regionOf(t)].filter(Boolean),
   };
 }
 
@@ -508,102 +509,145 @@ export function underdog(a: number, d: number) {
 
 const d6 = () => (1 + Math.random() * 6) | 0;
 
-/** Werte, Generäle, Relikte und Volk auf einen Wurf anwenden. */
-export function modRoll(a: number, d: number, r: Roll): Roll {
+/** Auslöser eines Relikts, Baus oder Merkmals: Id, Gebiet und Text über dem Gebiet */
+type Ausloeser = [string, number, string];
+
+/** Alle Boni in einem Kampf. Kampf, Anzeige und Chancen rechnen mit denselben Zahlen. */
+export interface Kampfboni {
+  /** Angriff: Punkte auf die höchsten Würfel, auf den höchsten und auf alle */
+  aB: number;
+  top: number;
+  all: number;
+  /** Gleichstand gewinnt der Angreifer (Davids Krone) */
+  tie: boolean;
+  /** Verteidigung: Punkte auf die höchsten Würfel */
+  dB: number;
+  /** Du greifst in Unterzahl an */
+  uz: boolean;
+  /** Quellen für Karte und Log */
+  mods: RollMod[];
+  aus: Ausloeser[];
+}
+
+/** Zählt ein Angriff von a auf d als Unterzahl? Ohne Nebenwirkung, für einen laufenden Angriff gilt sein Beginn. */
+function istUnterzahl(a: number, d: number) {
   const b = B(), G = S.G!;
-  if (!b) return r;
-  const R = run(), e = eff(R), v = volkOf(R.volk);
-  let ad = r.ad, dd = r.dd, aB = 0, dB = 0, top = 0, all = 0, tie = false;
-  const mods: RollMod[] = [], note = (s: 'a' | 'd', q: string, v?: number) => mods.push({ s, q, v });
-  if (b.ambush === `${a}-${d}`) note('a', 'Hinterhalt (nur ein Würfel)');
+  if (!b || G.owner[a] !== ME) return false;
+  return b.uzAt === `${a}-${d}` ? !!b.uz : G.armies[a]! < G.armies[d]! || !!b.mut;
+}
+
+/** Verteidigung von Gebiet t mit ihren Quellen, gegen Fraktionen und Wellen gleich. Boni hat nur dein Land. */
+export function defBoni(t: number): Pick<Kampfboni, 'dB' | 'mods' | 'aus'> {
+  const b = B(), mods: RollMod[] = [], aus: Ausloeser[] = [];
+  let dB = 0;
+  if (!b || S.G!.owner[t] !== ME) return { dB, mods, aus };
+  const R = run(), v = volkOf(R.volk), sd = standDef(t), plus = (q: string, k: number) => {
+    dB += k;
+    mods.push({ s: 'd', q, v: k });
+  };
+  for (const [q, n] of statParts(R, 'verteidigung')) plus(q, n);
+  if (defDice(t) < 2) mods.push({ s: 'd', q: `${v.name} (nur ein Würfel)` });
+  if (v.bergDef && b.terrain[t] === 'berg') plus(`Berge (${v.name})`, v.bergDef);
+  // Die Hauptstadt ist befestigt
+  if (t === b.capital) plus('Hauptstadt', HAUPTSTADT_DEF);
+  if (buildingAt(t, 'festung')) {
+    plus('Festung', FESTUNG_DEF);
+    aus.push(['festung', t, `Festung +${FESTUNG_DEF}`]);
+  }
+  if (sd) {
+    plus(merkmal()!.name, sd);
+    aus.push(['verschanzt', t, `${merkmal()!.name} +${sd}`]);
+  }
+  // Belagerungstürme: deine Verteidigungsboni zählen 1 weniger
+  if (b.foe.includes('tuerme') && dB > 0) plus('Belagerungstürme', -1);
+  return { dB, mods, aus };
+}
+
+/** Boni eines Angriffs von a auf d ohne Nebenwirkung; d = -1: nur, was gegen jedes Ziel gilt */
+export function kampfBoni(a: number, d: number): Kampfboni {
+  const b = B(), G = S.G!, mods: RollMod[] = [], aus: Ausloeser[] = [], out: Kampfboni = { aB: 0, top: 0, all: 0, tie: false, dB: 0, uz: false, mods, aus };
+  if (!b) return out;
+  const R = run(), e = eff(R), note = (q: string, v?: number) => mods.push({ s: 'a', q, v });
+  if (d >= 0 && b.ambush === `${a}-${d}`) note('Hinterhalt (nur ein Würfel)');
   if (G.owner[a] === ME) {
-    aB += e.angriff;
-    for (const [q, n] of statParts(R, 'angriff')) note('a', q, n);
-    if (!(b.angriffe ||= []).includes(a)) b.angriffe.push(a);
-    const uz = underdog(a, d), mm = merkmal(), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
-    if (uz) {
+    out.aB += e.angriff;
+    for (const [q, n] of statParts(R, 'angriff')) note(q, n);
+    const mm = merkmal(), sl = relicTier(R, 'schleuder'), dk = relicTier(R, 'davidskrone');
+    out.uz = d >= 0 && istUnterzahl(a, d);
+    if (out.uz) {
       if (mm?.uzTop) {
-        top += mm.uzTop;
-        trigger(mm.id, a, `${mm.name} +${mm.uzTop}`);
-        note('a', mm.name, mm.uzTop);
+        out.top += mm.uzTop;
+        aus.push([mm.id, a, `${mm.name} +${mm.uzTop}`]);
+        note(mm.name, mm.uzTop);
       }
       // Schleuder: Stufe I +1 auf den höchsten Würfel, ab Stufe II auf alle
-      if (sl === 1) top++;
-      else all += Math.max(0, sl - 1);
+      if (sl === 1) out.top++;
+      else out.all += Math.max(0, sl - 1);
       if (sl) {
-        trigger('schleuder', a, `Schleuder +${sl === 1 ? 1 : sl - 1}`);
-        note('a', sl === 1 ? 'Schleuder (höchster Würfel)' : 'Schleuder (alle Würfel)', sl === 1 ? 1 : sl - 1);
+        aus.push(['schleuder', a, `Schleuder +${sl === 1 ? 1 : sl - 1}`]);
+        note(sl === 1 ? 'Schleuder (höchster Würfel)' : 'Schleuder (alle Würfel)', sl === 1 ? 1 : sl - 1);
       }
-      if (dk) note('a', 'Davids Krone (Gleichstand gewinnt)', dk - 1);
-      tie = dk > 0;
-      top += Math.max(0, dk - 1);
+      if (dk) note('Davids Krone (Gleichstand gewinnt)', dk - 1);
+      out.tie = dk > 0;
+      out.top += Math.max(0, dk - 1);
       if (buildingAt(a, 'heldenmal')) {
-        aB += HELDENMAL_ATK;
-        trigger('heldenmal', a, `Heldenmal +${HELDENMAL_ATK}`);
-        note('a', 'Heldenmal', HELDENMAL_ATK);
+        out.aB += HELDENMAL_ATK;
+        aus.push(['heldenmal', a, `Heldenmal +${HELDENMAL_ATK}`]);
+        note('Heldenmal', HELDENMAL_ATK);
       }
     } else if (dk) {
-      aB -= 1;
-      note('a', 'Davids Krone', -1);
+      out.aB -= 1;
+      note('Davids Krone', -1);
     }
-    if (e.tiers.belagerer && G.armies[d]! >= 5) {
-      aB += e.tiers.belagerer;
-      note('a', 'Belagerungsmeister', e.tiers.belagerer);
-    }
-    // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
-    if (b.rerolls > 0 && r.la > 0) {
-      const re = Array.from({ length: ad.length }, d6).sort((x, y) => y - x);
-      if (resolve(bump(re, aB), bump(dd, 0)).la < resolve(bump(ad, aB), bump(dd, 0)).la) {
-        note('a', `Neuwurf (${ad.join(' ')} → ${re.join(' ')})`);
-        ad = re;
-        b.rerolls--;
-        bus.fx({ type: 'txt', t: a, tx: 'Neuwurf', col: '#ffd27a', dur: 1100 });
-      }
+    if (e.tiers.belagerer && d >= 0 && G.armies[d]! >= 5) {
+      out.aB += e.tiers.belagerer;
+      note('Belagerungsmeister', e.tiers.belagerer);
     }
   }
   // Elitegarde: +1 Angriff für die KI
   if (b.foe.includes('garde') && (isFaction(G.owner[a]!) || G.owner[a] === b.boss)) {
-    aB += 1;
-    note('a', 'Elitegarde', 1);
+    out.aB += 1;
+    note('Elitegarde', 1);
   }
-  if (G.owner[d] === ME) {
-    dB += e.verteidigung;
-    for (const [q, n] of statParts(R, 'verteidigung')) note('d', q, n);
-    if (defDice(d) < 2) note('d', `${v.name} (nur ein Würfel)`);
-    if (v.bergDef && b.terrain[d] === 'berg') {
-      dB += v.bergDef;
-      note('d', `Berge (${v.name})`, v.bergDef);
-    }
-    // Die Hauptstadt ist befestigt
-    if (d === b.capital) {
-      dB += 1;
-      note('d', 'Hauptstadt', 1);
-    }
-    if (buildingAt(d, 'festung')) {
-      dB += FESTUNG_DEF;
-      trigger('festung', d, `Festung +${FESTUNG_DEF}`);
-      note('d', 'Festung', FESTUNG_DEF);
-    }
-    const sd = standDef(d);
-    if (sd) {
-      dB += sd;
-      trigger('verschanzt', d, `${merkmal()!.name} +${sd}`);
-      note('d', merkmal()!.name, sd);
-    }
-    // Belagerungstürme: deine Verteidigungsboni zählen 1 weniger
-    if (b.foe.includes('tuerme') && dB > 0) {
-      dB--;
-      note('d', 'Belagerungstürme', -1);
+  if (d >= 0) {
+    const v = defBoni(d);
+    out.dB = v.dB;
+    mods.push(...v.mods);
+    aus.push(...v.aus);
+  }
+  return out;
+}
+
+/** Werte, Generäle, Relikte und Volk auf einen Wurf anwenden. */
+export function modRoll(a: number, d: number, r: Roll): Roll {
+  const b = B(), G = S.G!;
+  if (!b) return r;
+  let ad = r.ad, dd = r.dd;
+  if (G.owner[a] === ME) {
+    if (!(b.angriffe ||= []).includes(a)) b.angriffe.push(a);
+    underdog(a, d);
+  }
+  const { aB, top, all, tie, dB, mods, aus } = kampfBoni(a, d);
+  for (const x of aus) trigger(...x);
+  // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
+  if (G.owner[a] === ME && b.rerolls > 0 && r.la > 0) {
+    const re = Array.from({ length: ad.length }, d6).sort((x, y) => y - x);
+    if (resolve(bump(re, aB), bump(dd, 0)).la < resolve(bump(ad, aB), bump(dd, 0)).la) {
+      mods.push({ s: 'a', q: `Neuwurf (${ad.join(' ')} → ${re.join(' ')})` });
+      ad = re;
+      b.rerolls--;
+      bus.fx({ type: 'txt', t: a, tx: 'Neuwurf', col: '#ffd27a', dur: 1100 });
     }
   }
   repDice(a, d, r.ad, r.dd, mods);
+  const roh = { ad, dd };
   if (aB) ad = bump(ad, aB);
   ad = addAll(addTop(ad, top), all);
   if (dB) dd = bump(dd, dB);
   if (aB > 0 && G.owner[a] === ME) bus.fx({ type: 'txt', t: a, tx: `+${aB} Angriff`, col: '#9fe6a0', dur: 900 });
   if (dB > 0 && G.owner[d] === ME) bus.fx({ type: 'txt', t: d, tx: `+${dB} Verteidigung`, col: '#9fe6a0', dur: 900 });
   if (tie && ad.some((v, i) => i < dd.length && v === dd[i])) trigger('davidskrone', a, 'Davids Krone');
-  return resolve(ad, dd, tie);
+  return { ...resolve(ad, dd, tie), roh, boni: { a: aB + top + all, d: dB } };
 }
 
 /** Bogenhauptmann: vor jedem Angriff verliert der Verteidiger bei einem Treffer 1 Armee. */
@@ -871,41 +915,13 @@ export function announceWaves(r: () => number = Math.random) {
   rep('ankuendigung', `Welle ${nextWaveSize()} angekündigt: ${S.P!.T[t]!.name} (${who(G.owner[t]!)} ${G.armies[t]}), landet in Runde ${G.turn + 1}`, b.horde, { t, groesse: nextWaveSize() });
 }
 
-/** Verteidigungsbonus von t gegen eine Welle mit seinen Quellen. Nur dein Land hat Boni, der Bonus der Hauptstadt entfällt: dort landet nie eine. */
-function wellenDef(t: number) {
-  const b = B()!, mods: RollMod[] = [], note = (q: string, v?: number) => mods.push({ s: 'd', q, v });
-  let dB = 0;
-  if (S.G!.owner[t] !== ME) return { dB, mods, festung: false, stand: 0 };
-  const v = volkOf(run().volk), festung = buildingAt(t, 'festung'), stand = standDef(t);
-  dB = eff(run()).verteidigung;
-  for (const [q, n] of statParts(run(), 'verteidigung')) note(q, n);
-  if (v.bergDef && b.terrain[t] === 'berg') {
-    dB += v.bergDef;
-    note(`Berge (${v.name})`, v.bergDef);
-  }
-  if (defDice(t) < 2) note(`${v.name} (nur ein Würfel)`);
-  if (festung) {
-    dB += FESTUNG_DEF;
-    note('Festung', FESTUNG_DEF);
-  }
-  if (stand) {
-    dB += stand;
-    note(merkmal()!.name, stand);
-  }
-  if (b.foe.includes('tuerme') && dB > 0) {
-    dB--;
-    note('Belagerungstürme', -1);
-  }
-  return { dB, mods, festung, stand };
-}
-
 /** Ein Wurf im Kampf gegen eine Welle; Anzeige der Chance und echter Kampf rechnen beide hiermit. */
 const wellenWurf = (dB: number) => (ad: number[], dd: number[]) => resolve(ad, bump(dd, dB));
 
 const CHANCE = new Map<string, number>();
 /** Chance, dass n Armeen auf t die angekündigte Welle abwehren, nach den Regeln von landWave */
 export function welleChance(t: number, n = S.G!.armies[t]!): number {
-  const { dB } = wellenDef(t), s = nextWaveSize(), dn = defDice(t), k = `${s},${n},${dn},${dB}`;
+  const { dB } = defBoni(t), s = nextWaveSize(), dn = defDice(t), k = `${s},${n},${dn},${dB}`;
   let v = CHANCE.get(k);
   if (v === undefined) CHANCE.set(k, (v = halteChance(s, n, dn, wellenWurf(dB))));
   return v;
@@ -921,10 +937,9 @@ function landWave(t: number, size: number): boolean {
     log(`Der Sturm hält die Welle vor ${P.T[t]!.name} ab`);
     return false;
   }
-  const fights: Parameters<typeof repWave>[5] = [], before = G.armies[t]!, { dB, mods, festung, stand } = wellenDef(t), wurf = wellenWurf(dB);
+  const fights: Parameters<typeof repWave>[5] = [], before = G.armies[t]!, { dB, mods, aus } = defBoni(t), wurf = wellenWurf(dB);
   let a = size, d = before;
-  if (festung) trigger('festung', t, `Festung +${FESTUNG_DEF}`);
-  if (stand) trigger('verschanzt', t, `${merkmal()!.name} +${stand}`);
+  for (const x of aus) trigger(...x);
   while (a > 0 && d > 0) {
     const ad = Array.from({ length: Math.min(3, a) }, d6).sort((x, y) => y - x), raw = Array.from({ length: Math.min(defDice(t), d) }, d6).sort((x, y) => y - x), r = wurf(ad, raw);
     fights.push({ ad, raw, dd: r.dd, la: r.la, ld: r.ld });

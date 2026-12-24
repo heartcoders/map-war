@@ -1,5 +1,4 @@
 import { applyInsets, fit } from '../render/camera.ts';
-import { R } from '../render/ctx.ts';
 import { markNames } from '../render/renderer.ts';
 import { S } from '../state.ts';
 import { updateDocked } from './base.ts';
@@ -30,7 +29,6 @@ export function dock() {
     namesKey = scr;
     markNames();
   }
-  if (scr !== 'game') R.callT = -1;
   // Jeder Aufruf fordert ein Neurendern an; Lit fasst mehrere Anforderungen zusammen.
   // Nie verwerfen: sonst bleibt die Oberfläche auf einem veralteten Stand stehen.
   void updateDocked();

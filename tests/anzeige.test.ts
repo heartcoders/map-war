@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { bus } from '../src/bus.ts';
 import { gTap, endTurn } from '../src/game/rules.ts';
-import { ME, infoInhalt, infoUmschalten, infoWarnung, infoZu, startBattle, welleChance, zeigeHinweis } from '../src/run/battle.ts';
+import { ME, defBoni, infoInhalt, infoUmschalten, infoWarnung, infoZu, kampfBoni, modRoll, onBeginTurn, resolve, startBattle, welleChance, zeigeHinweis } from '../src/run/battle.ts';
+import { kampfZeile } from '../src/run/anzeige.ts';
+import { FESTUNG_DEF, HAUPTSTADT_DEF, volkOf } from '../src/run/data.ts';
 import { prozent } from '../src/run/ereignisse.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
 import { chooseVolk, newRun } from '../src/run/run.ts';
@@ -111,5 +113,92 @@ describe('Hinweise über dem Hauptknopf', () => {
     expect(zeigeHinweis(true)).toBe(true);
     delete G.battle;
     expect(zeigeHinweis(false)).toBe(true);
+  });
+});
+
+/** Grundverteidigung des Steinvolks */
+const VOLK_DEF = volkOf('stein').stats.verteidigung;
+
+describe('Schmale Zeile und Boni', () => {
+  /** Eigenes Gebiet mit fremdem Nachbarn, je 5 Armeen, in der Angriffsphase */
+  function front(volk: VolkId = 'stein') {
+    const x = gefecht(volk, 3), { G } = x, a = alive().find((t) => G.owner[t] === ME && S.P!.adj[t]!.some((v) => G.owner[v] !== ME && G.owner[v]! >= 0))!, d = S.P!.adj[a]!.find((v) => G.owner[v] !== ME)!;
+    G.phase = 'attack';
+    G.sel = a;
+    G.tgt = d;
+    G.armies[a] = G.armies[d] = 5;
+    return { ...x, a, d };
+  }
+  const summe = (L: number[]) => L.reduce((s, v) => s + v, 0);
+
+  test('Verteidigung: Anzeige, Quellen und Kampf nennen denselben Wert, für Gelände, Bauten und Relikte', () => {
+    for (const volk of ['land', 'stein', 'asche'] as VolkId[])
+      for (const berg of [false, true]) for (const bau of [false, true]) for (const relikt of [false, true]) for (const haupt of [false, true]) {
+        const { run, G, B, a, d } = front(volk);
+        B.terrain[a] = berg ? 'berg' : 'flach';
+        if (haupt) B.capital = a;
+        else if (B.capital === a) B.capital = -1;
+        if (bau) {
+          run.buildings = ['festung'];
+          B.place = [a];
+          B.razed = [false];
+        }
+        if (relikt) run.stats.verteidigung++;
+        G.tgt = -1;
+        const w = defBoni(a).dB, r = modRoll(d, a, resolve([1, 1, 1], [1, 1]));
+        expect(kampfZeile()!.von.verteidigung).toBe(w);
+        expect(r.boni!.d).toBe(w);
+        expect(summe(r.dd) - summe(r.roh!.dd)).toBe(w);
+        expect(summe(defBoni(a).mods.map((m) => m.v ?? 0))).toBe(w);
+        expect(w).toBe((volk === 'stein' ? VOLK_DEF + (berg ? 1 : 0) : 0) + (haupt ? HAUPTSTADT_DEF : 0) + (bau ? FESTUNG_DEF : 0) + (relikt ? 1 : 0));
+        if (w) {
+          S.info = { offen: true, t: a, hinweis: '' };
+          expect(infoInhalt()!.zeilen.join()).toContain(`Verteidigung +${w}: `);
+        }
+      }
+  });
+
+  test('Angriff: Zeile und Kampf nennen denselben Wert, auch in Unterzahl mit Relikten', () => {
+    for (const relikte of [[], ['schleuder'], ['davidskrone'], ['schleuder', 'davidskrone']]) for (const uz of [false, true]) for (const plus of [0, 2]) {
+      const { run, G, a, d } = front('land');
+      run.relics = relikte.map((id) => ({ id, tier: 1, paid: 0 }));
+      run.stats.angriff = plus;
+      G.armies[a] = uz ? 4 : 6;
+      onBeginTurn(ME);
+      const z = kampfZeile()!, k = kampfBoni(a, d), r = modRoll(a, d, resolve([3, 3, 3], [2, 2]));
+      expect(z.von.angriff).toBe(k.aB + k.top + k.all);
+      expect(r.boni!.a).toBe(z.von.angriff!);
+      expect(z.zusatz.includes('Unterzahl')).toBe(uz);
+      expect(summe(r.ad) - summe(r.roh!.ad)).toBe(z.von.angriff!);
+    }
+  });
+
+  test('Anzeigen ändert nichts: Todesmut und Auslöser zählen erst im Kampf', () => {
+    const { run, B, a, d, G } = front('land');
+    run.relics = [{ id: 'schleuder', tier: 1, paid: 0 }];
+    B.mut = 1;
+    G.armies[a] = 9;
+    for (let i = 0; i < 3; i++) expect(kampfZeile()!.zusatz).toContain('Unterzahl');
+    expect([B.mut, B.uzAt, B.trig]).toEqual([1, undefined, undefined]);
+    modRoll(a, d, resolve([4, 2], [4, 1]));
+    expect(B.mut).toBe(0);
+    expect(B.trig!.schleuder).toBe(1);
+  });
+
+  test('Verschieben, Setzen und freie Partie', () => {
+    const { G, a, d } = front('land');
+    G.phase = 'fortify';
+    expect(kampfZeile()).toMatchObject({ nach: { name: S.P!.T[d]!.name }, zusatz: ['4 verfügbar'] });
+    G.phase = 'reinforce';
+    G.tgt = -1;
+    expect(kampfZeile()!.von.text).toBe('5 Armeen');
+    delete G.battle;
+    expect(kampfZeile()).toBeNull();
+    G.phase = 'attack';
+    G.tgt = d;
+    expect(kampfZeile()!.zusatz[0]).toMatch(/^Siegchance \d+ %$/);
+    G.sel = -1;
+    expect(kampfZeile()).toBeNull();
+    expect(a).toBeGreaterThanOrEqual(0);
   });
 });
