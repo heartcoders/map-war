@@ -65,7 +65,7 @@ export class KkInfo extends LightElement {
     applyInsets();
   }
   protected override render() {
-    return html`<p class=${this.about < 0 ? 'lang' : ''}>${this.text}</p>`;
+    return this.text.split('\n').map((z) => html`<p class=${this.about < 0 ? 'lang' : ''}>${z}</p>`);
   }
 }
 customElements.define('kk-info', KkInfo);

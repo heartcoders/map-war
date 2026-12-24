@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { aiAttackPick, aiTurn, attackTargets } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, dropPlans, lastRound, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, dropPlans, lastRound, nebenanText, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
@@ -952,6 +952,17 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
     // Hauptstadt besser bewacht: beide Ziele sind etwa gleich gut
     expect(wahl(3, 2).size).toBe(2);
     expect(attackTargets(1)[0]!.a).toBe(from);
+  });
+
+  test('Antippen zeigt feindliche Armeen nebenan: Fraktionen zählen, Freie Lande und Horden nicht', () => {
+    const { G, B, from, other } = setup(), nm = S.P!.T[from]!.name;
+    expect(nebenanText(B.capital)).toBe(`Feindliche Armeen nebenan: 9 (${nm}).`);
+    G.owner[other] = 1;
+    G.armies[other] = 4;
+    expect(nebenanText(B.capital)).toBe(`Feindliche Armeen nebenan: 13 (${nm} 9, ${S.P!.T[other]!.name} 4).`);
+    expect(nebenanText(from)).toBe('');
+    for (const t of [from, other]) G.owner[t] = B.horde;
+    expect(nebenanText(B.capital)).toBe('Feindliche Armeen nebenan: keine.');
   });
 
   test('nur der Boss sagt seinen Marsch an, alte Ansagen der Fraktionen verfallen beim Laden', () => {

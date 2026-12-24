@@ -244,16 +244,27 @@ export function markInfo(t: number): string | null {
   return out.length ? out.join(' ') : null;
 }
 
+/** Nachbargebiete von t, deren Besitzer selbst angreift (Fraktionen und Boss; Grenzhorden und Freie Lande ziehen nie) */
+export const feindeNebenan = (t: number) => S.P!.adj[t]!.filter((v) => isFaction(S.G!.owner[v]!) || (B()!.boss >= 0 && S.G!.owner[v] === B()!.boss));
+
+/** Sichtbare Tatsache zu deinem Gebiet, z. B. „Feindliche Armeen nebenan: 13 (Silrim)“; '' für fremdes Land */
+export function nebenanText(t: number): string {
+  const G = S.G!, L = feindeNebenan(t).sort((x, y) => G.armies[y]! - G.armies[x]!), nm = (v: number) => S.P!.T[v]!.name;
+  if (G.owner[t] !== ME) return '';
+  if (!L.length) return 'Feindliche Armeen nebenan: keine.';
+  return `Feindliche Armeen nebenan: ${L.reduce((s, v) => s + G.armies[v]!, 0)} (${L.length > 1 ? L.map((v) => `${nm(v)} ${G.armies[v]}`).join(', ') : nm(L[0]!)}).`;
+}
+
 /** Region eines Gebiets mit Bonus und deinem Anteil */
 export function regionOf(t: number): string {
   const i = S.P!.T[t]!.region, r = S.P!.R[i], m = regMembers(i);
   return r ? `Region ${r.name}, Bonus +${r.bonus}: ${m.filter((x) => S.G!.owner[x] === ME).length}/${m.length} gehören dir.${goalTiles().includes(t) ? ' Das ist deine Zielregion.' : ''}` : '';
 }
 
-/** Info-Karte am unteren Rand: Markierungen auf dem Gebiet, dann seine Region. */
+/** Info-Karte am unteren Rand, eine Zeile je Tatsache: Markierungen auf dem Gebiet, Feinde nebenan, Region. */
 export function explainMark(t: number) {
   if (t < 0 || S.G!.over) return;
-  const i = [markInfo(t), `${S.P!.T[t]!.name}: ${regionOf(t)}`].filter(Boolean).join(' ');
+  const i = [markInfo(t), nebenanText(t), `${S.P!.T[t]!.name}: ${regionOf(t)}`].filter(Boolean).join('\n');
   if (i) bus.info(t, i);
 }
 
