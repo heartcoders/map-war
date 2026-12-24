@@ -112,8 +112,8 @@ export const DICE_STYLES = ['lack', 'holz', 'knochen', 'feuer', 'magie'] as cons
 /** Anschlussstellen für die Würfelanzeige (3D oder 2D). */
 export const diceHooks = {
   preload: () => {},
-  /** Würfelt mit Physik; null, wenn 3D nicht verfügbar ist. */
-  roll3D: null as null | ((a: number, d: number, dur: number) => Promise<Roll | null>),
+  /** Würfelt mit Physik; null, wenn 3D nicht verfügbar ist. werte wendet die Boni an, bevor die Sieger leuchten. */
+  roll3D: null as null | ((a: number, d: number, dur: number, werte: (r: Roll) => Roll) => Promise<Roll | null>),
   show: null as null | ((r: Roll, an: string, dn: string, dur: number) => Promise<void>),
 };
 
@@ -274,11 +274,11 @@ export function applyRoll(a: number, d: number, r: Roll) {
 export async function animRoll(a: number, d: number, dur: number) {
   const G = g();
   if (!G.fast && opt.dice === 'table' && !reduced && diceHooks.roll3D) {
-    const tk = G.tok, r3 = await diceHooks.roll3D(a, d, dur);
-    if (r3) {
-      if (!S.G || S.G.tok !== tk) return false;
-      return applyRoll(a, d, modRoll(a, d, r3));
-    }
+    const tk = G.tok, da = () => !!S.G && S.G.tok === tk;
+    // Einmal gewertet zählt der Wurf, auch wenn die Anzeige danach scheitert
+    let fertig: Roll | null = null;
+    const r3 = await diceHooks.roll3D(a, d, dur, (r) => (da() ? (fertig = modRoll(a, d, r)) : r));
+    if (r3 || fertig) return da() ? applyRoll(a, d, (fertig ?? r3)!) : false;
   }
   const r = modRoll(a, d, rollDice(a, d));
   if (G.fast || !diceHooks.show) return applyRoll(a, d, r);

@@ -5,6 +5,7 @@ import { vis } from '../render/camera.ts';
 import { opt } from '../state.ts';
 import type { Roll } from '../types.ts';
 import { $, reduced, sleep } from '../util.ts';
+import { DREH_MS, augen, boniText, haltMs, paarSieg, verlustText } from './boni.ts';
 import { PIPS } from './faces.ts';
 
 /* ---------- Würfelanzeige: 3D-Tisch, 2D-Tisch oder kompakter Kasten ---------- */
@@ -45,9 +46,17 @@ function fill(el: HTMLElement, tpl: unknown) {
   el.replaceChildren(frag);
 }
 
+/** Schild „4 → 6“ an einem Würfel, den ein Bonus ändert */
+function marke(von: number, bis: number) {
+  const m = document.createElement('span');
+  m.className = 'wmark';
+  m.textContent = `${von} → ${bis}`;
+  return m;
+}
+
 /** Würfel rollen in 2D über die Karte. */
 function showTableDice(r: Roll, dur: number) {
-  const el = $('table'), v = vis(), cx = v.x + v.w / 2, cy = v.y + v.h * 0.6, nA = r.ad.length, vals = r.ad.concat(r.dd), T = Math.max(dur, 720);
+  const el = $('table'), v = vis(), cx = v.x + v.w / 2, cy = v.y + v.h * 0.6, nA = r.ad.length, W = augen(r), vals = W.map((x) => x[0]), T = Math.max(dur, 720);
   clearTimeout(trayT);
   el.hidden = false;
   fill(el, html`${vals.map(() => html`<b class="tsh"></b>`)}${vals.map((_, i) => html`<div class="td">${cube(i < nA ? 'a' : 'd')}</div>`)}<p id="tres"></p>`);
@@ -78,9 +87,26 @@ function showTableDice(r: Roll, dur: number) {
       });
       if (t < 1) requestAnimationFrame(step);
       else {
-        for (let i = 0; i < Math.min(nA, r.dd.length); i++) (r.ad[i]! > r.dd[i]! || (r.tie && r.ad[i] === r.dd[i]) ? cu[nA + i]! : cu[i]!).classList.add('lost');
-        tres.textContent = `Angreifer −${r.la} · Verteidiger −${r.ld}`;
-        res();
+        const ende = () => {
+          for (let i = 0; i < Math.min(nA, r.dd.length); i++) (paarSieg(r, i) ? cu[nA + i]! : cu[i]!).classList.add('lost');
+          tres.textContent = [boniText(r), verlustText(r)].filter(Boolean).join('\n');
+          res();
+        };
+        if (!boniText(r)) return ende();
+        // Boni: kurz die gewürfelte Zahl, dann dreht der Würfel auf die gewertete
+        void sleep(haltMs(dur)).then(() => {
+          tres.textContent = boniText(r);
+          W.forEach(([von, bis], i) => {
+            if (von === bis) return;
+            const [rx, ry] = ROT[bis]!, m = marke(von, bis);
+            cu[i]!.style.transition = `transform ${DREH_MS}ms ease-out`;
+            cu[i]!.style.transform = `rotateZ(${D[i]!.rz}deg) rotateX(${rx}deg) rotateY(${ry}deg)`;
+            m.style.left = D[i]!.ex + 'px';
+            m.style.top = D[i]!.ey - 46 + 'px';
+            el.append(m);
+          });
+          return sleep(DREH_MS + 60).then(ende);
+        });
       }
     };
     step(t0);
@@ -97,9 +123,9 @@ function showDice(r: Roll, an: string, dn: string, dur: number) {
   $('trD').textContent = dn;
   $('trRes').textContent = '';
   const dA = $('dA'), dD = $('dD');
-  fill(dA, html`${r.ad.map(() => cube('a'))}`);
-  fill(dD, html`${r.dd.map(() => cube('d'))}`);
-  const ca = [...dA.querySelectorAll<HTMLElement>('.cube')], cd = [...dD.querySelectorAll<HTMLElement>('.cube')], all = ca.concat(cd), vals = r.ad.concat(r.dd);
+  fill(dA, html`${r.ad.map(() => html`<span class="wplatz">${cube('a')}</span>`)}`);
+  fill(dD, html`${r.dd.map(() => html`<span class="wplatz">${cube('d')}</span>`)}`);
+  const ca = [...dA.querySelectorAll<HTMLElement>('.cube')], cd = [...dD.querySelectorAll<HTMLElement>('.cube')], all = ca.concat(cd), W = augen(r), vals = W.map((x) => x[0]);
   all.forEach((c) => {
     c.style.setProperty('--dur', dur + 'ms');
     c.style.transition = 'none';
@@ -111,9 +137,23 @@ function showDice(r: Roll, an: string, dn: string, dur: number) {
     c.style.transition = '';
     c.style.transform = `rotateX(${rx + 720 + (i % 2) * 360}deg) rotateY(${ry + 360 + (i % 3) * 360}deg)`;
   });
+  const ende = () => {
+    for (let i = 0; i < Math.min(r.ad.length, r.dd.length); i++) (paarSieg(r, i) ? cd[i]! : ca[i]!).classList.add('lost');
+    $('trRes').textContent = [boniText(r), verlustText(r)].filter(Boolean).join('\n');
+  };
   return sleep(reduced ? 60 : dur).then(() => {
-    for (let i = 0; i < Math.min(r.ad.length, r.dd.length); i++) (r.ad[i]! > r.dd[i]! || (r.tie && r.ad[i] === r.dd[i]) ? cd[i]! : ca[i]!).classList.add('lost');
-    $('trRes').textContent = `Angreifer −${r.la} · Verteidiger −${r.ld}`;
+    if (!boniText(r)) return ende();
+    return sleep(reduced ? 0 : haltMs(dur)).then(() => {
+      $('trRes').textContent = boniText(r);
+      W.forEach(([von, bis], i) => {
+        if (von === bis) return;
+        const [rx, ry] = ROT[bis]!, c = all[i]!;
+        c.style.transition = reduced ? 'none' : `transform ${DREH_MS}ms ease-out`;
+        c.style.transform = `rotateX(${rx + 720 + (i % 2) * 360}deg) rotateY(${ry + 360 + (i % 3) * 360}deg)`;
+        c.after(marke(von, bis));
+      });
+      return sleep(reduced ? 0 : DREH_MS + 60).then(ende);
+    });
   });
 }
 
@@ -131,13 +171,13 @@ export function hideDice(ms = 0) {
 
 export function installDice() {
   diceHooks.preload = () => void loadGL();
-  diceHooks.roll3D = async (a, d, dur) => {
+  diceHooks.roll3D = async (a, d, dur, werte) => {
     // Noch nicht geladen: diesen Wurf in 2D zeigen statt zu warten.
     void loadGL();
     if (!glMod || glBroken) return null;
     clearTimeout(trayT);
     try {
-      return await glMod.roll3D(a, d, dur, vis());
+      return await glMod.roll3D(a, d, dur, vis(), werte);
     } catch (e) {
       console.warn('3D-Würfel nicht verfügbar', e);
       glBroken = true;

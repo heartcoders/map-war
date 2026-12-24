@@ -1,3 +1,4 @@
+import { DREH_MS, augen, boniText, haltMs, paarSieg, verlustText } from './boni.ts';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { DICE_STYLES, diceCount } from '../game/rules.ts';
@@ -238,7 +239,7 @@ export interface Vis {
   h: number;
 }
 
-export async function roll3D(a: number, d: number, dur: number, v: Vis): Promise<Roll> {
+export async function roll3D(a: number, d: number, dur: number, v: Vis, werte: (r: Roll) => Roll = (r) => r): Promise<Roll> {
   const G = S.G!, [an, dn] = diceCount(a, d), n = an + dn, gl = GL!, { ren, scene, cam } = gl, tok = ++gl.tok, cv3 = $<HTMLCanvasElement>('gl');
   $('table').hidden = true;
   cv3.hidden = false;
@@ -282,23 +283,20 @@ export async function roll3D(a: number, d: number, dur: number, v: Vis): Promise
   });
   const oa = [...Array(an).keys()].sort((x, y) => vals[y]! - vals[x]!), od = [...Array(dn).keys()].map((i) => i + an).sort((x, y) => vals[y]! - vals[x]!),
     ad = oa.map((i) => vals[i]!), dd = od.map((i) => vals[i]!);
-  let la = 0, ld = 0;
+  let ld = 0;
+  for (let i = 0; i < Math.min(an, dn); i++) if (ad[i]! > dd[i]!) ld++;
+  // Gewertet wird mit allen Boni, damit die Sieger leuchten, die wirklich gewinnen
+  const erg = werte({ ad, dd, la: Math.min(an, dn) - ld, ld, an }), W = augen(erg), reihe = [...oa, ...od];
   const win = new Set<number>(), lose = new Set<number>();
   for (let i = 0; i < Math.min(an, dn); i++) {
-    if (ad[i]! > dd[i]!) {
-      ld++;
-      win.add(oa[i]!);
-      lose.add(od[i]!);
-    } else {
-      la++;
-      win.add(od[i]!);
-      lose.add(oa[i]!);
-    }
+    const s = paarSieg(erg, i);
+    win.add(s ? oa[i]! : od[i]!);
+    lose.add(s ? od[i]! : oa[i]!);
   }
   // Würfel ordentlich nebeneinander legen, Augenzahl nach oben
   const UP: Record<number, number[]> = { 1: [0, 0, 1, Math.PI / 2], 6: [0, 0, 1, -Math.PI / 2], 2: [1, 0, 0, 0], 5: [1, 0, 0, Math.PI], 3: [1, 0, 0, -Math.PI / 2], 4: [1, 0, 0, Math.PI / 2] },
     tg = meshes.map((m, i) => {
-      const att = i < an, rank = (att ? oa : od).indexOf(i), u = UP[vals[i]!]!;
+      const att = i < an, rank = (att ? oa : od).indexOf(i), u = UP[W[reihe.indexOf(i)]![0]]!;
       return {
         p0: m.position.clone(),
         q0: m.quaternion.clone(),
@@ -318,6 +316,46 @@ export async function roll3D(a: number, d: number, dur: number, v: Vis): Promise
           m.position.y += Math.sin(t * Math.PI) * 0.5;
           m.quaternion.copy(tg[i]!.q0).slerp(tg[i]!.q1, e);
         });
+        glRender();
+        if (t < 1) requestAnimationFrame(step);
+        else res();
+      };
+      step(t0);
+    });
+  }
+  const tb = $('table');
+  tb.hidden = false;
+  tb.replaceChildren();
+  const tr = document.createElement('p');
+  tr.id = 'tres';
+  tr.style.left = v.x + v.w / 2 + 'px';
+  tr.style.top = v.y + v.h / 2 + ppu * 2.6 + 'px';
+  tb.append(tr);
+  // Boni: kurz die gewürfelte Zahl, dann dreht der Würfel auf die gewertete
+  if (gl.tok === tok && boniText(erg)) {
+    await sleep(haltMs(dur));
+    const neu = W.map(([von, bis], k) => ({ von, bis, i: reihe[k]! })).filter((x) => x.von !== x.bis);
+    if (gl.tok === tok) {
+      tr.textContent = boniText(erg);
+      for (const { von, bis, i } of neu) {
+        const p = tg[i]!.p1.clone().project(cam), m = document.createElement('span');
+        m.className = 'wmark';
+        m.textContent = `${von} → ${bis}`;
+        m.style.left = v.x + ((p.x + 1) / 2) * v.w + 'px';
+        m.style.top = v.y + ((1 - p.y) / 2) * v.h + (i < an ? -ppu * 1.35 : ppu * 0.85) + 'px';
+        tb.append(m);
+      }
+    }
+    const dreh = neu.map(({ bis, i }) => ({ m: meshes[i]!, q0: tg[i]!.q1, q1: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(UP[bis]![0], UP[bis]![1], UP[bis]![2]), UP[bis]![3]!) }));
+    await new Promise<void>((res) => {
+      const t0 = performance.now();
+      const step = (now: number) => {
+        if (gl.tok !== tok) return res();
+        const t = Math.max(0, Math.min(1, (now - t0) / DREH_MS)), e = t * t * (3 - 2 * t);
+        for (const x of dreh) {
+          x.m.quaternion.copy(x.q0).slerp(x.q1, e);
+          x.m.position.y = 0.5 + Math.sin(t * Math.PI) * 0.5;
+        }
         glRender();
         if (t < 1) requestAnimationFrame(step);
         else res();
@@ -353,16 +391,8 @@ export async function roll3D(a: number, d: number, dur: number, v: Vis): Promise
     requestAnimationFrame(pulse);
   };
   pulse(t1);
-  const tb = $('table');
-  tb.hidden = false;
-  tb.replaceChildren();
-  const tr = document.createElement('p');
-  tr.id = 'tres';
-  tr.style.left = v.x + v.w / 2 + 'px';
-  tr.style.top = v.y + v.h / 2 + ppu * 2.6 + 'px';
-  tr.textContent = `Angreifer −${la} · Verteidiger −${ld}`;
-  tb.append(tr);
-  return { ad, dd, la, ld, an };
+  if (gl.tok === tok) tr.textContent = [boniText(erg), verlustText(erg)].filter(Boolean).join('\n');
+  return erg;
 }
 
 /** Laufende 3D-Animation abbrechen. */
