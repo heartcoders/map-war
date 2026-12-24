@@ -50,7 +50,7 @@ Nach jedem Gefecht wählst du 1 von 4 zufälligen Werte-Verbesserungen. Die Wert
 
 ## Gefechtsregeln auf der Karte
 
-Ein Gefecht ist ein Risiko-Spiel im Kleinformat mit Zuglimit: Du musst deine Hauptstadt bis zum letzten Zug halten und dabei die Mission erfüllen. Das Zuglimit übernimmt die Rolle des Wellen-Timers aus Brotato.
+Ein Gefecht ist ein Risiko-Spiel im Kleinformat mit Zuglimit: Du musst deine Hauptstadt bis zum letzten Zug halten und dabei die Mission erfüllen. Das Zuglimit übernimmt die Rolle des Wellen-Timers aus Brotato. Bossgefechte haben kein Zuglimit, dort endet das Gefecht mit dem Fall des Throns.
 
 ### Karte
 
@@ -71,7 +71,7 @@ Ein Gefecht ist ein Risiko-Spiel im Kleinformat mit Zuglimit: Du musst deine Hau
 
 ### Sieg und Niederlage
 
-- **Sieg:** Das Zuglimit (Standard 5 Züge) ist erreicht, deine Hauptstadt steht und die Mission ist erfüllt.
+- **Sieg:** Das Zuglimit (Standard 5 Züge) ist erreicht, deine Hauptstadt steht und die Mission ist erfüllt. Gegen einen Boss gewinnst du sofort, wenn du seinen Thron eroberst.
 - **Teilerfolg:** Die Hauptstadt steht, aber die Mission ist nicht erfüllt. Du kommst weiter, bekommst aber weniger Gold.
 - **Niederlage:** Deine Hauptstadt fällt. Dann ist der Run vorbei.
 
@@ -137,16 +137,16 @@ Optional kann es Nebenziele geben, z. B. „Verliere kein Gebiet“, die zusätz
 
 ## Bosse
 
-Jeder Boss bricht eine Grundregel von Risiko, sodass ein Build, der bis dahin gut lief, plötzlich angepasst werden muss. In Gefecht 10 kommt ein Zwischenboss, in Gefecht 20 der Endboss, beide zufällig aus einem Pool.
+Jeder Boss bricht eine Grundregel von Risiko, sodass ein Build, der bis dahin gut lief, plötzlich angepasst werden muss. In Gefecht 10 kommt ein Zwischenboss, in Gefecht 20 der Endboss, beide zufällig aus einem Pool und nie zweimal derselbe. Das Ziel ist immer, seinen Thron zu erobern; ein Zuglimit gibt es nicht, dafür wächst ab Runde 6 sein Zorn.
 
 | Boss | Sonderregel | Konter |
 | --- | --- | --- |
 | Die Brutmutter | jedes ihrer Gebiete setzt jeden Zug +1 Armee in leere Nachbargebiete | Brutkammern früh zerstören, Angriff |
-| Der Kriegsherr | ein einzelner Stapel von 40 Armeen zieht auf deine Hauptstadt zu | ausweichen, Nachschubwege abschneiden |
-| Der Nebelkönig | du siehst nur Gebiete neben deinen eigenen, er springt durch den Nebel | Späher, Verteidigung in der Breite |
+| Der Kriegsherr | ein einzelner Stapel von 40 Armeen zieht auf deine Hauptstadt zu, sein Thron ist schwach besetzt | ausweichen, den Thron nehmen |
+| Der Nebelkönig | du siehst nur Gebiete neben deinen eigenen, sein Thron steht an einem von drei Orten | früh ausbreiten, das lichtet den Nebel |
 | Der Drache | kündigt jeden Zug ein Gebiet an und zerstört es im nächsten | Armeen rechtzeitig abziehen, Beweglichkeit |
 | Der Usurpator | spiegelt dein Volk und deine Generäle | Schwächen des eigenen Builds kennen |
-| Die Zwillingskönige | zwei Fraktionen, die sich verbünden, sobald eine schwach wird | beide gleichmäßig schwächen |
+| Die Zwillingskönige | zwei Throne, die kurz nacheinander fallen müssen | vor beiden Armeen bereitstellen, dann zuschlagen |
 
 ## Generäle, Relikte und Befehlskarten
 
@@ -233,7 +233,7 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 
 - **Karten:** jede Gefechtskarte wird neu erzeugt (12–20 Gebiete, 2–3 Regionen, Gelände Berge/Wald/Flachland, Küste). Die Hauptstadt liegt im Inland und ist befestigt (+1 Verteidigung).
 - **Gegner:** 1 KI-Fraktion in Gefecht 1–2, ab Gefecht 3 zwei; der Rest der Karte sind passive „Freie Lande“ mit 2 + n/4 Armeen. Der KI-Nachschub wächst um 3 % je Gefecht, in Akt 2 um weitere 30 % je Gefecht; Elite (5/15) bekommt +20 %. Im Einstieg steigt der Mindest-Nachschub der KI von 1 (Gefecht 1) bis 4 (ab Gefecht 4). Im Kronenfeldzug sammeln die KI-Fraktionen ihre Armeen an einer Durchbruchstelle an deiner Grenze, Gebiete neben deiner Hauptstadt mit Vorrang.
-- **Angriffe ohne Ansage:** Fraktionen ziehen in der Reihenfolge angreifen, verstärken, verschieben (`aiTurn`). Jeder Angriff kommt also von einem Stapel, den du in deinem Zug schon gesehen hast. Sie greifen mehrmals je Zug an, wo es sich lohnt: ab 55 % echter Siegchance mit Würfelzahl und Boni (`siegChance`, `AI_ANGRIFF_AB`), unter 30 % brechen sie ab (`AI_ABBRUCH_UNTER`), lohnt sich nichts, sammeln sie Armeen. Die Karte Hinterhalt rechnen sie nicht ein. Ziele sind auch die Hauptstadt und andere Fraktionen; schwach besetzte Hauptstädte ziehen sie an (`AI_CAPITAL_LUST`). Unter ähnlich guten Zielen entscheidet der Zufall (`AI_ZIEL_STREUUNG`). Tippst du ein eigenes Gebiet an, steht dort nur, was sichtbar ist: „Feindliche Armeen nebenan: 13 (Silrim)“. Wellen, Unruhe und die Schritte des Kriegsherrn bleiben angesagt.
+- **Angriffe ohne Ansage:** Fraktionen ziehen in der Reihenfolge angreifen, verstärken, verschieben (`aiTurn`). Jeder Angriff kommt also von einem Stapel, den du in deinem Zug schon gesehen hast. Sie greifen mehrmals je Zug an, wo es sich lohnt: ab 55 % echter Siegchance mit Würfelzahl und Boni (`siegChance`, `AI_ANGRIFF_AB`), unter 30 % brechen sie ab (`AI_ABBRUCH_UNTER`), lohnt sich nichts, sammeln sie Armeen. Die Karte Hinterhalt rechnen sie nicht ein. Ziele sind auch die Hauptstadt und andere Fraktionen; schwach besetzte Hauptstädte ziehen sie an (`AI_CAPITAL_LUST`). Unter ähnlich guten Zielen entscheidet der Zufall (`AI_ZIEL_STREUUNG`). Tippst du ein eigenes Gebiet an, steht dort nur, was sichtbar ist: „Feindliche Armeen nebenan: 13 (Silrim)“. Wellen, Unruhe und die Schritte der Bosse bleiben angesagt.
 - **Relikt Späher (selten, Id `kundschafter`):** zeigt je Fraktion das wahrscheinlichste Ziel, je Stufe eins mehr. Der Gegner-Bonus mit der alten Id `spaeher` heißt jetzt „Schleichpfade“.
 - **Schonrunde:** in Runde 1 greift niemand deine Hauptstadt (`CAPITAL_GRACE_ROUNDS`) oder deine übrigen Gebiete (`LAND_GRACE_ROUNDS`) an.
 - **Letzte Runde:** in deinem letzten Zug steht durchgehend, wer danach noch zieht („Letzte Runde · nach dir noch Vorrn, Sturmmark“); ist ein Gebiet gewählt, steht „Letzte Runde“ vorn in der schmalen Zeile.
@@ -241,7 +241,7 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Zeitplan für Ereignisse** (`src/run/ereignisse.ts`): Wellen und Unruhe teilen sich einen Plan, der beim Start des Gefechts ausgelost wird. Je Runde beginnt höchstens ein Ereignis, nie zwei Wellen in Folgerunden, höchstens eine Unruhe gleichzeitig. Gefecht 1 hat keins, ab Gefecht 2 eins, ab 5 zwei, ab 11 drei (`EVENT_BUDGET_FROM`). Nach dem Zug der letzten Ansage bleiben noch zwei Züge (`EVENT_REST`), bei 5 Zügen kommt sie also spätestens in Runde 3. Bei der Mission Region trifft höchstens ein Ereignis je Gefecht die Zielregion.
 - **Randwellen:** die „Grenzhorden“ ziehen nicht selbst, sie landen eine Runde nach der Ansage an einem Küstengebiet und kämpfen sofort gegen den Besitzer, nie auf Land der Horden und mit wechselnden Besitzern. Größe (2 + 0,7·n + 1,5·(Runde − 1)), Elite ×1,3. Antippen erklärt, dass man sie abwehren kann, und nennt die echte Chance jetzt und mit mehr Armeen („Mit 1 Armee: 19 % · mit 3: 52 %“), beim Setzen läuft sie mit. Am Etikett steht ein Schild: rot mit Riss unter 35 %, gelb bis 65 %, grün und gefüllt darüber (`WELLE_CHANCE`). Danach steht „Welle abgewehrt!“ oder „Tharrgard überrannt“ auf der Karte, die dorthin fährt. Die erste Welle auf dich zeigt einmalig einen Hinweis (`Profil.hinweise`).
 - **Unruhe im Hinterland:** in eigenen Gebieten mit höchstens 2 Armeen, nie in der Hauptstadt und nie neben Fraktionen, Boss oder Grenzhorden (Freie Lande zählen nicht, sie ziehen nie). Mit 3 Armeen endet sie sofort („Es fehlen noch 2“), sonst −1 Armee pro Runde, bei 0 fällt das Gebiet an Aufständische; nach 3 Runden legt sie sich. Passt kein Gebiet, kommt eine Welle, wenn der Plan sie zulässt, sonst nichts. Gelbe Markierung mit Fackel.
-- **Gefecht:** 5 Züge, Sieg / Teilerfolg / Niederlage. Gold: 1 je 2 gehaltene Gebiete einmal am Gefechtsende, 1 Beute je Eroberung, 1 Besatzungssold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört (`OCCUPY_GOLD`, höchstens `OCCUPY_MAX` = 4 je Gefecht), 1 je Punkt Steuern zu Beginn, dazu Sold für jedes überstandene Gefecht (1 + n/5).
+- **Gefecht:** 5 Züge (Bossgefechte ohne Limit), Sieg / Teilerfolg / Niederlage. Gold: 1 je 2 gehaltene Gebiete einmal am Gefechtsende, 1 Beute je Eroberung, 1 Besatzungssold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört (`OCCUPY_GOLD`, höchstens `OCCUPY_MAX` = 4 je Gefecht), 1 je Punkt Steuern zu Beginn, dazu Sold für jedes überstandene Gefecht (1 + n/5).
 - **Verteidigung mit Obergrenze:** Volk, Beförderungen, Relikte, Berge, Hauptstadt, Festung und Verschanzt zählen zusammen, aber je Wurf wirken höchstens 3 Punkte (`DEF_MAX`) und höchstens 2 auf einem Würfel (`DEF_MAX_WUERFEL`), der Rest verfällt. Das gilt auch gegen Wellen und für ihre angezeigte Chance. Eine einzelne Armee hat nur einen Würfel, bei ihr wirken also höchstens 2. Belagerungstürme ziehen 1 von dem ab, was wirkt. Shop, Beförderung und „Heer ansehen“ sagen, wenn mehr Verteidigung nichts bringt.
 - **Schwere Rüstung ohne Schlupfloch:** Fehlt die Beweglichkeit, die sie kosten soll (Minimum 1), zahlst du stattdessen je fehlendem Punkt 2 Heeresgröße (`BEWEG_ERSATZ_HEER`). Das Angebot nennt den Haken, der wirklich gilt.
 - **Nachrücken:** Scheidet eine Fraktion aus, bekommt die stärkste übrige +1 Nachschub je Zug (`AI_NACHRUECKEN`), mit Meldung im Log. Grenzhorden, Freie Lande und Boss zählen nicht.
@@ -250,7 +250,7 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Missionen:** Belagerung (4 Gold und eine zufällige Befehlskarte, intern weiter `halten`), Landnahme (10 Gold), Region (5 Gold und ein seltenes Relikt), Gold jeweils + n/2. Bei der Belagerung zielen die Fraktionen bevorzugt auf deine Hauptstadt (`SIEGE_LUST`) und bekommen +25 % Nachschub (`SIEGE_INCOME`). Die Karten nennen Ziel, was es schwer macht, Belohnung, Folge und Schwierigkeit in 1–3 Kronen; die Kronen kommen aus der echten Karte (`src/run/kronen.ts`): fehlende Gebiete, Verteidiger im Weg, Stapel nahe der Hauptstadt. Teilerfolg bringt keinen Missionsbonus und eine Beförderung mit nur 2 Optionen (Landvolk 3). In Elite- und Bossgefechten ist die Mission Pflicht: verfehlt heißt Niederlage.
 - **Zielregion:** die Mission Region hat ein festes Ziel, das schon beim Angebot mit Name, Größe, Bonus und Gebieten feststeht (`previewRegion`): die Region mit den wenigsten Gebieten, die dir noch fehlen, bei Gleichstand die mit deinem größeren Anteil. Nur sie zählt, das ganze Gefecht lang. Auf der Karte hat sie einen dünnen gestrichelten Goldumriss und eine sehr leichte goldene Schraffur mit langsamem Schimmer (bei reduzierter Bewegung still). Die Missionszeile („Fenien 2/7“) listet beim Antippen, was fehlt, und hebt es hervor; Wellen dorthin sagen „liegt in deiner Zielregion“; das Ergebnis nennt die fehlenden Gebiete. Der Kartenschalter „Regionen“ färbt die Karte nach Regionen statt nach Besitzern und zeigt je Region Name, Bonus und deinen Anteil („+3 · 2/6“) statt der Gebietsnamen; Wappen und Armeen bleiben, das Gefecht läuft normal weiter. Außerdem nennt jeder Tipp auf ein Gebiet Region, Bonus und deinen Anteil.
 - **Namen:** Sperrliste (`NAME_BLOCK` in `src/util.ts`) gegen Namen aus fremden Welten, gesperrte werden neu gewürfelt. Gilt auch für neue Karten der freien Partie.
-- **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
+- **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird, in Akt 2 immer ein anderer als in Akt 1. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
 - **Beförderung:** 1 aus 4 Werten nach einem Sieg, 1 aus 2 nach einem Teilerfolg (Landvolk je 1 mehr).
 - **Shop:** 4 Angebote aus einem Pool von 29 (5 Generäle, 18 Relikte, 3 Befehlskarten, 3 Bauten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +18 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General, Relikt und Bau verkaufen in „Heer ansehen“.
 - **Reliktleiste:** 5 Plätze (`RELIC_SLOTS`), Stufen I–III (`RELIC_MAX_TIER`). Ein zweites Exemplar hebt die Stufe statt einen Platz zu belegen; einfache Relikte wirken mal Stufe, samt Nachteil. Verkaufen bringt die Hälfte dessen, was das Relikt gekostet hat (Belohnungen zählen mit ihrem Shoppreis). Bei voller Leiste fragt der Shop, welches Relikt du dafür verkaufst; ein Belohnungs-Relikt wartet auf dem Ergebnis, bis du eins verkaufst oder es auslässt. Im Gefecht zeigt der Knopf „Relikte“ in der Kopfleiste die Leiste. Alte Spielstände legen doppelte Relikte zu Stufen zusammen.
@@ -294,7 +294,21 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 
   Freischaltungen gelten sofort, auch im laufenden Run. Gesperrtes kommt nie in Shop, Belohnung oder Wahl; ist eine Seltenheit leer, rückt die nächstniedrigere nach. Ein neues Profil hat 12 gewöhnliche, 9 seltene und 2 epische Angebote. Der Endbildschirm zeigt, was neu ist, und die nächsten 2 Ziele mit Fortschritt; jeder Eintrag nennt seine Wirkung und öffnet die Detailansicht mit allen Stufen, Nachteil und Bedingung. Im Verlauf unterscheiden sich Sieg, Teilerfolg und Niederlage durch Form, Füllung und Zeichen; Antippen nennt Gefecht, Mission und Ergebnis. „Feldzug aufgeben“ zählt nicht als beendeter Run. Beim Laden gilt alles als freigeschaltet, was ein gespeicherter Run schon enthält.
 - **Kodex:** auf dem Titelbild und bei der Wahl vor dem Run. Alle Völker, Merkmale, Relikte, Bauten und Generäle; Gesperrtes mit Name, Bedingung und Fortschritt.
-- **Boss:** Der Kriegsherr in Gefecht 10 und 20 (Stapel von 20 + 2·n Armeen, also 40 bzw. 60, ein Schritt pro Zug auf dem kürzesten Weg zur Hauptstadt). Pflichtmission: den Stapel bis zum Zuglimit vernichten.
+- **Bosse** (`src/run/boss.ts`, Texte und Zahlen in `BOSSES`): Kriegsherr, Nebelkönig und Zwillingskönige, in Gefecht 10 und 20. Pflichtmission ist immer, den Boss über seinen Thron zu vernichten. Es gibt kein Zuglimit; fällt der Thron, ist das Gefecht sofort gewonnen. Vor dem Gefecht nennt eine Einführung Regel, Konter und Ziel in höchstens 3 Zeilen.
+
+  | Boss | Beginnt mit (Gefecht 10 / 20) | Besonderheit |
+  | --- | --- | --- |
+  | Der Kriegsherr | Stapel 40 / 60, Thron 8 / 12 | Der Stapel zieht zur Hauptstadt. Hast du neben dem Thron mindestens 40 % Siegchance (`UMKEHR_AB`) und liegt der Thron für ihn näher als deine Hauptstadt, kehrt er um. |
+  | Der Nebelkönig | Thron 20 / 30 | Besitzer und Armeen siehst du nur auf und neben deinem Land. Der Thron steht an einem von 3 markierten Orten (`NEBEL_ORTE`). Von seinem Ausfall wird nur das Ziel angesagt. |
+  | Die Zwillingskönige | zwei Throne mit je 14 / 20 | Nach dem ersten Thron muss der zweite bis zum Ende deines nächsten Zuges fallen (`ZWILLING_ZUEGE`). Sonst besetzt der Boss den ersten mit halber Besatzung wieder (`ZWILLING_RUECKKEHR`), deine Armeen dort weichen in ein eigenes Nachbargebiet zurück und sind nur verloren, wenn es keins gibt. |
+
+  - **Thron:** Verteidigung +1 (`THRON_DEF`). Fraktionen und Wellen greifen ihn nie an, beim Nebelkönig auch keinen der möglichen Orte.
+  - **Ausfall:** Stehen mindestens 6 Armeen über der Startbesatzung auf einem Thron (`AUSFALL_MIN`), ziehen sie als Stapel zur Hauptstadt, einen Schritt je Runde und immer eine Runde vorher angesagt.
+  - **Verluste schwächen den Thron:** Je 3 Armeen, die der Boss bei Angriffen auf dich verliert, verliert sein stärkster Thron 1 (`THRON_BLUTET_JE`), nie unter 3 (`THRON_MIN`).
+  - **Zorn:** Ab Runde 6 wächst der Boss, erst um 1 Armee, dann jede Runde um 1 mehr (`ZORN_AB`). Die Armeen gehen an den Stapel, der unterwegs ist, sonst an den schwächsten Thron. Wer nur in der Hauptstadt wartet, verliert also immer.
+  - **Gold und Ereignisse:** Beute, Gebiete und Besatzungssold zahlen nur in den ersten 6 Runden (`BOSS_GOLD_BIS`). Wellen und Unruhe kommen höchstens einmal je 3 Runden (`BOSS_EREIGNIS_ALLE`).
+  - **Alte Spielstände:** Ein laufendes Bossgefecht wechselt beim Laden mit einer Meldung auf die neuen Regeln (`wandleBoss`). War für beide Akte derselbe Boss ausgelost, wird der zweite neu gezogen.
+  - **Log:** Gegen den Nebelkönig lässt es sich erst nach dem Gefecht exportieren, sonst würde es den Thron verraten.
 - **Speichern:** der Run wird mit Karte und Gefecht im Browser gespeichert und lässt sich vom Titelbild fortsetzen; alte Spielstände bekommen fehlende Felder beim Laden ergänzt.
 
 ### Balancing und Simulation
@@ -431,10 +445,10 @@ Die Ziele gelten für `halter`; `ki` schützt seine Hauptstadt nicht und lag sch
 - Völker Steppenreiter, Hainhüter, Silberbund, Totenschwur, Küstenfahrer
 - Missionen Königsmord, Festung erobern, Karawane, Ausbruch und Nebenziele (Paket 2)
 - Weitere Relikte und Bauten (Paket 3); im Prototyp gibt es die Unterzahl-Richtung als Vorlage
-- Bosse Brutmutter, Nebelkönig, Drache, Usurpator, Zwillingskönige
+- Bosse Brutmutter, Drache, Usurpator
 - Meta-Fortschritt: Gefahrenstufen, Endlos-Modus
 - Die mitgelieferte Karte „Mittelerde“ bleibt vorerst in der freien Partie und muss vor einer Veröffentlichung ersetzt werden.
 
 ### Zum Testen
 
-Im Entwicklungsserver ist der Zustand in der Konsole als `__kk` erreichbar, z. B. springt `__kk.S.run.n = 10; __kk.S.run.missions = []; __kk.bus.dock()` auf der Missionswahl direkt zum Boss. `__kk.battle` enthält die Gefechtsregeln (etwa `__kk.battle.autoPlace()`), `__kk.S.run.relics.push({ id: 'schleuder', tier: 1, paid: 8 })` gibt ein Relikt.
+Im Entwicklungsserver ist der Zustand in der Konsole als `__kk` erreichbar, z. B. springt `__kk.S.run.n = 10; __kk.S.run.missions = []; __kk.bus.dock()` auf der Missionswahl direkt zum Boss (vorher `__kk.S.run.bosses = ['nebelkoenig', 'zwillinge']` legt ihn fest). `__kk.battle` enthält die Gefechtsregeln (etwa `__kk.battle.autoPlace()`), `__kk.S.run.relics.push({ id: 'schleuder', tier: 1, paid: 8 })` gibt ein Relikt.
