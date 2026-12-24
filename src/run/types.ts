@@ -454,6 +454,8 @@ export interface Battle {
   rerolls: number;
   /** Hinterhalt bereit (true) oder aktiv gegen ein Paar "a-d" */
   ambush: boolean | string;
+  /** Angeheuerte Söldner: im ganzen Gefecht und in dieser Runde (fehlt in alten Spielständen) */
+  soeldner?: { n: number; runde: number };
   /** Fraktion, die wegen Waffenruhe einen Zug aussetzt */
   truce: number;
   /** Geschütztes Gebiet (Sturmrufer) und Runde, bis zu der es gilt */

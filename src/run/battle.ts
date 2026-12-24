@@ -6,7 +6,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
@@ -381,6 +381,43 @@ function incomeParts(p: number): [string, number][] {
   return out;
 }
 
+/* ---------- Söldner ---------- */
+
+/** Preis des nächsten Söldners in diesem Gefecht */
+export const soeldnerPreis = () => SOELDNER_PREIS + SOELDNER_PLUS * (B()?.soeldner?.n ?? 0);
+/** So viele darfst du in dieser Runde noch anheuern */
+export const soeldnerFrei = () => SOELDNER_MAX - (B()?.soeldner?.runde ?? 0);
+/** Gold, das du im Gefecht ausgeben kannst: Kasse und schon Verdientes */
+export const kriegsgold = () => run().gold + (B()?.earned ?? 0);
+
+export function canHire(): string | null {
+  const b = B(), G = S.G!;
+  if (!b || G.over || G.cur !== ME || G.phase !== 'reinforce') return 'Nur beim Verstärken';
+  if (soeldnerFrei() <= 0) return `Höchstens ${SOELDNER_MAX} Söldner je Runde`;
+  return kriegsgold() < soeldnerPreis() ? 'Zu wenig Gold' : null;
+}
+
+/** Einen Söldner anheuern: +1 Armee zum Setzen. Bezahlt wird aus der Kasse, dann aus dem Gold dieses Gefechts. */
+export function hire(): boolean {
+  if (canHire()) return false;
+  const b = B()!, G = S.G!, preis = soeldnerPreis(), kasse = Math.min(run().gold, preis), rest = preis - kasse;
+  run().gold -= kasse;
+  if (rest) {
+    b.earned -= rest;
+    const L = b.pay && (b.pay.extra ||= []), x = L?.find((e) => e[0] === 'Söldner');
+    if (x) x[1] -= rest;
+    else L?.push(['Söldner', -rest]);
+  }
+  b.soeldner = { n: (b.soeldner?.n ?? 0) + 1, runde: (b.soeldner?.runde ?? 0) + 1 };
+  G.left++;
+  log(`Söldner angeheuert: +1 Armee für ${preis} Gold`, false);
+  rep('soeldner', `Du heuerst einen Söldner an: +1 Armee für ${preis} Gold`, ME, { preis, gold: kriegsgold() });
+  redraw();
+  bus.dock();
+  bus.save();
+  return true;
+}
+
 /** KI-Fraktion im Gefecht (nicht Horde, Freie Lande oder Boss)? */
 export function isFaction(p: number) {
   const b = B();
@@ -681,6 +718,7 @@ export function onBeginTurn(p: number) {
   payOccupation();
   b.moves = 1 + (merkmal()?.moves ?? 0);
   b.angriffe = [];
+  if (b.soeldner) b.soeldner.runde = 0;
   b.rerolls = eff(run()).rerolls;
   b.uzAt = undefined;
   b.mut = 0;

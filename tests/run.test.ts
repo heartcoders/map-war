@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { aiAttackPick, aiTurn, attackTargets, spaeherZiele } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, landNachschub, bisLandbonus, nachschubText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, canHire, hire, soeldnerPreis, landNachschub, bisLandbonus, nachschubText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
@@ -682,6 +682,41 @@ describe('Kronenfeldzug: Nachschub', () => {
     // Aschenhorde: der Faktor des Volks gilt nicht für den Landbonus
     run.volk = 'asche';
     expect(halte(7)).toBe(eff(run).nachschub + 2);
+  });
+});
+
+describe('Kronenfeldzug: Söldner', () => {
+  test('3 Gold, jeder weitere im Gefecht 1 mehr, höchstens 3 je Runde, nur beim Verstärken', () => {
+    const { run, G, B } = battleFor(9), left = G.left;
+    run.gold = 100;
+    B.earned = 0;
+    expect([hire(), hire(), hire(), hire()]).toEqual([true, true, true, false]);
+    expect(run.gold).toBe(100 - 3 - 4 - 5);
+    expect(G.left).toBe(left + 3);
+    expect(canHire()).toBe('Höchstens 3 Söldner je Runde');
+    expect(B.rep!.ev.filter((e) => e.k === 'soeldner').map((e) => e.d!.preis)).toEqual([3, 4, 5]);
+    expect(logText(B)).toContain('Söldner angeheuert: +1 Armee für 5 Gold');
+    // Neue Runde: wieder drei, der Preis steigt weiter
+    onBeginTurn(ME);
+    expect(soeldnerPreis()).toBe(6);
+    expect(canHire()).toBeNull();
+    G.phase = 'attack';
+    expect(hire()).toBe(false);
+  });
+
+  test('bezahlt aus der Kasse, dann aus dem Gefechtsgold; die Auszahlung stimmt weiter', () => {
+    const { run, B } = battleFor(9, 1, 'land', { id: 'halten' });
+    run.gold = 2;
+    B.earned = 3;
+    B.pay!.tax = 3;
+    expect(hire()).toBe(true);
+    expect([run.gold, B.earned]).toEqual([0, 2]);
+    expect(canHire()).toBe('Zu wenig Gold');
+    finishBattle('sieg');
+    const p = run.result!.parts!;
+    expect(p.extra).toContainEqual(['Söldner', -1]);
+    expect(p.land + p.loot + (p.hold ?? 0) + p.tax + p.extra!.reduce((a, x) => a + x[1], 0)).toBe(run.result!.earned);
+    expect(B.rep!.end!.auszahlung.reduce((a, x) => a + x[1], 0)).toBe(B.rep!.end!.summe);
   });
 });
 

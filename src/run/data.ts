@@ -155,6 +155,11 @@ export const NACH_LAND_AB = 3;
 /** … und je so viele weitere bringen +1 Nachschub */
 export const NACH_LAND_JE = 2;
 
+/** Söldner: Preis des ersten im Gefecht, Aufschlag für jeden weiteren und Höchstzahl je Runde */
+export const SOELDNER_PREIS = 3;
+export const SOELDNER_PLUS = 1;
+export const SOELDNER_MAX = 3;
+
 /* ---------- Gold im Gefecht ---------- */
 
 /** Sold für jedes überstandene Gefecht (Sieg oder Teilerfolg): SOLD_BASE + SOLD_PER_N · Gefecht */
