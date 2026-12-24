@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { aiTurn } from '../src/game/ai.ts';
+import { aiAttackPick, aiTurn, attackTargets, spaeherZiele } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, lastRound, planSize, planTarget, takePlan, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, canHire, hire, soeldnerPreis, landNachschub, bisLandbonus, nachschubText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { MISSIONS, SIEGE_INCOME, FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { vorschau } from '../src/run/aufstellung.ts';
+import { kronen, missionLast } from '../src/run/kronen.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
-  afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
+  missionFolge, missionLohn, rollMissions, afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
 } from '../src/run/run.ts';
 import { JSON_MARK, reportFile, reportText } from '../src/run/report.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
@@ -519,17 +521,23 @@ describe('Kronenfeldzug: Randwellen', () => {
     expect(waveSize(5, 2, true)).toBe(Math.round(7 * 1.3));
   });
 
-  test('Landepunkte: 1, ab Gefecht 4 zwei, ab Gefecht 10 drei', () => {
-    expect([1, 3, 4, 9, 10, 20].map(wavePoints)).toEqual([1, 1, 2, 2, 3, 3]);
-  });
-
   test('angekündigte Welle erklärt sich beim Antippen', () => {
     const { G, B } = battleFor(11, 4);
-    expect(B.waves.length).toBe(2);
-    const t = B.waves[0]!;
-    expect(markInfo(t)).toContain(`Welle ${waveSize(4, G.turn + 1, false)}`);
+    const t = alive().find((x) => G.owner[x] !== ME)!;
+    B.waves = [t];
+    const s = waveSize(4, G.turn + 1, false);
+    G.owner[t] = 1;
+    G.players[1]!.name = 'Die Sturmmark';
+    expect(markInfo(t)).toBe(`Welle ${s} greift hier die Sturmmark an.`);
     G.owner[t] = ME;
-    expect(markInfo(t)).toContain('gegen dich');
+    G.armies[t] = 1;
+    expect(markInfo(t)).toContain(`Welle ${s} landet nächste Runde und greift dieses Gebiet an. Halten deine Armeen stand, ist sie abgewehrt. Sonst gehört das Gebiet den Grenzhorden.`);
+    expect(markInfo(t)).toMatch(/Mit 1 Armee: .* % · mit 3: \d+ % · mit 5: \d+ %/);
+    // Mehr Armeen, bessere Chance
+    const vorher = welleChance(t);
+    G.armies[t] = 5;
+    expect(welleChance(t)).toBeGreaterThan(vorher);
+    expect(markInfo(t)).toContain('Mit 5 Armeen:');
   });
 });
 
@@ -557,62 +565,12 @@ describe('Kronenfeldzug: Gefechtslog', () => {
 describe('Kronenfeldzug: Unruhe', () => {
   /** Gefecht mit Unruhe (ab Gefecht und Runde), ein eigenes Gebiet t (nicht die Hauptstadt), ohne vorhandene Unruhe */
   const setup = () => {
-    const { G, B } = battleFor(21, UNREST_FROM_BATTLE);
+    const { G, B } = battleFor(21, 2);
     G.turn = UNREST_FROM_ROUND;
     B.unrest = [];
     const t = terrOf(ME).find((x) => x !== B.capital)!;
     return { G, B, t };
   };
-
-  test('nach startBattle gibt es keine Unruhe', () => {
-    for (const n of [1, UNREST_FROM_BATTLE]) {
-      const { B } = battleFor(21, n);
-      expect(B.unrest).toEqual([]);
-    }
-  });
-
-  test('in Gefecht 1 keine Unruhe, auch nach mehreren Runden', () => {
-    const { G, B } = battleFor(21, 1);
-    for (const t of terrOf(ME)) G.armies[t] = 1;
-    for (let i = 0; i < 4 && G.turn + 1 < B.limit; i++) {
-      B.waves = [];
-      G.turn++;
-      expect(onRound()).toBe(false);
-      expect(B.unrest).toEqual([]);
-    }
-  });
-
-  test('in Gefecht 2 frühestens in Runde 2', () => {
-    const { G, B } = battleFor(21, UNREST_FROM_BATTLE);
-    for (const t of terrOf(ME)) G.armies[t] = 1;
-    expect(G.turn).toBe(1);
-    announceUnrest(rng(1));
-    expect(B.unrest).toEqual([]);
-    B.waves = [];
-    G.turn = UNREST_FROM_ROUND;
-    expect(onRound()).toBe(false);
-    expect(B.unrest.length).toBeGreaterThan(0);
-  });
-
-  test('trifft nie die Hauptstadt, Hinterland zuerst, höchstens so viele wie erlaubt', () => {
-    expect([1, 3, 4, 10].map(unrestMax)).toEqual([1, 1, 2, 3]);
-    // Karte nur einmal erzeugen und vor jedem Durchlauf zurücksetzen (Kartenerzeugung ist langsam)
-    const { G, B } = setup(), owner = G.owner.slice(), armies = G.armies.slice();
-    for (let i = 0; i < 40; i++) {
-      G.owner = owner.slice();
-      G.armies = armies.slice();
-      B.unrest = [];
-      for (const t of terrOf(ME)) G.armies[t] = 1;
-      announceUnrest(rng(i));
-      expect(B.unrest.length).toBe(1);
-      expect(B.unrest[0]!.t).not.toBe(B.capital);
-      expect(B.unrest[0]!.left).toBe(UNREST_ROUNDS);
-      const inner = terrOf(ME).filter((t) => t !== B.capital && S.P!.adj[t]!.every((v) => G.owner[v] === ME));
-      if (inner.length) expect(inner).toContain(B.unrest[0]!.t);
-      announceUnrest(rng(i + 100));
-      expect(B.unrest.length).toBe(1);
-    }
-  });
 
   test('wird im eigenen Zug sofort gebannt, sobald die Schwelle erreicht ist', () => {
     const { G, B, t } = setup();
@@ -622,8 +580,10 @@ describe('Kronenfeldzug: Unruhe', () => {
     G.step = 1;
     G.armies[t] = UNREST_NEED - 2;
     B.unrest = [{ t, left: UNREST_ROUNDS }];
+    expect(markInfo(t)).toContain(`Bring ${UNREST_NEED} Armeen hierher, dann endet sie sofort. Es fehlen noch 2.`);
     gTap(t);
     expect(G.armies[t]).toBe(UNREST_NEED - 1);
+    expect(markInfo(t)).toContain('Es fehlt noch 1.');
     expect(B.unrest.length).toBe(1);
     gTap(t);
     expect(G.armies[t]).toBe(UNREST_NEED);
@@ -702,6 +662,155 @@ describe('Kronenfeldzug: Gegner', () => {
     const p = 1, base = battleIncome(p)!;
     B.foe = ['kasse'];
     expect(battleIncome(p)!).toBeGreaterThan(base);
+  });
+});
+
+describe('Kronenfeldzug: Missionen', () => {
+  const run0 = (volk: 'land' | 'stein' | 'asche', n = 1) => {
+    const run = newRun(5);
+    chooseVolk(run, volk, rng(1));
+    run.n = n;
+    return run;
+  };
+
+  test('Belagerung: Fraktionen bekommen 25 % mehr Nachschub und wollen vor allem die Hauptstadt', () => {
+    // Regionsboni ausblenden
+    const nach = () => (S.P!.R.forEach((r) => (r.bonus = 0)), battleIncome(1)!);
+    const land = battleFor(3, 6, 'land', { id: 'landnahme', target: 7 }), ohne = nach(), ziel = land.B.capital;
+    const { G, B } = battleFor(3, 6);
+    expect(B.capital).toBe(ziel);
+    expect(Math.abs(nach() - ohne * SIEGE_INCOME)).toBeLessThanOrEqual(1);
+    expect(nach()).toBeGreaterThan(ohne);
+    expect(MISSIONS.halten.name).toBe('Belagerung');
+    // Gleich gute Ziele: in der Belagerung immer die Hauptstadt
+    const from = S.P!.adj[B.capital]!.find((t) => S.P!.adj[t]!.some((v) => v !== B.capital && S.P!.adj[B.capital]!.includes(v)))!, other = S.P!.adj[from]!.find((v) => v !== B.capital && S.P!.adj[B.capital]!.includes(v))!;
+    alive().forEach((t) => ((G.owner[t] = B.neutral), (G.armies[t] = 50)));
+    Object.assign(G.owner, { [from]: 1, [B.capital]: ME, [other]: ME });
+    Object.assign(G.armies, { [from]: 9, [B.capital]: 3, [other]: 2 });
+    G.turn = 2;
+    const wahl = () => new Set(Array.from({ length: 30 }, (_, i) => aiAttackPick(1, rng(i))![1]));
+    expect([...wahl()]).toEqual([B.capital]);
+    B.mission = { id: 'landnahme', target: 7 };
+    expect(wahl().size).toBe(2);
+  });
+
+  test('Belohnungen: Belagerung bringt eine Befehlskarte, Region ein seltenes Relikt, Landnahme nur Gold', () => {
+    for (const [id, karten, relikt] of [['halten', 1, false], ['landnahme', 0, false], ['region', 0, true]] as const) {
+      const run = run0('land'), l = missionLohn(run, { id });
+      run.mission = { id };
+      const res = settle(run, 'sieg', 0, true, rng(3));
+      expect(run.orders.length).toBe(karten);
+      expect(res.order).toBe(run.orders[0]);
+      expect(!!res.relic).toBe(relikt);
+      expect(res.bonus).toBe(l.gold);
+      expect([l.befehl, l.relikt !== undefined]).toEqual([!!karten, relikt]);
+    }
+    const run = run0('land');
+    run.mission = { id: 'halten' };
+    settle(run, 'teil', 0, false, rng(3));
+    expect(run.orders).toEqual([]);
+  });
+
+  test('Folge beim Verfehlen nennt die echten Zahlen je Volk, in Elite und Boss endet der Feldzug', () => {
+    for (const volk of ['land', 'stein', 'asche'] as const) {
+      const run = run0(volk), zahl = (o: 'sieg' | 'teil') => {
+        run.result = { outcome: o } as never;
+        afterResult(run, rng(1));
+        return run.promo.length;
+      };
+      expect(missionFolge(run, { id: 'landnahme' })).toBe(`Verfehlt: kein Missionsbonus, nur ${zahl('teil')} statt ${zahl('sieg')} Beförderungen zur Wahl.`);
+      expect(missionFolge(run, { id: 'halten' })).toBe('Fällt die Hauptstadt, endet der Feldzug.');
+    }
+    for (const n of [5, 10, 15, 20]) expect(missionFolge(run0('land', n), { id: 'region' })).toBe('Verfehlt: Der Feldzug endet.');
+  });
+
+  test('Kronen stehen beim Angebot fest, 1 bis 3, und wachsen mit der Aufgabe; die Aufstellung ist dieselbe wie im Gefecht', () => {
+    const run = run0('land', 3);
+    for (const m of rollMissions(run, rng(2))) expect([1, 2, 3]).toContain(m.kronen!);
+    const last = (target: number) => missionLast(run, { id: 'landnahme', target });
+    expect(last(3)).toBe(0);
+    expect(last(5)).toBeLessThan(last(7));
+    expect(last(7)).toBeLessThan(last(10));
+    S.run = run;
+    const vorher = vorschau(run, (_, A) => A);
+    run.mission = { id: 'landnahme', target: 7 };
+    startBattle();
+    expect(S.G!.owner).toEqual(vorher.owner);
+    expect(S.G!.armies).toEqual(vorher.armies);
+  });
+
+  test('alte Spielstände mit der Mission „halten“ laden weiter, laufend und als Angebot ohne Kronen', () => {
+    const { run, G, B } = battleFor(4, 3);
+    const alt = JSON.parse(JSON.stringify({ run, G }));
+    delete alt.G.battle.termine;
+    delete alt.G.battle.soeldner;
+    S.G = alt.G;
+    S.run = migrateRun(alt.run);
+    ergaenzeGefecht(rng(1));
+    expect(missionProgress()).toBe('Hauptstadt hält');
+    expect(missionDone()).toBe(true);
+    finishBattle('sieg');
+    expect(S.run!.result!.order).toBeDefined();
+    expect(B.mission.id).toBe('halten');
+    expect(G.over).toBe(false);
+    expect(kronen(run, { id: 'halten' })).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Kronenfeldzug: Nachschub', () => {
+  test('Landbonus: +1 je 2 Gebiete über 3, als eigene Zeile und mit nächstem Schritt', () => {
+    expect([1, 3, 4, 5, 6, 7, 9].map(landNachschub)).toEqual([0, 0, 0, 1, 1, 2, 3]);
+    expect([1, 3, 4, 5, 6].map(bisLandbonus)).toEqual([4, 2, 1, 2, 1]);
+    const { run, G, B } = battleFor(9), ids = alive().filter((t) => t !== B.capital), halte = (n: number) => {
+      alive().forEach((t) => (G.owner[t] = B.neutral));
+      G.owner[B.capital] = ME;
+      ids.slice(0, n - 1).forEach((t) => (G.owner[t] = ME));
+      // Regionsbonus ausblenden
+      S.P!.R.forEach((r) => (r.bonus = 0));
+      return battleIncome(ME)!;
+    };
+    expect(halte(3)).toBe(eff(run).nachschub);
+    expect(halte(6)).toBe(eff(run).nachschub + 1);
+    expect(nachschubText()).toStartWith('Basis 3, Land +1');
+    expect(nachschubText()).toEndWith('· noch 1 Gebiet bis +1 Nachschub');
+    // Aschenhorde: der Faktor des Volks gilt nicht für den Landbonus
+    run.volk = 'asche';
+    expect(halte(7)).toBe(eff(run).nachschub + 2);
+  });
+});
+
+describe('Kronenfeldzug: Söldner', () => {
+  test('3 Gold, jeder weitere im Gefecht 1 mehr, höchstens 3 je Runde, nur beim Verstärken', () => {
+    const { run, G, B } = battleFor(9), left = G.left;
+    run.gold = 100;
+    B.earned = 0;
+    expect([hire(), hire(), hire(), hire()]).toEqual([true, true, true, false]);
+    expect(run.gold).toBe(100 - 3 - 4 - 5);
+    expect(G.left).toBe(left + 3);
+    expect(canHire()).toBe('Höchstens 3 Söldner je Runde');
+    expect(B.rep!.ev.filter((e) => e.k === 'soeldner').map((e) => e.d!.preis)).toEqual([3, 4, 5]);
+    expect(logText(B)).toContain('Söldner angeheuert: +1 Armee für 5 Gold');
+    // Neue Runde: wieder drei, der Preis steigt weiter
+    onBeginTurn(ME);
+    expect(soeldnerPreis()).toBe(6);
+    expect(canHire()).toBeNull();
+    G.phase = 'attack';
+    expect(hire()).toBe(false);
+  });
+
+  test('bezahlt aus der Kasse, dann aus dem Gefechtsgold; die Auszahlung stimmt weiter', () => {
+    const { run, B } = battleFor(9, 1, 'land', { id: 'halten' });
+    run.gold = 2;
+    B.earned = 3;
+    B.pay!.tax = 3;
+    expect(hire()).toBe(true);
+    expect([run.gold, B.earned]).toEqual([0, 2]);
+    expect(canHire()).toBe('Zu wenig Gold');
+    finishBattle('sieg');
+    const p = run.result!.parts!;
+    expect(p.extra).toContainEqual(['Söldner', -1]);
+    expect(p.land + p.loot + (p.hold ?? 0) + p.tax + p.extra!.reduce((a, x) => a + x[1], 0)).toBe(run.result!.earned);
+    expect(B.rep!.end!.auszahlung.reduce((a, x) => a + x[1], 0)).toBe(B.rep!.end!.summe);
   });
 });
 
@@ -871,7 +980,7 @@ describe('Kronenfeldzug: Zielregion', () => {
   });
 });
 
-describe('Kronenfeldzug: angekündigte Angriffe', () => {
+describe('Kronenfeldzug: Angriffe der Gegner', () => {
   /** Ein ganzes Gefecht KI gegen KI mit festem Seed, zurück kommen die Ereignisse des Analyse-Logs */
   const events = async (n: number, seed: number) => {
     const real = Math.random;
@@ -885,31 +994,34 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
         G.fast = true;
         await new Promise((r) => setTimeout(r, 0));
       }
-      return { ev: B.rep!.ev, cap: B.capital };
+      return { ev: B.rep!.ev, cap: B.capital, fac: G.players.map((_, p) => p).filter(isFaction) };
     } finally {
       Math.random = real;
     }
   };
 
-  test('kein Angriff auf dich ohne Ansage in der Vorrunde, keiner in Runde 1', async () => {
-    let hits = 0, caps = 0;
+  test('kein Angriff aus Armeen desselben Zugs, mehrere Angriffe je Zug, Schonrunde', async () => {
+    let caps = 0, mehrfach = 0, andere = 0;
     for (const n of [1, 3, 5, 10])
       for (let seed = 1; seed <= 6; seed++) {
-        const { ev, cap } = await events(n, seed);
-        for (const e of ev) {
-          if (e.k !== 'angriff' || e.p === ME || !/\(Du\)/.test(e.m)) continue;
-          hits++;
+        const { ev, cap, fac } = await events(n, seed), jeZug: Record<string, Set<number>> = {};
+        ev.forEach((e, i) => {
+          if (e.k !== 'angriff' || !fac.includes(e.p)) return;
+          // Verstärkt wird erst nach dem letzten Angriff des Zugs
+          expect(ev.slice(0, i).some((x) => x.r === e.r && x.p === e.p && (x.k === 'setzen' || x.k === 'verlegen'))).toBe(false);
+          if (e.d!.ziel !== ME) return void andere++;
           expect(e.r).toBeGreaterThan(CAPITAL_GRACE_ROUNDS);
-          const said = ev.findLast((x) => x.k === 'ankuendigung' && x.p === e.p && x.r === e.r - 1);
-          expect(said).toBeTruthy();
-          if (e.d!.d !== cap) continue;
-          caps++;
-          expect(said!.d!.d).toBe(cap);
-        }
+          (jeZug[`${e.r}:${e.p}`] ??= new Set()).add(e.d!.d as number);
+          if (e.d!.d === cap) caps++;
+        });
+        mehrfach += Object.values(jeZug).filter((s) => s.size > 1).length;
+        // Fraktionen sagen nichts mehr an
+        expect(ev.some((x) => x.k === 'ankuendigung' && fac.includes(x.p))).toBe(false);
       }
     // Die Prüfung ist nur etwas wert, wenn solche Angriffe wirklich vorkommen
-    expect(hits).toBeGreaterThan(20);
+    expect(mehrfach).toBeGreaterThan(5);
     expect(caps).toBeGreaterThan(5);
+    expect(andere).toBeGreaterThan(20);
   }, 60000);
 
   /** Stapel der ersten Fraktion neben zwei eigenen Gebieten, eines davon die Hauptstadt */
@@ -923,45 +1035,77 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
     return { ...x, from, other };
   };
 
-  test('Schonrunde: die Hauptstadt wird in Runde 1 auch mit Ansage nicht angegriffen', () => {
-    const { G, B, from } = setup();
-    announcePlan(1, from, B.capital);
-    expect(takePlan(1)).toBeNull();
-    announcePlan(1, from, B.capital);
+  test('Schonrunde: in Runde 1 ist dein Land kein Ziel, danach auch die Hauptstadt', () => {
+    const { G, B, from, other } = setup();
+    // Alles andere ist zu stark, nur dein Land lohnt sich
+    alive().forEach((t) => G.owner[t] === B.neutral && (G.armies[t] = 50));
+    expect(aiAttackPick(1)).toBeNull();
     G.turn = CAPITAL_GRACE_ROUNDS + 1;
-    expect(takePlan(1)).toEqual([from, B.capital]);
-    expect(B.plans).toEqual([]);
+    for (const [stark, ziel] of [[other, B.capital], [B.capital, other]] as const) {
+      G.armies[ziel] = 1;
+      G.armies[stark] = 50;
+      expect(aiAttackPick(1)).toEqual([from, ziel]);
+    }
   });
 
-  test('Ziel weg: bestes anderes Gebiet, nie die Hauptstadt; Stapel weg: Angriff entfällt', () => {
+  test('schwache Hauptstadt hat Vorrang, unter ähnlich guten Zielen wechselt die Wahl', () => {
     const { G, B, from, other } = setup();
+    B.mission = { id: 'landnahme', target: 7 };
+    G.turn = 2;
+    alive().forEach((t) => G.owner[t] === B.neutral && (G.armies[t] = 50));
+    const wahl = (cap: number, rest: number) => {
+      G.armies[B.capital] = cap;
+      G.armies[other] = rest;
+      return new Set(Array.from({ length: 40 }, (_, i) => aiAttackPick(1, rng(i))![1]));
+    };
+    expect([...wahl(1, 2)]).toEqual([B.capital]);
+    // Hauptstadt besser bewacht: beide Ziele sind etwa gleich gut
+    expect(wahl(3, 2).size).toBe(2);
+    expect(attackTargets(1)[0]!.a).toBe(from);
+  });
+
+  test('Antippen zeigt feindliche Armeen nebenan: Fraktionen zählen, Freie Lande und Horden nicht', () => {
+    const { G, B, from, other } = setup(), nm = S.P!.T[from]!.name;
+    expect(nebenanText(B.capital)).toBe(`Feindliche Armeen nebenan: 9 (${nm}).`);
+    G.owner[other] = 1;
+    G.armies[other] = 4;
+    expect(nebenanText(B.capital)).toBe(`Feindliche Armeen nebenan: 13 (${nm} 9, ${S.P!.T[other]!.name} 4).`);
+    expect(nebenanText(from)).toBe('');
+    for (const t of [from, other]) G.owner[t] = B.horde;
+    expect(nebenanText(B.capital)).toBe('Feindliche Armeen nebenan: keine.');
+  });
+
+  test('Relikt Späher zeigt je Fraktion das wahrscheinlichste Ziel, je Stufe eins mehr', () => {
+    const { run, G, B, from, other } = setup();
+    alive().forEach((t) => G.owner[t] === B.neutral && (G.armies[t] = 50));
+    G.turn = 2;
+    G.armies[B.capital] = 1;
+    G.armies[other] = 3;
+    expect(spaeherZiele()).toEqual([]);
+    run.relics = [{ id: 'kundschafter', tier: 1, paid: 14 }];
+    expect(spaeherZiele()).toEqual([{ p: 1, from, to: B.capital }]);
+    expect(markInfo(B.capital)).toContain('Späher:');
+    run.relics[0]!.tier = 2;
+    expect(spaeherZiele().map((z) => z.to)).toEqual([B.capital, other]);
+    // Kein doppelter Name mit dem Gegner-Bonus
+    expect(Object.values(FOE_MODS).some((f) => f.name === relicOf('kundschafter').name)).toBe(false);
+  });
+
+  test('nur der Boss sagt seinen Marsch an, alte Ansagen der Fraktionen verfallen beim Laden', () => {
+    const { G, B, from, other } = setup();
+    B.boss = 2;
+    B.plans = [{ p: 1, from, to: other, n: 8 }, { p: 2, from: other, to: from, n: 3 }];
+    ergaenzeGefecht();
+    expect(B.plans.map((x) => x.p)).toEqual([2]);
+    B.plans = undefined as never;
+    ergaenzeGefecht();
+    expect(B.plans).toEqual([]);
+    B.boss = 1;
     announcePlan(1, from, other);
-    const pl = B.plans[0]!;
-    expect(planTarget(pl)).toBe(other);
-    expect(planSize(pl)).toBe(8);
-    expect(markInfo(other)).toContain('mit 8 Armeen');
-    // Du schwächst den Stapel: die Zahl folgt
-    G.armies[from] = 5;
-    expect(planSize(pl)).toBe(4);
-    // Nur noch die Hauptstadt grenzt an: ohne Ansage bleibt sie verschont
-    G.owner[other] = B.neutral;
-    expect(planTarget(pl)).toBe(-1);
-    // Umgekehrt weicht ein Plan auf das andere Gebiet aus
-    G.owner[other] = ME;
-    G.owner[B.capital] = B.neutral;
-    announcePlan(1, from, B.capital);
     expect(planTarget(B.plans[0]!)).toBe(other);
+    expect(planSize(B.plans[0]!)).toBe(8);
     G.owner[from] = ME;
     expect(planTarget(B.plans[0]!)).toBe(-1);
-  });
-
-  test('Waffenruhe löscht die Ansage, in der letzten Runde gibt es keine', () => {
-    const { run, G, B, from, other } = setup();
-    announcePlan(1, from, other);
-    G.armies[from] = 99;
-    run.orders = ['waffenruhe'];
-    expect(useOrder(0)).toBe(true);
-    expect(B.plans).toEqual([]);
     G.turn = TURN_LIMIT;
     announcePlan(1, from, other);
     expect(B.plans).toEqual([]);
@@ -991,7 +1135,7 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
     G.players[1]!.name = 'Die Sturmmark';
     expect(lastRound()).toBe('');
     G.turn = TURN_LIMIT;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht noch die Sturmmark.');
+    expect(lastRound()).toBe('Letzte Runde: Nach dir kann noch die Sturmmark angreifen.');
     B.truce = 1;
     expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
     B.truce = -1;
@@ -1033,12 +1177,17 @@ describe('Kronenfeldzug: angekündigte Angriffe', () => {
 describe('Kronenfeldzug: Analyse-Log', () => {
   test('Rückschau steht im Ergebnis, im Text und in den Daten', () => {
     const { G, B } = battleFor(7, 1, 'land', { id: 'landnahme', target: 9 });
+    // Nach Runde 1 fast am Ziel, danach fällt ein Gebiet an eine Welle
+    const [weg, ...rest] = alive().filter((t) => t !== B.capital);
+    alive().forEach((t) => (G.owner[t] = B.neutral));
+    for (const t of [B.capital, weg!, ...rest.slice(0, 7)]) (G.owner[t] = ME), (G.armies[t] = 1);
+    onEndTurn(ME);
     G.turn = TURN_LIMIT;
-    // Zwei Runden Stand ohne einen Angriff
-    B.rep!.ev.push({ ...B.rep!.ev.find((e) => e.k === 'stand')!, r: 2 });
+    G.owner[weg!] = B.horde;
+    B.rep!.ev.push({ r: 2, p: ME, k: 'welle', m: 'überrannt', d: { t: weg } });
     finishBattle('teil');
     const L = B.rep!.end!.auffiel!;
-    expect(L[0]!.m).toBe('Du hast in 2 von 2 Runden nicht angegriffen.');
+    expect(L[0]!.m).toBe('Nach Runde 1 hattest du 9 von 9 Gebieten. Danach ging 1 an Wellen verloren.');
     for (const b of L) expect(reportText(B.rep!)).toContain(`Was auffiel: ${b.m}`);
     expect(JSON.parse(reportFile(B.rep!).split(JSON_MARK)[1]!).end.auffiel).toEqual(L);
   });

@@ -12,7 +12,7 @@ import { screen } from './dock.ts';
 import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, lastRound, missionProgress, moveDepth, nextPlace, nextWaveSize, planSize, planTarget, regionInfo } from '../run/battle.ts';
+import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nachschubText, nextPlace, nextWaveSize, planSize, planTarget, regionInfo } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { TERRAIN_NAMES } from '../run/mapgen.ts';
 
@@ -21,6 +21,12 @@ const winner = () => {
   const G = S.G!;
   return G.over ? G.owner[alive()[0]!]! : -1;
 };
+
+/** Söldner anheuern: Preis und wie viele in dieser Runde noch gehen */
+function soeldnerKnopf() {
+  const why = canHire(), k = soeldnerFrei();
+  return html`<button class="pill soeldner" ?disabled=${!!why} @click=${hire}>${icon('coin')}${k > 0 ? `Söldner für ${soeldnerPreis()} Gold · noch ${k}` : 'Keine Söldner mehr in dieser Runde'}</button>`;
+}
 
 /** Großer Befehlsknopf unten (#cmd) mit zwei Nebenknöpfen. */
 export class KkCommand extends DockedElement {
@@ -55,7 +61,7 @@ export class KkCommand extends DockedElement {
         : sat(openCards, icon('card'), set ? 'Tausch möglich' : pl.cards.length + (pl.cards.length === 1 ? ' Karte' : ' Karten'), set ? 'glow' : '');
       hint = html`${G.recap && G.recap.length
           ? html`<button class="pill" @click=${replay}>${icon('play')}Rückblick${lost ? `: ${lost} verloren` : ''}</button><button class="pill" @click=${A.toggleRecap}>${G.showRecap ? 'Pfeile aus' : 'Pfeile an'}</button>`
-          : ''}<span class="full">Tippe deine Gebiete an, um Armeen zu setzen</span>`;
+          : ''}${G.battle ? soeldnerKnopf() : ''}<span class="full">Tippe deine Gebiete an, um Armeen zu setzen</span>${G.battle ? html`<span class="full klein">${nachschubText()}</span>` : ''}`;
     } else if (G.move) {
       const m = G.move;
       O = orb(A.confirmMove, m.v, 'Nachrücken');

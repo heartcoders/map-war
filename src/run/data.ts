@@ -56,19 +56,17 @@ export const LOG_KEEP = 5;
 
 /** So viele Beobachtungen zeigt das Ergebnis höchstens */
 export const RUECK_MAX = 2;
-/** So viele Runden muss ein schwaches Freies Land an deins gegrenzt haben */
-export const RUECK_RUNDEN = 3;
-/** So viele Runden ohne Angriff sind erwähnenswert */
-export const RUECK_PASSIV = 2;
+/** Das Ziel war „fast erreicht“, wenn höchstens so viele Gebiete fehlten */
+export const RUECK_FAST = 1;
 /** Zielgebiet: schwach mit höchstens so vielen Armeen … */
 export const RUECK_SCHWACH = 3;
 /** … und später stark mit mindestens so vielen mehr und dem Mehrfachen davon */
 export const RUECK_PLUS = 4;
 export const RUECK_FAKTOR = 2;
-/** So viele Armeen ohne feindlichen Nachbarn gelten als ungenutzt */
+/** So viele freie Armeen gelten als ungenutzt (frei: der Rest hält den sichtbaren Feinden nebenan stand) */
 export const RUECK_RUHEND = 5;
 /** Wie viel eine Beobachtung zählt, malgenommen mit dem Anteil an der Lücke, den sie erklärt */
-export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verpasst: 80, passiv: 60, gewachsen: 50, ruhend: 40 };
+export const RUECK_GEWICHT: Record<BeobArt, number> = { hauptstadt: 100, verlauf: 90, verpasst: 80, gewachsen: 50, ruhend: 40, wehr: 10 };
 
 /* ---------- Gegner ---------- */
 
@@ -95,6 +93,10 @@ export const BOSS_BASE = 20;
 export const BOSS_PER_N = 2;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
 export const AI_CAPITAL_BIAS = 4;
+/** Angreifen: Zuschlag auf die Wertung deiner Hauptstadt, wenn der Angriff sich lohnt (Wertung = Übermacht als Verhältnis plus Regionswert) */
+export const AI_CAPITAL_LUST = 2;
+/** Angreifen: Fraktionen wählen zufällig unter Zielen, die höchstens diesen Anteil schlechter sind als das beste */
+export const AI_ZIEL_STREUUNG = 0.25;
 /** Schonrunde: so viele Runden lang greift niemand deine Hauptstadt an */
 export const CAPITAL_GRACE_ROUNDS = 1;
 /** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */
@@ -108,8 +110,15 @@ export const FOE_MODS: Record<FoeModId, { name: string; text: string }> = {
   tuerme: { name: 'Belagerungstürme', text: 'deine Verteidigungsboni zählen 1 weniger' },
   kasse: { name: 'Volle Kriegskasse', text: '+50 % Nachschub für die KI' },
   garde: { name: 'Elitegarde', text: '+1 Angriff für die KI' },
-  spaeher: { name: 'Späher', text: 'Wellen landen auch im Hinterland' },
+  spaeher: { name: 'Schleichpfade', text: 'Wellen landen auch im Hinterland' },
 };
+
+/* ---------- Ereignisse: gemeinsamer Zeitplan für Wellen und Unruhe ---------- */
+
+/** Ab diesen Gefechten gibt es je ein Ereignis mehr (Gefecht 1 keins, dann 1, 2 und 3) */
+export const EVENT_BUDGET_FROM = [2, 5, 11] as const;
+/** So viele Züge bleiben dir nach dem Zug der letzten Ankündigung noch (bei 5 Zügen: letzte Ankündigung in Runde 3) */
+export const EVENT_REST = 2;
 
 /* ---------- Randwellen ---------- */
 
@@ -117,19 +126,17 @@ export const FOE_MODS: Record<FoeModId, { name: string; text: string }> = {
 export const WAVE_BASE = 2;
 export const WAVE_PER_N = 0.7;
 export const WAVE_PER_ROUND = 1.5;
+/** Info-Karte einer Welle: Chance mit den jetzigen Armeen und mit so vielen mehr */
+export const WELLE_MEHR = [0, 2, 4] as const;
+/** Schild an der Welle: rot unter der ersten Chance, gelb bis zur zweiten, darüber grün */
+export const WELLE_CHANCE = [0.35, 0.65] as const;
 /** Faktor auf die Wellen in Elitegefechten */
 export const WAVE_ELITE = 1.3;
-/** Ab diesen Gefechten kommt je ein weiterer Landepunkt pro Runde dazu (1, dann 2, dann 3) */
-export const WAVE_POINTS_FROM = [4, 10] as const;
 
 /* ---------- Unruhe im Hinterland ---------- */
 
-/** Unruhe gibt es erst ab diesem Gefecht, Gefecht 1 dient dem Einstieg */
-export const UNREST_FROM_BATTLE = 2;
 /** Erste Ankündigung frühestens zu Beginn dieser Runde, Armeeverlust also frühestens eine Runde später */
 export const UNREST_FROM_ROUND = 2;
-/** Ab diesen Gefechten darf je eine weitere Unruhe gleichzeitig aktiv sein (1, dann 2, dann 3) */
-export const UNREST_MAX_FROM = [4, 10] as const;
 /** Unruhe bricht nur in Gebieten mit höchstens so vielen Armeen aus */
 export const UNREST_ARMIES = 2;
 /** So viele Armeen schlagen die Unruhe zu Beginn einer Runde nieder */
@@ -138,6 +145,18 @@ export const UNREST_NEED = 3;
 export const UNREST_ROUNDS = 3;
 /** Armeen der Aufständischen, wenn ein Gebiet abfällt */
 export const REBEL_ARMIES = 2;
+
+/* ---------- Nachschub, der wächst ---------- */
+
+/** So viele Gebiete zählen nicht für den Landbonus … */
+export const NACH_LAND_AB = 3;
+/** … und je so viele weitere bringen +1 Nachschub */
+export const NACH_LAND_JE = 2;
+
+/** Söldner: Preis des ersten im Gefecht, Aufschlag für jeden weiteren und Höchstzahl je Runde */
+export const SOELDNER_PREIS = 3;
+export const SOELDNER_PLUS = 1;
+export const SOELDNER_MAX = 3;
 
 /* ---------- Gold im Gefecht ---------- */
 
@@ -258,6 +277,10 @@ export const RELICS: RelicDef[] = [
     tt: (t) => ({ text: t > 1 ? `+${LAND_GOLD * t} Gold je gehaltenem Gebiet am Gefechtsende` : `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen' }),
     mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
   },
+  {
+    id: 'kundschafter', name: 'Späher', rarity: 1, text: 'zeigt das wahrscheinlichste Ziel jeder Fraktion auf der Karte',
+    tt: (t) => ({ text: `zeigt ${t > 1 ? `die ${t} wahrscheinlichsten Ziele` : 'das wahrscheinlichste Ziel'} jeder Fraktion auf der Karte` }), mods: {},
+  },
   { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit', haken: '−2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
   { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', tt: (t) => ({ text: t > 1 ? `${t} Neuwürfe pro Zug` : 'ein Neuwurf pro Zug' }), mods: { rerolls: 1 } },
   { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute', haken: '−1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
@@ -318,19 +341,36 @@ export const ORDERS: OrderDef[] = [
 ];
 export const orderOf = (id: string) => ORDERS.find((o) => o.id === id)!;
 
+/* ---------- Missionen ---------- */
+
+/** Belagerung: Faktor auf den Nachschub der Fraktionen in diesem Gefecht */
+export const SIEGE_INCOME = 1.25;
+/** Belagerung: zusätzlicher Zuschlag für die Hauptstadt beim Angreifen und Verstärken */
+export const SIEGE_LUST = 4;
+
+/**
+ * Kronen (Schwierigkeit 1 bis 3): Last der Mission im Verhältnis zu deinen Armeen im ganzen Gefecht.
+ * Bis zur ersten Schwelle eine Krone, bis zur zweiten zwei, darüber drei. Abgestimmt auf die Erfolgsquoten der Simulation (scripts/sim.ts).
+ */
+export const KRONEN_AB: Record<'halten' | 'landnahme' | 'region', readonly [number, number]> = { halten: [2.6, 4], landnahme: [0.32, 0.5], region: [0.35, 0.6] };
+/** Belagerung: Umkreis um die Hauptstadt (Schritte), in dem Fraktionsarmeen voll zählen; weiter weg zählen sie halb */
+export const KRONEN_NAH = 2;
+
 export interface MissionDef {
   id: MissionId;
   name: string;
   ziel: string;
-  lohn: string;
+  /** Was sie schwer macht */
+  schwer: string;
   /** Gold bei Erfolg */
   gold: number;
 }
 export const MISSIONS: Record<MissionId, MissionDef> = {
-  halten: { id: 'halten', name: 'Halten', ziel: 'Hauptstadt bis zum Zuglimit halten', lohn: 'wenig, dafür sicher', gold: 4 },
-  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', lohn: 'viel Gold', gold: 10 },
-  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', lohn: 'seltenes Relikt', gold: 5 },
-  boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', lohn: 'Boss-Beute', gold: 0 },
+  // Id „halten“ aus alten Spielständen, heißt jetzt Belagerung
+  halten: { id: 'halten', name: 'Belagerung', ziel: 'Hauptstadt bis zum Zuglimit halten', schwer: `alle Gegner zielen auf deine Hauptstadt und bekommen +${Math.round((SIEGE_INCOME - 1) * 100)} % Nachschub`, gold: 4 },
+  landnahme: { id: 'landnahme', name: 'Landnahme', ziel: 'am Ende mindestens {n} Gebiete besitzen', schwer: 'viel Land auf einmal halten, auch wo es dünn besetzt ist', gold: 10 },
+  region: { id: 'region', name: 'Region', ziel: 'am Ende {r} komplett besitzen', schwer: 'jedes Gebiet der Region zählt, eins darf nicht fehlen', gold: 5 },
+  boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', schwer: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', gold: 0 },
 };
 
 export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; mission: string }> = {

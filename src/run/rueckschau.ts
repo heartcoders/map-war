@@ -1,6 +1,5 @@
-import {
-  NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, RUECK_FAKTOR, RUECK_GEWICHT, RUECK_MAX, RUECK_PASSIV, RUECK_PLUS, RUECK_RUHEND, RUECK_RUNDEN, RUECK_SCHWACH,
-} from './data.ts';
+import { HORDE_NAME, NEUTRAL_NAME, RUECK_FAKTOR, RUECK_FAST, RUECK_GEWICHT, RUECK_MAX, RUECK_PLUS, RUECK_RUHEND, RUECK_SCHWACH } from './data.ts';
+import { worthIt } from './battle.ts';
 import type { BeobArt, Beobachtung, RepEv, Report } from './types.ts';
 
 /* ---------- Rückschau „Was auffiel“: Tatsachen aus dem Analyse-Log, ohne DOM und ohne Spielzustand ---------- */
@@ -17,6 +16,8 @@ interface Stand {
 const num = (e: RepEv, k: string) => (e.d?.[k] as number | undefined) ?? -1;
 /** Stand zu Beginn jeder Runde */
 const staende = (R: Report): Stand[] => R.ev.filter((e) => e.k === 'stand').map((e) => ({ r: e.r, o: e.d!.besitzer as number[], a: e.d!.armeen as number[] }));
+/** Stand nach jedem deiner Züge, mit der Stelle im Verlauf */
+const zugenden = (R: Report) => R.ev.flatMap((e, i) => (e.k === 'zugende' ? [{ i, r: e.r, o: e.d!.besitzer as number[], a: e.d!.armeen as number[] }] : []));
 const endstand = (R: Report): Stand | null => (R.end?.besitzer && R.end.armeen ? { r: R.end.runde + 1, o: R.end.besitzer, a: R.end.armeen } : null);
 
 const name = (R: Report, t: number) => R.head.gebiete.find((g) => g.id === t)?.name ?? String(t);
@@ -24,6 +25,8 @@ const nachbarn = (R: Report, t: number) => R.head.gebiete.find((g) => g.id === t
 const armeen = (n: number) => `${n} ${n === 1 ? 'Armee' : 'Armeen'}`;
 /** Aufzählung: „A, B und C“ */
 export const liste = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} und ${a[a.length - 1]}` : (a[0] ?? ''));
+/** Name mit Artikel im 4. Fall: „die Sturmmark“, „den Salzbund“, „Haus Vorrn“ */
+export const akkusativ = (n: string) => n.replace(/^Die /, 'die ').replace(/^Der /, 'den ').replace(/^Freie /, 'die Freien ');
 const beob = (art: BeobArt, m: string, t: number[], anteil = 1): Beobachtung => ({ art, m, t, w: RUECK_GEWICHT[art] * Math.min(1, anteil) });
 
 const steht = (R: Report, s: Stand) => s.o[R.head.hauptstadt] === DU;
@@ -43,99 +46,134 @@ function fehlt(R: Report) {
 const zaehlt = (R: Report, t: number) => R.head.ziel?.id !== 'region' || !!R.head.ziel.gebiete?.includes(t);
 const angriffe = (R: Report, t = -1) => R.ev.filter((e) => e.k === 'angriff' && e.p === DU && (t < 0 || num(e, 'd') === t));
 
-/** Hauptstadt verloren: an wen, von wo und ob der Angriff angekündigt war. */
+/** Armeen neben t, deren Besitzer selbst angreift (nicht Grenzhorden und Freie Lande); je Stapel bleibt eine zurück */
+const bedrohung = (R: Report, s: Stand, t: number) =>
+  nachbarn(R, t).filter((v) => s.o[v]! > DU && ![HORDE_NAME, NEUTRAL_NAME].includes(R.head.spieler[s.o[v]!]!)).reduce((n, v) => n + s.a[v]! - 1, 0);
+/**
+ * Freie Armeen in deinem Gebiet t: so viele hätten gehen können, ohne dass sich danach ein Angriff
+ * der sichtbaren Stapel nebenan auf t gelohnt hätte. Mindestens eine bleibt immer.
+ */
+function freie(R: Report, s: Stand, t: number) {
+  const feind = bedrohung(R, s, t);
+  let bleibt = 1;
+  while (feind > 0 && worthIt(feind, bleibt)) bleibt++;
+  return Math.max(0, s.a[t]! - bleibt);
+}
+/** „ohne starken Feind nebenan“ stimmt nur, wenn der größere Teil frei war */
+const lage = (R: Report, s: Stand, t: number) => (freie(R, s, t) * 2 > s.a[t]! ? ' ohne starken Feind nebenan' : `, ${freie(R, s, t)} davon frei`);
+
+/** Hauptstadt verloren: wann, an wen, von wo, und was nach deinem Zug dort und nebenan stand. */
 export function hauptstadtVerloren(R: Report): Beobachtung | null {
   const cap = R.head.hauptstadt, i = R.ev.findLastIndex((e) => e.k === 'erobert' && e.p !== DU && num(e, 'd') === cap);
   if (i < 0 || R.end?.ausgang !== 'niederlage') return null;
-  const e = R.ev[i]!, von = num(e, 'a'), plan = R.ev.slice(0, i).findLast((x) => x.k === 'ankuendigung' && x.p === e.p && x.d?.a !== undefined);
-  const an = !!plan && num(plan, 'd') === cap && num(plan, 'a') === von;
-  return beob('hauptstadt', `Deine Hauptstadt ${name(R, cap)} fiel in Runde ${e.r}. Angreifer: ${R.head.spieler[e.p]} aus ${name(R, von)}, ${an ? `angekündigt in Runde ${plan.r} mit ${armeen(num(plan, 'groesse'))}` : 'ohne Ankündigung'}.`, [cap, von]);
+  const e = R.ev[i]!, von = num(e, 'a'), s = zugenden(R).findLast((x) => x.i < i);
+  const stand = s && s.o[cap] === DU && s.o[von] === e.p ? ` Nach deinem Zug standen dort ${armeen(s.a[cap]!)}, in ${name(R, von)} ${s.a[von]}.` : '';
+  return beob('hauptstadt', `Deine Hauptstadt ${name(R, cap)} fiel in Runde ${e.r} an ${akkusativ(R.head.spieler[e.p]!)} aus ${name(R, von)}.${stand}`, [cap, von]);
 }
 
-/** Freie Lande neben dir, die lange schwach besetzt waren und die du nie angegriffen hast, obwohl Land fehlte. */
+/** Ziel erreicht oder fast erreicht und wieder verloren: der beste Stand und wohin die Gebiete danach gingen. */
+export function verlauf(R: Report): Beobachtung | null {
+  const k = fehlt(R), Z = zugenden(R);
+  if (!k || !Z.length) return null;
+  const best = Z.reduce((x, y) => (luecke(R, y) <= luecke(R, x) ? y : x)), l = luecke(R, best);
+  if (l > RUECK_FAST || l >= k) return null;
+  const weg = new Map<string, number>(), t: number[] = [];
+  for (const e of R.ev.slice(best.i + 1)) {
+    const welle = e.k === 'welle' && e.p === DU && /überrannt/.test(e.m), unruhe = e.k === 'unruhe' && num(e, 'armeen') === 0;
+    const an = welle ? 'Wellen' : unruhe ? 'Unruhe' : e.k === 'erobert' && e.p !== DU && num(e, 'von') === DU ? akkusativ(R.head.spieler[e.p]!) : '', g = num(e, an && !welle && !unruhe ? 'd' : 't');
+    if (!an || !zaehlt(R, g)) continue;
+    weg.set(an, (weg.get(an) ?? 0) + 1);
+    t.push(g);
+  }
+  if (!weg.size) return null;
+  const alle = R.head.ziel!.id === 'region' ? R.head.ziel!.gebiete!.length : R.head.ziel!.anzahl!, L = [...weg].sort((a, b) => b[1] - a[1]).map(([an, n]) => `${n} an ${an}`);
+  const verloren = L.length > 2 ? `${liste(L)} verloren` : `${L[0]} verloren${L[1] ? ` und ${L[1]}` : ''}`;
+  // Bei Landnahme können es auch mehr als nötig gewesen sein
+  const hatte = R.head.ziel!.id === 'region' ? alle - l : R.head.gebiete.filter((x) => best.o[x.id] === DU).length;
+  return beob('verlauf', `Nach Runde ${best.r} hattest du ${hatte} von ${alle} ${R.head.ziel!.id === 'region' ? 'Zielgebieten' : 'Gebieten'}. Danach ${weg.size === 1 && L[0]!.startsWith('1 ') ? 'ging' : 'gingen'} ${verloren}.`, [...new Set(t)]);
+}
+
+/** Ein Gebiet, das der Mission fehlte und das freie Armeen nebenan leicht hätten angreifen können; angegriffen hast du es nie. */
 export function verpassteGebiete(R: Report): Beobachtung | null {
-  const k = fehlt(R), end = endstand(R), frei = R.head.spieler.indexOf(NEUTRAL_NAME), normal = NEUTRAL_BASE + Math.floor(R.head.n / NEUTRAL_STEP);
-  if (!k || !end || frei < 0) return null;
-  const S = staende(R), schwach = (s: Stand, t: number) => s.o[t] === frei && s.a[t]! <= normal;
-  const L = R.head.gebiete.flatMap(({ id: t }) => {
-    if (!zaehlt(R, t) || !schwach(end, t) || angriffe(R, t).length) return [];
-    // Vom Ende rückwärts: die Runden, in denen es ununterbrochen frei und schwach war
-    let von = S.length;
-    while (von > 0 && schwach(S[von - 1]!, t)) von--;
-    const da = S.slice(von).filter((s) => nachbarn(R, t).some((v) => s.o[v] === DU));
-    if (da.length < RUECK_RUNDEN) return [];
-    const a = [...da.map((s) => s.a[t]!), end.a[t]!];
-    return [{ t, runden: da.length, min: Math.min(...a), max: Math.max(...a) }];
-  });
+  const k = fehlt(R), end = endstand(R);
+  if (!k || !end) return null;
+  type Fund = { s: Stand; t: number; v: number; frei: number; runden: number };
+  const L: Fund[] = [];
+  for (const { id: t } of R.head.gebiete) {
+    if (!zaehlt(R, t) || end.o[t] === DU || angriffe(R, t).length) continue;
+    for (const v of nachbarn(R, t)) {
+      const S = zugenden(R).filter((s) => s.o[t] !== DU && s.o[v] === DU && worthIt(freie(R, s, v), s.a[t]!)), s = S[S.length - 1];
+      if (s) L.push({ s, t, v, frei: freie(R, s, v) - s.a[t]!, runden: S.length });
+    }
+  }
   if (!L.length) return null;
-  L.sort((x, y) => x.max - y.max || y.runden - x.runden);
-  const top = L.slice(0, 3), eins = top.length === 1, min = Math.min(...top.map((x) => x.min)), max = Math.max(...top.map((x) => x.max));
-  return beob('verpasst', `${liste(top.map((x) => name(R, x.t)))} ${eins ? 'grenzte' : 'grenzten'} an dein Land und ${eins ? 'hatte' : 'hatten'} bis zum Ende ${min === max ? 'nur' : 'höchstens'} ${armeen(max)}.`, top.map((x) => x.t), L.length / k);
+  const { s, t, v } = L.reduce((x, y) => (y.runden - x.runden || y.frei - x.frei) > 0 ? y : x);
+  return beob('verpasst', `In ${name(R, v)} standen ${armeen(s.a[v]!)}${lage(R, s, v)}. ${name(R, t)} daneben hatte nur ${s.a[t]}.`, [v, t], 1 / k);
 }
 
-/** Runden ohne einen einzigen Angriff, obwohl der Mission zu Beginn der Runde Land fehlte. */
-export function rundenOhneAngriff(R: Report): Beobachtung | null {
-  if (!fehlt(R)) return null;
-  const S = staende(R), mit = new Set(angriffe(R).map((e) => e.r)), ohne = S.filter((s) => luecke(R, s) > 0 && !mit.has(s.r)).length;
-  return ohne >= RUECK_PASSIV ? beob('passiv', `Du hast in ${ohne} von ${S.length} Runden nicht angegriffen.`, [], ohne / S.length) : null;
-}
-
-/** Zielgebiet, das neben dir lag, erst schwach war und dann bis zum Ende viel stärker. */
+/** Zielgebiet, das neben dir lag, erst schwach war und dann bis zum Ende viel stärker; nur wenn du damals genug freie Armeen hattest. */
 export function staerkerGeworden(R: Report): Beobachtung | null {
   const k = fehlt(R), end = endstand(R);
   if (!k || !end || R.head.ziel?.id !== 'region') return null;
-  const S = staende(R);
+  const S = zugenden(R);
   let best: { t: number; r: number; a: number; b: number; fest: boolean } | null = null;
   for (const t of R.head.ziel.gebiete ?? []) {
     if (end.o[t] === DU) continue;
-    for (let i = 0; i + 1 < S.length; i++) {
+    for (let i = 0; i < S.length; i++) {
       const s = S[i]!, a = s.a[t]!;
-      if (s.o[t] === DU || a > RUECK_SCHWACH || !nachbarn(R, t).some((v) => s.o[v] === DU)) continue;
+      if (s.o[t] === DU || a > RUECK_SCHWACH || !nachbarn(R, t).some((v) => s.o[v] === DU && worthIt(freie(R, s, v), a))) continue;
       if (angriffe(R, t).some((e) => e.r <= s.r)) continue;
-      const spaeter = [...S.slice(i + 1), end], w = spaeter.map((x) => (x.o[t] === DU ? 0 : x.a[t]!)), b = Math.min(...w);
+      const w = [...S.slice(i + 1), end].map((x) => (x.o[t] === DU ? 0 : x.a[t]!)), b = Math.min(...w);
       if (b < a + RUECK_PLUS || b < a * RUECK_FAKTOR || (best && b - a <= best.b - best.a)) continue;
       best = { t, r: s.r, a, b, fest: w.every((x) => x === b) };
     }
   }
-  return best && beob('gewachsen', `${name(R, best.t)} hatte in Runde ${best.r} nur ${armeen(best.a)}, ab Runde ${best.r + 1} waren es ${best.fest ? '' : 'mindestens '}${best.b}.`, [best.t], 1 / k);
+  return best && beob('gewachsen', `${name(R, best.t)} hatte nach deinem Zug in Runde ${best.r} nur ${armeen(best.a)}, danach waren es ${best.fest ? '' : 'mindestens '}${best.b}.`, [best.t], 1 / k);
 }
 
-/** Armeen im Hinterland, während ein erreichbares Gebiet mit weniger Armeen an einen Gegner oder die nächste Welle fiel. */
+/** Freie Armeen, auch in der Hauptstadt, während ein erreichbares Gebiet mit weniger Armeen an einen Gegner oder die nächste Welle fiel. */
 export function ungenutzteArmeen(R: Report): Beobachtung | null {
-  const end = endstand(R);
-  if (!end) return null;
-  const S = staende(R), weit = R.head.werte.beweglichkeit;
-  type Fund = { t: number; n: number; d: number; v: number; r: number; welle: boolean };
+  if (!endstand(R)) return null;
+  const S = zugenden(R), weit = R.head.werte.beweglichkeit;
+  type Fund = { s: Stand; t: number; frei: number; d: number; v: number; welle: boolean };
   let best: Fund | null = null;
   S.forEach((s, i) => {
-    const nach = S[i + 1] ?? end, mein = (t: number) => s.o[t] === DU;
-    /** Armeen des Verteidigers, als der Angriff begann, der ihm das Gebiet nahm */
-    const fiel = R.ev.flatMap((e) => {
-      // Wellen landen vor dem Stand der neuen Runde
-      if (e.k === 'welle' && e.r === s.r + 1 && e.p === DU && mein(num(e, 't')) && nach.o[num(e, 't')] !== DU) return [{ d: num(e, 't'), v: num(e, 'vorher'), welle: true }];
-      if (e.r !== s.r || e.k !== 'erobert' || e.p === DU || num(e, 'von') !== DU || !mein(num(e, 'd'))) return [];
-      const a = R.ev.find((x) => x.r === e.r && x.k === 'angriff' && x.p === e.p && num(x, 'd') === num(e, 'd'));
-      return a ? [{ d: num(e, 'd'), v: (a.d!.vorher as number[])[1]!, welle: false }] : [];
-    });
+    const mein = (t: number) => s.o[t] === DU;
+    /** Was bis zu deinem nächsten Zug fiel, mit den Armeen, die dort nach deinem Zug standen */
+    const fiel = R.ev.slice(s.i + 1, S[i + 1]?.i).flatMap((e) => {
+      if (e.k === 'welle' && e.p === DU && /überrannt/.test(e.m)) return [{ d: num(e, 't'), welle: true }];
+      return e.k === 'erobert' && e.p !== DU && num(e, 'von') === DU ? [{ d: num(e, 'd'), welle: false }] : [];
+    }).filter((f) => mein(f.d));
     for (const { id: t } of R.head.gebiete) {
-      if (t === R.head.hauptstadt || !mein(t) || nach.o[t] !== DU || nachbarn(R, t).some((v) => !mein(v))) continue;
-      const n = Math.min(s.a[t]!, nach.a[t]!);
-      if (n < RUECK_RUHEND) continue;
+      const frei = mein(t) ? freie(R, s, t) : 0;
+      if (frei < RUECK_RUHEND) continue;
       // Über eigenes Land mit einer Verschiebung erreichbar?
       const dist = new Map([[t, 0]]), q = [t];
       for (let h = 0; h < q.length; h++) for (const v of nachbarn(R, q[h]!)) if (!dist.has(v) && mein(v) && dist.get(q[h]!)! < weit) (dist.set(v, dist.get(q[h]!)! + 1), q.push(v));
-      for (const f of fiel) if (dist.has(f.d) && f.v < n && (!best || n - f.v > best.n - best.v)) best = { t, n, ...f, r: s.r };
+      for (const f of fiel) if (f.d !== t && dist.has(f.d) && s.a[f.d]! < frei && (!best || frei - s.a[f.d]! > best.frei - best.v)) best = { s, t, frei, v: s.a[f.d]!, ...f };
     }
   });
   const b = best as Fund | null;
-  return b && beob('ruhend', `In Runde ${b.r} standen ${armeen(b.n)} in ${name(R, b.t)} ohne feindlichen Nachbarn. ${name(R, b.d)} fiel mit ${armeen(b.v)} ${b.welle ? 'an die nächste Welle' : 'in derselben Runde'}.`, [b.t, b.d], fehlt(R) ? 1 / fehlt(R) : 1);
+  return b && beob('ruhend', `In Runde ${b.s.r} standen in ${name(R, b.t)} ${armeen(b.s.a[b.t]!)}${lage(R, b.s, b.t)}. ${name(R, b.d)} fiel mit ${armeen(b.v)} ${b.welle ? 'an die nächste Welle' : 'in derselben Runde'}.`, [b.t, b.d], fehlt(R) ? 1 / fehlt(R) : 1);
 }
 
-/** Die wichtigsten Beobachtungen nach Teilerfolg oder Niederlage, höchstens RUECK_MAX; nach einem Sieg keine. */
+/** Gute Verteidigung, die zählte: die Hauptstadt hielt einem Angriff stand, und der Feldzug geht weiter. */
+export function guteWehr(R: Report): Beobachtung | null {
+  const end = endstand(R), cap = R.head.hauptstadt;
+  if (!end || !steht(R, end) || R.end!.ausgang !== 'teil') return null;
+  // Erster Wurf je Angriff: so viele Armeen kamen an
+  const L = R.ev.filter((e, i) => e.k === 'angriff' && e.p !== DU && num(e, 'd') === cap && !R.ev.slice(0, i).some((x) => x.k === 'angriff' && x.r === e.r && x.p === e.p && num(x, 'a') === num(e, 'a') && num(x, 'd') === cap));
+  if (!L.length) return null;
+  const n = (e: RepEv) => (e.d!.vorher as number[])[0]! - 1, e = L.reduce((x, y) => (n(y) > n(x) ? y : x));
+  return beob('wehr', `Gut verteidigt: ${name(R, cap)} hielt in Runde ${e.r} ${armeen(n(e))} aus ${name(R, num(e, 'a'))} stand, der Feldzug geht weiter.`, [cap, num(e, 'a')]);
+}
+
+/** Die wichtigsten Beobachtungen nach Teilerfolg oder Niederlage, höchstens RUECK_MAX; nach einem Sieg keine. Lob steht nie allein: es erklärt das Ergebnis nicht. */
 export function rueckschau(R: Report): Beobachtung[] {
   if (!R.end || R.end.ausgang === 'sieg') return [];
-  return [hauptstadtVerloren, verpassteGebiete, rundenOhneAngriff, staerkerGeworden, ungenutzteArmeen]
-    .flatMap((f) => f(R) ?? [])
-    .sort((a, b) => b.w - a.w)
-    .slice(0, RUECK_MAX);
+  const verpasst = verpassteGebiete(R), L = [hauptstadtVerloren(R), verlauf(R), verpasst, staerkerGeworden(R), verpasst ? null : ungenutzteArmeen(R)]
+    .filter((b): b is Beobachtung => !!b)
+    .filter((b) => b.art !== 'gewachsen' || !verpasst?.t.includes(b.t[0]!));
+  if (!L.length) return [];
+  return [...L, ...[guteWehr(R)].filter((b): b is Beobachtung => !!b)].sort((a, b) => b.w - a.w).slice(0, RUECK_MAX);
 }

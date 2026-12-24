@@ -28,8 +28,11 @@ export class KkFeed extends LightElement {
 }
 customElements.define('kk-feed', KkFeed);
 
-/** So lange bleibt die Info-Karte offen (ms) */
+/** So lange bleibt die Info-Karte mindestens offen (ms), längere Texte so viele ms je Zeichen */
 export const INFO_MS = 5000;
+const LESEN_MS = 45;
+/** Ein Tipp daneben schließt die Karte erst nach dieser Zeit (ms): erklärt er selbst ein Gebiet, wechselt nur der Text */
+const WECHSEL_MS = 300;
 
 /** Info-Karte (#info): am unteren Rand über der Befehlsleiste, verdeckt nie das erklärte Gebiet. */
 export class KkInfo extends LightElement {
@@ -41,17 +44,19 @@ export class KkInfo extends LightElement {
     super();
     // Tipp außerhalb schließt die Karte
     document.addEventListener('pointerdown', (e) => {
-      if (this.about >= 0 && !this.contains(e.target as Node)) this.hide();
+      if (this.about < 0 || this.contains(e.target as Node)) return;
+      clearTimeout(this.t);
+      this.t = setTimeout(() => this.hide(), WECHSEL_MS);
     }, true);
   }
-  show(t: number, m: string | null) {
+  show(t: number, m: string | null, bleibt = false) {
     if (!m) return this.hide();
     this.text = m;
     this.about = t;
     this.hidden = false;
     this.requestUpdate();
     clearTimeout(this.t);
-    this.t = setTimeout(() => this.hide(), INFO_MS);
+    if (!bleibt) this.t = setTimeout(() => this.hide(), Math.max(INFO_MS, m.length * LESEN_MS));
     void this.updateComplete.then(() => {
       applyInsets();
       if (t >= 0) follow(t, 24);
@@ -65,7 +70,8 @@ export class KkInfo extends LightElement {
     applyInsets();
   }
   protected override render() {
-    return html`<p class=${this.about < 0 ? 'lang' : ''}>${this.text}</p>`;
+    // Zahl und Prozentzeichen bleiben in einer Zeile
+    return this.text.replaceAll(' %', '\u00a0%').split('\n').map((z) => html`<p class=${this.about < 0 ? 'lang' : ''}>${z}</p>`);
   }
 }
 customElements.define('kk-info', KkInfo);

@@ -4,13 +4,17 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
 } from '../run/data.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionGold, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
-import { LOHN_ARTEN, istFrei, lohnKey, lohnName, naechste } from '../run/profil.ts';
+import { kronen } from '../run/kronen.ts';
+import { liste } from '../run/rueckschau.ts';
+import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { ART_NAMES, detailInfo } from '../run/info.ts';
+import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
-import type { BattleResult, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
+import type { BattleRecord, BattleResult, Lohn, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
 import './minimap.ts';
 import './payout.ts';
 import type { KkPayout, PayLine } from './payout.ts';
@@ -20,8 +24,9 @@ import { screen } from './dock.ts';
 import { openDetail } from './detail.ts';
 import { logButtons } from './logexport.ts';
 import { icon } from './icons.ts';
-import { openKodex, zielBalken } from './kodex.ts';
+import { openKodex } from './kodex.ts';
 import { act, openModal } from './modal.ts';
+import { zielBalken } from './ziel.ts';
 
 /* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
 
@@ -186,6 +191,16 @@ function missionText(m: MissionOffer) {
   const d = MISSIONS[m.id];
   return d.ziel.replace('{n}', String(m.target ?? '')).replace('{r}', m.region?.name ?? 'die Zielregion');
 }
+
+/** Belohnung in Worten, z. B. „4 Gold und eine zufällige Befehlskarte“ */
+function lohnText(run: Run, m: MissionOffer) {
+  const l = missionLohn(run, m), L = [`${l.gold} Gold`, ...(l.befehl ? ['eine zufällige Befehlskarte'] : []), ...(l.relikt !== undefined ? [l.relikt > 1 ? 'ein episches Relikt' : 'ein seltenes Relikt'] : [])];
+  return liste(L);
+}
+
+/** Schwierigkeit als 1 bis 3 Kronen, für Vorleseprogramme in Worten */
+const kronenZeile = (k: number) =>
+  html`<span class="kronen" role="img" aria-label="Schwierigkeit ${k} von 3"><small>Schwierigkeit</small>${[1, 2, 3].map((i) => html`<i class=${i <= k ? 'an' : ''}>${icon('crown')}</i>`)}</span>`;
 
 function status(run: Run): TemplateResult {
   return html`<div class="rstat">
@@ -377,6 +392,13 @@ function volkScreen(run: Run) {
   </div>`;
 }
 
+/** Wie viele Ereignisse in diesem Gefecht drohen */
+function ereignisText(run: Run) {
+  const k = eventBudget(run.n), was = merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe';
+  if (!k) return 'In diesem Gefecht gibt es keine Wellen und keine Unruhe.';
+  return `${k > 1 ? `Bis zu ${k}-mal` : 'Höchstens einmal'} droht ${was}, eine Runde vorher angekündigt, zuletzt in Runde ${letzteAnsage(TURN_LIMIT)}.`;
+}
+
 function missionScreen(run: Run) {
   const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length), sel = chosen(run);
   return html`<div class="rsheet">
@@ -388,7 +410,7 @@ function missionScreen(run: Run) {
           ${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
         </div>`
       : ''}
-    ${run.n >= UNREST_FROM_BATTLE && !merkmalOf(run.merkmal)?.ruhig ? html`<p class="mute">Ab Runde ${UNREST_FROM_ROUND} kann Unruhe in schwach besetzten Gebieten ausbrechen. ${UNREST_NEED} Armeen schlagen sie nieder.</p>` : ''}
+    <p class="mute">${ereignisText(run)}</p>
     ${boss
       ? html`<div class="rcard boss">
             <b>${BOSSES[bossOf(run)].name}</b>
@@ -402,11 +424,13 @@ function missionScreen(run: Run) {
           <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
           <div class="cards two">
             ${run.missions.map(
-              (m, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
+              (m, i) => html`<button class="rcard mission ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
                 <b>${MISSIONS[m.id].name}</b>
-                <span>${missionText(m)}</span>
-                ${m.region ? html`<small>${m.region.gebiete.length} Gebiete, ${m.region.own} davon gehören dir schon. Bonus +${m.region.bonus} Nachschub, solange du alle hältst.</small><small>${m.region.gebiete.join(', ')}</small>` : ''}
-                <span class="plus">${MISSIONS[m.id].lohn}: ${missionGold(run, m)} Gold${m.id === 'region' ? ' + Relikt' : ''}</span>
+                <span><small>Ziel</small>${missionText(m)}${m.region ? `: ${m.region.gebiete.join(', ')}. ${m.region.own} von ${m.region.gebiete.length} gehören dir schon` : ''}</span>
+                <span><small>Schwer, weil</small>${MISSIONS[m.id].schwer}</span>
+                <span class="plus"><small>Belohnung</small>${lohnText(run, m)}</span>
+                <span class="minus"><small>Folge</small>${missionFolge(run, m)}</span>
+                ${kronenZeile(m.kronen ?? kronen(run, m))}
               </button>`,
             )}
           </div>
@@ -471,13 +495,14 @@ function resultScreen(run: Run) {
           ? 'Pflichtmission verfehlt. Der Feldzug ist vorbei.'
           : 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
         : r.outcome === 'teil'
-          ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${PROMO_OPTIONS_TEIL} Beförderungen zur Wahl.`
+          ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${promoZahl(run, PROMO_OPTIONS_TEIL)} Beförderungen zur Wahl.`
           : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
     </p>
     ${reviewBox(run)}
     <div class="gold">
       <kk-payout .lines=${payLines(r)} key=${`${run.seed}:${run.n}:${r.outcome}`}></kk-payout>
       ${r.relic ? html`<div><span>Belohnung</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'relic', id: r.relic! }))}><b>${relicOf(r.relic).name}</b></button></div>` : ''}
+      ${r.order ? html`<div><span>Befehlskarte</span><button class="linkb" @click=${(e: Event) => (e.stopPropagation(), openDetail({ kind: 'order', id: r.order! }))}><b>${orderOf(r.order).name}</b></button></div>` : ''}
       <div class="sum"><span>Kasse</span><b>${run.gold}</b></div>
     </div>
     ${run.pending
@@ -552,24 +577,42 @@ function shopScreen(run: Run) {
   </div>`;
 }
 
+/** Eine Freischaltung zum Antippen: Art, Name und Wirkung; öffnet die Detailansicht */
+const lohnKnopf = (l: Lohn) => {
+  const i = detailInfo({ kind: l.art, id: l.id });
+  return html`<button class="lohn" @click=${() => openDetail({ kind: l.art, id: l.id })}>
+    <span><small>${ART_NAMES[l.art]}</small><b>${i.name}</b><em>${i.text}</em></span>${icon('next')}
+  </button>`;
+};
+
 /** Nach dem Run: neu Freigeschaltetes, dann die nächsten Ziele */
 function unlockBox(run: Run) {
   const neu = run.neu ?? [], L = naechste();
-  return html`${neu.length
-      ? html`<div class="neu">
-          <h2>Neu freigeschaltet</h2>
-          ${neu.map((k) => {
-            const art = k.split(':')[0] as keyof typeof LOHN_ARTEN;
-            return html`<p><small>${LOHN_ARTEN[art]}</small><b>${lohnName(k)}</b></p>`;
-          })}
-        </div>`
-      : ''}
+  return html`${neu.length ? html`<div class="neu"><h2>Neu freigeschaltet</h2>${neu.map((k) => lohnKnopf(lohnVon(k)))}</div>` : ''}
     ${L.length
       ? html`<div class="ziele">
           <h2>Nächste Ziele</h2>
-          ${L.map((u) => html`<div>${zielBalken(u)}<span>${u.lohn.filter((l) => !istFrei(l.art, l.id)).map((l) => `${LOHN_ARTEN[l.art]} ${lohnName(lohnKey(l))}`).join(' und ')}</span></div>`)}
+          ${L.map((u) => html`<div>${zielBalken(u)}${u.lohn.filter((l) => !istFrei(l.art, l.id)).map(lohnKnopf)}</div>`)}
         </div>`
       : ''}`;
+}
+
+/** Angetippter Kreis im Verlauf: Seed des Runs und Gefecht */
+let kreis = { seed: -1, n: 0 };
+const ZEICHEN = { sieg: '✓', teil: '½', niederlage: '✕' } as const;
+const AUSGANG = { sieg: 'Sieg', teil: 'Teilerfolg', niederlage: 'Niederlage' } as const;
+
+/** Verlauf des Feldzugs: Form und Zeichen zeigen den Ausgang, Antippen nennt Gefecht, Mission und Ergebnis. */
+function verlaufBox(run: Run) {
+  const an = kreis.seed === run.seed ? run.history.find((h) => h.n === kreis.n) : undefined;
+  const text = (h: BattleRecord) => `Gefecht ${h.n} · ${h.mission ? MISSIONS[h.mission].name : 'Mission unbekannt'} · ${AUSGANG[h.outcome]}, ${h.gold} Gold`;
+  return html`<div class="hist">
+      ${run.history.map((h) => html`<button class="h ${h.outcome}" aria-pressed=${an === h} aria-label=${text(h)} @click=${() => {
+        kreis = { seed: run.seed, n: an === h ? 0 : h.n };
+        bus.dock();
+      }}><span><b>${h.n}</b><i aria-hidden="true">${ZEICHEN[h.outcome]}</i></span></button>`)}
+    </div>
+    ${run.history.length ? html`<p class="histtext ${an ? '' : 'mute'}" aria-live="polite">${an ? text(an) : 'Tippe ein Gefecht an, um Mission und Ergebnis zu sehen.'}</p>` : ''}`;
 }
 
 function endScreen(run: Run, won: boolean) {
@@ -577,9 +620,7 @@ function endScreen(run: Run, won: boolean) {
   return html`<div class="rsheet">
     <h1>${won ? 'Die Krone ist dein!' : 'Der Feldzug ist vorbei'}</h1>
     <p class="mute">${paarName(run.volk, run.merkmal)}: ${run.history.length} ${run.history.length === 1 ? 'Gefecht' : 'Gefechte'}, ${wins} ${wins === 1 ? 'Sieg' : 'Siege'}, ${gold} Gold erbeutet.</p>
-    <div class="hist">
-      ${run.history.map((h) => html`<span class="h ${h.outcome}" title="Gefecht ${h.n}: ${OUT[h.outcome]}">${h.n}</span>`)}
-    </div>
+    ${verlaufBox(run)}
     ${unlockBox(run)}
     ${foot(html`<button class="tbtn pri" @click=${startRun}>Neuer Feldzug</button>
       <button class="tbtn" @click=${runToTitle}>Zum Titelbild</button>`)}

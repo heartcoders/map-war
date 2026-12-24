@@ -52,7 +52,7 @@ export class KkPayout extends LightElement {
       const q = (dt - i * STEP_MS) / COUNT_MS;
       if (q < 0) return html`<div class="pay wait ${l.cls ?? ''}"><span>${l.label}</span><b></b></div>`;
       const v = q >= 1 ? l.v : Math.round(l.v * (1 - Math.pow(1 - q, 3)));
-      return html`<div class="pay ${l.cls ?? ''}"><span>${l.label}</span><b>${l.cls === 'sum' ? v : `+${v}`}</b></div>`;
+      return html`<div class="pay ${l.cls ?? ''}"><span>${l.label}</span><b>${l.cls === 'sum' ? v : v < 0 ? `−${-v}` : `+${v}`}</b></div>`;
     });
   }
 }

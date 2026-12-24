@@ -388,7 +388,7 @@ export function gTap(t: number) {
   if (!G || G.over || G.busy || G.anim) return;
   const p = G.cur, P = S.P!;
   if (G.players[p]!.ai || G.move) return;
-  if (G.battle) bus.info(-1, null);
+  if (G.battle && t < 0) bus.info(-1, null);
   if (G.battle && placeTap(t)) {
     redraw();
     bus.dock();

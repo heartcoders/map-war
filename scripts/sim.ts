@@ -2,12 +2,14 @@
  * Kronenfeldzug-Simulation: spielt Gefechte ohne Oberfläche.
  * Ohne Shop-Käufe; vor Gefecht n hat der Bot n−1 zufällige Beförderungen (abschaltbar). Drei Spieler-Bots:
  *   halter (Standard): wie ein vorsichtiger Mensch, hält eine Reserve in der Hauptstadt, greift sonst die schwächsten Ziele an
- *   region: liest die Ansagen statt pauschal Reserven zu halten und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
+ *   region: bewacht die Hauptstadt gegen sichtbare Stapel von Fraktionen und Boss und spielt die Mission Region gezielt: verstärkt und greift nur dort an, wo es zur Zielregion führt
  *   ki: die allgemeine KI aus ai.ts, die ihre Hauptstadt nicht schützt
  *
- *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung] [--missionen]
+ *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--ohne-befoerderung]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu] [--merkmal beritten]
+ *   --alt: der Bot spielt wie vor dem Umbau und nutzt neue Regeln nicht (Vergleich)
  *   bun scripts/sim.ts --paare [--seeds 200]
+ *   bun scripts/sim.ts --missionen [--seeds 200] [--bot region]
  *
  * --run spielt ganze Runs ab Gefecht 1 mit den echten Regeln für Beförderung und Shop:
  *   Mission zufällig, in Elitegefechten Halten, wenn angeboten;
@@ -20,19 +22,24 @@
  *   Freischaltungen gelten ab dem Moment, in dem die Bedingung erfüllt ist.
  * --merkmal gibt dem Volk ein Merkmal (Standard: keins), auch ohne --run. --paare spielt ganze Runs mit allen erlaubten Paaren aus Volk und Merkmal
  *   bis zum Boss von Akt 1 und markiert starke Ausreißer gegenüber dem Durchschnitt aller Paare.
+ * --missionen spielt mit jedem spielbaren Volk jede Mission in den Gefechten 1–4 und 6–9 (gleiche Seeds) und vergleicht ihren Wert:
+ *   Gold aus Gefecht und Mission plus Befehlskarte und Relikt zum Shoppreis; eine Niederlage zählt 0, weil der Run endet.
  * --proc k verteilt die Seeds auf k Prozesse (gleiches Ergebnis, nur schneller); --from s beginnt bei Seed s.
  * „Hauptst. R1/R2“: Anteil der Gefechte, in denen die Hauptstadt in dieser Runde fällt.
+ * „Je Gefecht“ (immer am Ende): verlorene Gebiete nach Ursache, abgewehrte Wellen, Angriffe auf dich, Runde des Hauptstadtverlusts,
+ *   Nachschub je Runde, Gold, und je Mission Erfolg, Belohnung und Hauptstadtverluste.
  * „Wechsel“: durchschnittliche Besitzerwechsel je Gebiet im Gefecht.
  * „Überstanden“: der Run geht weiter (Sieg oder Teilerfolg; in Elite- und Bossgefechten nur Sieg).
  * „Gold im Sieg“: Gold aus dem Gefecht samt Missionsbonus, nur über die Siege gemittelt.
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, autoPlace, goalTiles, missing, moveDepth, planSize, planTarget, startBattle } from '../src/run/battle.ts';
-import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, actRange, isPflicht, merkmalOf, paarErlaubt, paarName } from '../src/run/data.ts';
-import { distFrom } from '../src/run/mapgen.ts';
+import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance } from '../src/run/battle.ts';
+import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
+import { kronen, missionLast } from '../src/run/kronen.ts';
+import { distFrom, previewRegion } from '../src/run/mapgen.ts';
 import { allesFrei, neuesProfil, setProfil } from '../src/run/profil.ts';
-import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
+import { afterResult, buy, canBuy, chooseMission, choosePaar, chooseVolk, defaultMission, landTarget, leaveShop, priceOf, promoOptions, promote, newRun, rollMissions } from '../src/run/run.ts';
 import type { Run } from '../src/run/types.ts';
 import type { MerkmalId, MissionId, Outcome, VolkId } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
@@ -42,7 +49,7 @@ const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1]! : d;
 };
-const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), BOT = arg('bot', 'halter'), PROFIL = arg('profil', 'alles'), MISSION = arg('mission', '') as MissionId | '', PROMO = !process.argv.includes('--ohne-befoerderung');
+const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), BOT = arg('bot', 'halter'), PROFIL = arg('profil', 'alles'), PROMO = !process.argv.includes('--ohne-befoerderung');
 
 let VOLK = arg('volk', 'land') as VolkId, MERKMAL = arg('merkmal', '') as MerkmalId | '';
 if (MERKMAL && !merkmalOf(MERKMAL)) throw new Error(`Merkmal ${MERKMAL} gibt es nicht`);
@@ -81,9 +88,13 @@ function threat(t: number) {
   const G = S.G!, B = G.battle!;
   return S.P!.adj[t]!.filter((v) => G.owner[v] !== ME && G.owner[v] !== B.neutral && G.owner[v]! >= 0).reduce((s, v) => s + G.armies[v]!, 0);
 }
+/** Feindliche Armeen neben t, deren Besitzer selbst angreift (Fraktionen und Boss) */
+const sichtbar = (t: number) => feindeNebenan(t).reduce((s, v) => s + S.G!.armies[v]!, 0);
+/** --alt: der Bot nutzt die neuen Regeln nicht (Vergleich von Regel und Spielweise) */
+const ALT = process.argv.includes('--alt');
 /** Armeen, die in t bleiben sollen: die befestigte Hauptstadt braucht etwa 70 % der Bedrohung. */
-const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT === 'region' ? announced(t) : threat(t)) * 0.7)) : 0);
-/** Bot „region“ liest die Ansagen: Armeen, die nach diesem Zug wirklich auf t zulaufen */
+const reserve = (t: number) => (t === S.G!.battle!.capital ? Math.max(2, Math.ceil((BOT !== 'region' ? threat(t) : ALT ? announced(t) : sichtbar(t)) * 0.7)) : 0);
+/** Nur noch mit --alt: Armeen, deren Marsch auf t angesagt ist (Boss) */
 const announced = (t: number) => S.G!.battle!.plans.filter((x) => planTarget(x) === t).reduce((s, x) => s + planSize(x), 0);
 
 /** Mission Region: Anteil der Zielregion, der dir schon gehört; 0, wenn t nicht dazugehört. */
@@ -114,7 +125,7 @@ function pick(): [number, number] | null {
       const ratio = av / G.armies[d]!, last = G.turn >= B.limit;
       // In der letzten Runde zählt jedes Gebiet: dann auch knappe Angriffe
       if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9) || (way && last && av >= 1))) continue;
-      const s = ratio + (G.owner[d] === B.neutral ? 0.5 : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
+      const s = ratio + (G.owner[d] === B.neutral ? 0.5 + landZug() : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
       if (s > bs) {
         bs = s;
         best = [a, d];
@@ -124,15 +135,37 @@ function pick(): [number, number] | null {
   return best;
 }
 
+/**
+ * Söldner: wenn die Hauptstadt mehr braucht, als der Nachschub hergibt, sonst nur,
+ * solange danach noch ein gewöhnliches Angebot im Shop bezahlbar bleibt.
+ */
+function soeldnerBot(need: number) {
+  const n = S.G!.battle!.n;
+  while (!canHire() && (need > S.G!.left || kriegsgold() - soeldnerPreis() >= priceOf(n, 'relic', 0))) hire();
+}
+/** Land holen: Zuschlag für jedes Ziel, solange die Mission Land braucht oder der Landbonus in der nächsten Runde noch zählt */
+const landZug = () => (ALT ? 0 : S.G!.turn < S.G!.battle!.limit || (S.G!.battle!.mission.id === 'landnahme' && !missionDone()) ? 0.5 : 0);
+
+/** Wellen abwehren: ab dieser Chance und mit höchstens so vielen zusätzlichen Armeen */
+const WEHR_AB = 0.5, WEHR_MAX = 4;
+
 async function botTurn() {
   const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME);
   G.fast = true;
+  if (!ALT) soeldnerBot(reserve(cap) + 1 - G.armies[cap]!);
   // Verstärken: erst die Hauptstadt absichern, dann alles auf die beste Angriffsstelle
   let left = G.left;
   const need = reserve(cap) + 1 - G.armies[cap]!;
   if (need > 0) {
     const k = Math.min(left, need);
     G.armies[cap]! += k;
+    left -= k;
+  }
+  // Welle auf eigenes Land: aufstocken, wenn wenige Armeen für eine Chance von WEHR_AB reichen
+  for (const t of ALT ? [] : B.waves) {
+    if (G.owner[t] !== ME) continue;
+    const k = Array.from({ length: Math.min(left, WEHR_MAX) + 1 }, (_, i) => i).find((i) => welleChance(t, G.armies[t]! + i) >= WEHR_AB) ?? 0;
+    G.armies[t]! += k;
     left -= k;
   }
   // Unruhe niederschlagen, wenn es billig ist
@@ -193,11 +226,21 @@ async function botTurn() {
   endTurn();
 }
 
-/** Runde, in der die Hauptstadt fiel (0 = steht noch), und Besitzerwechsel je Gebiet im letzten Gefecht */
+/** Kennzahlen des letzten Gefechts aus dem Analyse-Log: Hauptstadtverlust (Runde, 0 = steht noch), Verluste nach Ursache, Nachschub je Runde */
 function fair() {
-  const G = S.G!, B = G.battle!, ev = B.rep?.ev ?? [];
+  const G = S.G!, B = G.battle!, ev = B.rep?.ev ?? [], res = S.run!.result;
   const k = ev.filter((e) => e.k === 'erobert' || (e.k === 'unruhe' && e.d!.armeen === 0) || (e.k === 'welle' && /überrannt/.test(e.m))).length;
-  return { n: B.n, cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, B.limit), swaps: k / alive().length };
+  const meine = ev.filter((e) => e.k === 'welle' && e.p === ME), nach = Array.from({ length: B.limit }, () => 0);
+  for (const e of ev) if (e.k === 'nachschub' && e.p === ME) nach[e.r - 1] = e.d!.summe as number;
+  return {
+    n: B.n, mission: B.mission.id, outcome: B.outcome!, gold: (res?.earned ?? 0) + (res?.bonus ?? 0) + (res?.sold ?? 0), bonus: res?.bonus ?? 0, relikt: res?.relic ?? '',
+    ware: (res?.relic ? priceOf(B.n, 'relic', relicOf(res.relic).rarity) : 0) + (res?.order ? priceOf(B.n, 'order', orderOf(res.order).rarity) : 0),
+    cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, B.limit), swaps: k / alive().length, nach,
+    welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
+    unruhe: ev.filter((e) => e.k === 'unruhe' && e.d!.armeen === 0).length, fraktion: ev.filter((e) => e.k === 'erobert' && e.p !== ME && e.d!.von === ME).length,
+    soeldner: ev.filter((e) => e.k === 'soeldner').length,
+    angriffe: new Set(ev.filter((e) => e.k === 'angriff' && e.p !== ME && e.d!.ziel === ME).map((e) => `${e.r}:${e.p}:${e.d!.a}-${e.d!.d}`)).size,
+  };
 }
 type Fair = ReturnType<typeof fair>;
 
@@ -224,6 +267,9 @@ async function fight() {
 }
 
 interface One {
+  /** Last und Kronen der Mission beim Angebot */
+  last: number;
+  kronen: number;
   mission: string;
   outcome: Outcome;
   earned: number;
@@ -231,7 +277,7 @@ interface One {
   fair: Fair;
 }
 
-async function play(n: number, seed: number): Promise<One | null> {
+async function play(n: number, seed: number, MISSION: MissionId | '' = arg('mission', '') as MissionId | ''): Promise<One | null> {
   // Alles Zufällige im Gefecht hängt am Seed, damit Läufe vergleichbar sind
   Math.random = rng(seed * 7919 + n);
   setProfil(PROFIL === 'neu' ? neuesProfil() : allesFrei());
@@ -247,15 +293,38 @@ async function play(n: number, seed: number): Promise<One | null> {
   run.missions = rollMissions(run, rng(seed + 1));
   run.mission = run.missions.length ? null : defaultMission(run);
   if (MISSION) run.missions = [{ id: MISSION }];
+  if (MISSION && run.missions[0]!.id === 'landnahme') run.missions[0]!.target = landTarget(n);
+  if (MISSION === 'region') run.missions[0]!.region = previewRegion(run);
   chooseMission(run, MISSION ? 0 : seed % 2);
+  const last = run.mission!.id === 'boss' ? 0 : missionLast(run, run.mission!), kr = kronen(run, run.mission!);
   if (!(await fight())) return null;
   const G = S.G!;
-  return { mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0, fair: fair() };
+  return { last, kronen: kr, mission: G.battle!.mission.id, outcome: G.battle!.outcome!, earned: run.result?.earned ?? 0, bonus: run.result?.bonus ?? 0, fair: fair() };
 }
 
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)} %`.padStart(6);
 const pct1 = (a: number, b: number) => `${((a / Math.max(1, b)) * 100).toFixed(1)} %`.padStart(6);
 const num = (v: number) => v.toFixed(1).padStart(6);
+
+/** Ausführliche Kennzahlen je Gefecht und je Mission */
+function details(F: Fair[]) {
+  const mw = (f: (x: Fair) => number, xs = F) => xs.reduce((a, x) => a + f(x), 0) / Math.max(1, xs.length), z = (v: number) => v.toFixed(2), rd = F[0]?.nach.map((_, i) => i + 1) ?? [];
+  console.log(`\nJe Gefecht (${F.length} Gefechte)`);
+  for (const [k, v] of [
+    ['Gebiete verloren an Wellen / Unruhe / Gegner', `${z(mw((x) => x.welle))} / ${z(mw((x) => x.unruhe))} / ${z(mw((x) => x.fraktion))}`],
+    ['Wellen auf dich abgewehrt', z(mw((x) => x.wehr))],
+    ['Angriffe der Gegner auf dich', z(mw((x) => x.angriffe))],
+    [`Hauptstadt fällt in Runde ${rd.join(' / ')}`, rd.map((r) => pct1(F.filter((x) => x.cap === r).length, F.length).trim()).join(' / ')],
+    [`Nachschub in Runde ${rd.join(' / ')}`, rd.map((r) => { const da = F.filter((x) => x.nach[r - 1]! > 0); return mw((x) => x.nach[r - 1]!, da).toFixed(1); }).join(' / ')],
+    ['Söldner angeheuert', z(mw((x) => x.soeldner))],
+    ['Gold (Gebiete, Beute, Sold, Bonus)', mw((x) => x.gold).toFixed(1)],
+  ]) console.log(`${k!.padEnd(46)} ${v}`);
+  console.log('\nMission    | Gefechte | Erfolg | Hauptstadt verloren | Bonus im Schnitt | Bonus bei Erfolg | Gold gesamt');
+  for (const id of [...new Set(F.map((x) => x.mission))].sort()) {
+    const r = F.filter((x) => x.mission === id), w = r.filter((x) => x.outcome === 'sieg');
+    console.log(`${id.padEnd(10)} | ${String(r.length).padStart(8)} | ${pct(w.length, r.length)} | ${pct(r.filter((x) => x.cap).length, r.length).padStart(19)} | ${num(mw((x) => x.bonus, r)).padStart(16)} | ${num(mw((x) => x.bonus, w)).padStart(16)} | ${num(mw((x) => x.gold, r)).padStart(11)}`);
+  }
+}
 
 /* ---------- Ganze Runs (--run) ---------- */
 
@@ -356,6 +425,46 @@ if (process.argv.includes('--paare')) {
   process.exit(0);
 }
 
+/* ---------- Missionen im Vergleich (--missionen) ---------- */
+
+if (process.argv.includes('--missionen')) {
+  const BLOCK = [[1, 2, 3, 4], [6, 7, 8, 9]], IDS: MissionId[] = ['halten', 'landnahme', 'region'], voelker = VOELKER.filter((v) => v.playable);
+  type Zelle = { sieg: number; aus: number; wert: number; bonus: number; k: number };
+  const parts = await spread(async () => {
+    const out: Zelle[] = [];
+    for (const v of voelker)
+      for (const b of BLOCK)
+        for (const id of IDS) {
+          VOLK = v.id;
+          const z: Zelle = { sieg: 0, aus: 0, wert: 0, bonus: 0, k: 0 };
+          for (let s = FROM; s < FROM + SEEDS; s++) {
+            const x = await play(b[s % b.length]!, s, id);
+            if (!x) continue;
+            z.k++;
+            z.sieg += +(x.outcome === 'sieg');
+            z.aus += +(x.outcome === 'niederlage');
+            z.wert += x.outcome === 'niederlage' ? 0 : x.earned + x.bonus + x.fair.ware;
+            z.bonus += x.bonus + x.fair.ware;
+          }
+          out.push(z);
+        }
+    return out;
+  });
+  if (RAW) await raw(parts[0]);
+  console.log(`Missionen im Vergleich, Bot ${BOT}: ${SEEDS} Gefechte je Zeile\n`);
+  console.log('Volk         | Gefecht | Mission    | Erfolg | Run zu Ende | Wert der Belohnung | Wert gesamt');
+  let i = 0;
+  for (const v of voelker)
+    for (const b of BLOCK)
+      for (const id of IDS) {
+        const z = parts.map((p) => p[i]!).reduce((a, x) => ({ sieg: a.sieg + x.sieg, aus: a.aus + x.aus, wert: a.wert + x.wert, bonus: a.bonus + x.bonus, k: a.k + x.k }));
+        i++;
+        console.log(`${v.name.padEnd(12)} | ${`${b[0]}–${b.at(-1)}`.padEnd(7)} | ${MISSIONS[id].name.padEnd(10)} | ${pct(z.sieg, z.k)} | ${pct(z.aus, z.k).padStart(11)} | ${num(z.bonus / z.k).padStart(18)} | ${num(z.wert / z.k).padStart(11)}`);
+      }
+  Math.random = realRandom;
+  process.exit(0);
+}
+
 if (process.argv.includes('--run')) {
   if (!RAW) console.log(`Kronenfeldzug-Simulation ganzer Runs: ${SEEDS} Seeds, Volk ${VOLK}${MERKMAL ? `, Merkmal ${MERKMAL}` : ''}, Bot ${BOT}, Profil ${PROFIL}, Beförderung zufällig, Shop: billigstes Angebot\n`);
   const runs: RunOut[] = [];
@@ -393,6 +502,7 @@ if (process.argv.includes('--run')) {
     ['Abbrüche', String(runs.length - N).padStart(6)],
   ];
   for (const [k, v] of rows) console.log(`${k.padEnd(40)} ${v}`);
+  details(fairs);
   console.log('\nRelikte und Bauten: in wie vielen Runs gekauft, Auslöser gesamt');
   for (const id of [...new Set([...Object.keys(OWNED), ...Object.keys(TRIG)])].sort()) console.log(`${id.padEnd(14)} ${String(OWNED[id] || 0).padStart(5)} Runs ${String(TRIG[id] || 0).padStart(7)} Auslöser`);
   Math.random = realRandom;
@@ -422,12 +532,10 @@ for (const n of NS) {
     `${String(n).padStart(7)} | ${pct(c('sieg'), res.length)} | ${pct(c('teil'), res.length)} | ${pct(c('niederlage'), res.length).padStart(8)} | ${pct(res.length - c('niederlage'), res.length).padStart(11)} | ${num(avg((x) => x.earned)).padStart(12)} | ${num(avg((x) => x.bonus)).padStart(13)} | ${num(avg((x) => x.earned + x.bonus)).padStart(11)} | ${num(avg((x) => x.earned + x.bonus, wins)).padStart(12)} | ${pct1(res.filter((x) => x.fair.cap === 1).length, res.length).padStart(11)} | ${pct1(res.filter((x) => x.fair.cap === 2).length, res.length).padStart(11)} | ${avg((x) => x.fair.swaps).toFixed(2).padStart(7)} | ${String(stuck).padStart(8)}`,
   );
 }
-if (process.argv.includes('--missionen')) {
-  console.log('\nSiegquote je Mission (alle Gefechte zusammen)');
-  for (const id of new Set(all.map((x) => x.mission))) {
-    const r = all.filter((x) => x.mission === id);
-    console.log(`${id.padEnd(10)} ${pct(r.filter((x) => x.outcome === 'sieg').length, r.length)} von ${r.length}`);
-  }
-}
+details(all.map((x) => x.fair));
+console.log('\nKronen: Erfolg je Mission und angezeigter Schwierigkeit');
+for (const id of [...new Set(all.map((x) => x.mission))].sort())
+  console.log(`${id.padEnd(10)} ${[1, 2, 3].map((k) => { const r = all.filter((x) => x.mission === id && x.kronen === k); return `${k}: ${pct(r.filter((x) => x.outcome === 'sieg').length, r.length)} von ${String(r.length).padStart(4)}`; }).join(' · ')}`);
+if (process.argv.includes('--last')) for (const x of all) console.log('LAST', x.mission, x.last.toFixed(3), x.outcome);
 Math.random = realRandom;
 process.exit(0);

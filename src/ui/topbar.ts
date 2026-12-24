@@ -9,6 +9,7 @@ import { screen } from './dock.ts';
 import { icon, type IconName } from './icons.ts';
 import { bus } from '../bus.ts';
 import { openOrders, openRelics } from './run.ts';
+import { kriegsgold } from '../run/battle.ts';
 import { relicSlots } from '../run/run.ts';
 
 /** Kopfleiste (#top): Kartenname in der Werkstatt, Reihenfolge und Vorräte im Spiel. */
@@ -41,7 +42,7 @@ export class KkTopbar extends DockedElement {
       ? [
           ['terr', terrOf(w).length, 'Gebiete'],
           ['army', arm, 'Armeen'],
-          ['coin', S.run!.gold + B.earned, 'Gold'],
+          ['coin', kriegsgold(), 'Gold'],
           ['scroll', S.run!.orders.length, 'Befehle'],
           ['star', `${S.run!.relics.length}/${relicSlots(S.run!)}`, 'Relikte'],
           ['round', `${Math.min(G.turn, B.limit)}/${B.limit}`, 'Zug'],

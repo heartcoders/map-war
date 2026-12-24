@@ -1,7 +1,7 @@
 import { bus, redraw } from './bus.ts';
 import { demo, endGame, loadProj, ser, setImage } from './core/project.ts';
 import { aiTurn } from './game/ai.ts';
-import { fixRegion } from './run/battle.ts';
+import { ergaenzeGefecht } from './run/battle.ts';
 import { behalten } from './run/profil.ts';
 import { migrateRun } from './run/run.ts';
 import { S } from './state.ts';
@@ -68,13 +68,7 @@ function restore(v: Snapshot) {
       G.hist = G.hist || [];
       G.recap = G.recap || [];
       G.turnStart = G.turnStart || 0;
-      if (G.battle) {
-        G.battle.unrest = G.battle.unrest || [];
-        G.battle.log = G.battle.log || [];
-        G.battle.foe = G.battle.foe || [];
-        G.battle.plans = G.battle.plans || [];
-        fixRegion();
-      }
+      ergaenzeGefecht();
     }
     S.run = v.run ? migrateRun(v.run) : null;
     if (S.run) behalten(S.run);

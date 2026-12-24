@@ -171,6 +171,8 @@ export interface RegionGoal {
 
 export interface MissionOffer {
   id: MissionId;
+  /** Schwierigkeit 1 bis 3 auf der Karte dieses Gefechts (fehlt in alten Spielständen) */
+  kronen?: number;
   /** Landnahme: geforderte Gebiete */
   target?: number;
   /** Region: Zielregion (fehlt in alten Spielständen) */
@@ -186,6 +188,8 @@ export interface BattleRecord {
   n: number;
   outcome: Outcome;
   gold: number;
+  /** Mission des Gefechts (fehlt in alten Spielständen) */
+  mission?: MissionId;
 }
 
 export interface BattleResult {
@@ -199,6 +203,8 @@ export interface BattleResult {
   missionDone: boolean;
   /** Belohnungs-Relikt (Mission Region) */
   relic?: string;
+  /** Belohnung der Belagerung: Befehlskarte */
+  order?: string;
   /** Grund einer Niederlage: Hauptstadt gefallen oder Pflichtmission verfehlt */
   reason?: 'hauptstadt' | 'pflicht';
   /** Aufschlüsselung des Golds aus dem Gefecht (fehlt in alten Spielständen) */
@@ -250,6 +256,8 @@ export interface Profil {
   werte: Record<ProfilKey, number>;
   /** Freigeschaltet, als „art:id“; einmal frei bleibt frei */
   frei: string[];
+  /** Einmalige Hinweise, die schon zu sehen waren, z. B. „welle“ */
+  hinweise: string[];
   /** Zuletzt gezähltes Gefecht „seed:n“: zählt nach dem Neuladen nicht doppelt */
   zuletzt: string;
 }
@@ -292,6 +300,13 @@ export interface Run {
   logs?: Report[];
   /** In diesem Run freigeschaltet, als „art:id“ (fehlt in alten Spielständen) */
   neu?: string[];
+}
+
+export type EreignisArt = 'welle' | 'unruhe';
+/** Geplantes Ereignis: angekündigt zu Beginn von Runde r */
+export interface Termin {
+  r: number;
+  k: EreignisArt;
 }
 
 export interface Unrest {
@@ -340,7 +355,7 @@ export interface RepHead {
 }
 
 /** Beobachtungen der Rückschau „Was auffiel“ */
-export type BeobArt = 'hauptstadt' | 'verpasst' | 'passiv' | 'gewachsen' | 'ruhend';
+export type BeobArt = 'hauptstadt' | 'verlauf' | 'verpasst' | 'gewachsen' | 'ruhend' | 'wehr';
 export interface Beobachtung {
   art: BeobArt;
   /** Satz für das Ergebnis und das Log */
@@ -382,7 +397,7 @@ export interface Report {
   end?: RepEnd;
 }
 
-/** Angekündigter Angriff: Spieler p greift in seinem nächsten Zug von from aus to an */
+/** Angekündigter Marsch des Bosses: Spieler p zieht in seinem nächsten Zug von from nach to */
 export interface Plan {
   p: number;
   from: number;
@@ -411,9 +426,17 @@ export interface Battle {
   elite: boolean;
   /** Gegner-Boni in diesem Gefecht */
   foe: FoeModId[];
-  /** Angekündigte Gebiete der nächsten Randwelle */
+  /** Zeitplan der Ereignisse (fehlt in alten Spielständen) */
+  termine?: Termin[];
+  /** Runde, in der zuletzt eine Welle angekündigt wurde */
+  welleIn?: number;
+  /** Bisherige Besitzer der Landepunkte, damit Wellen nicht immer denselben treffen */
+  welleAn?: number[];
+  /** Mission Region: so viele Ereignisse trafen schon die Zielregion */
+  zielEreignisse?: number;
+  /** Angekündigter Landepunkt der nächsten Randwelle (höchstens einer, in alten Spielständen mehrere) */
   waves: number[];
-  /** Angekündigte Angriffe, höchstens einer je Gegner (fehlt in alten Spielständen) */
+  /** Angekündigter Marsch des Bosses (fehlt in alten Spielständen; früher auch Angriffe der Fraktionen) */
   plans: Plan[];
   /** Unruhe in eigenen Gebieten: Gebiet und verbleibende Runden */
   unrest: Unrest[];
@@ -437,6 +460,8 @@ export interface Battle {
   rerolls: number;
   /** Hinterhalt bereit (true) oder aktiv gegen ein Paar "a-d" */
   ambush: boolean | string;
+  /** Angeheuerte Söldner: im ganzen Gefecht und in dieser Runde (fehlt in alten Spielständen) */
+  soeldner?: { n: number; runde: number };
   /** Fraktion, die wegen Waffenruhe einen Zug aussetzt */
   truce: number;
   /** Geschütztes Gebiet (Sturmrufer) und Runde, bis zu der es gilt */

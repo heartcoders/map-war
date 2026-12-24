@@ -1,123 +1,149 @@
 import { describe, expect, test } from 'bun:test';
-import { NEUTRAL_NAME } from '../src/run/data.ts';
-import { hauptstadtVerloren, liste, rueckschau, rundenOhneAngriff, staerkerGeworden, ungenutzteArmeen, verpassteGebiete } from '../src/run/rueckschau.ts';
+import { HORDE_NAME, NEUTRAL_NAME } from '../src/run/data.ts';
+import { akkusativ, guteWehr, hauptstadtVerloren, liste, rueckschau, staerkerGeworden, ungenutzteArmeen, verlauf, verpassteGebiete } from '../src/run/rueckschau.ts';
 import type { Outcome, RepEv, RepHead, Report } from '../src/run/types.ts';
 
 /**
- * Kleiner Bericht: sechs Gebiete in einer Reihe, 0 = Osador (Hauptstadt).
- * Spieler: 0 Du, 1 Haus Vorrn, 2 Freie Lande. Je Runde Besitzer und Armeen, die letzte Zeile ist der Endstand.
+ * Kleiner Bericht: Gebiete in einer Reihe (oder mit eigenen Nachbarn), 0 ist die Hauptstadt.
+ * Spieler: 0 Du, 1 Haus Vorrn, 2 Freie Lande, 3 Grenzhorden. zuege: Stand nach jedem deiner Züge, dann der Endstand.
+ * Ereignisse mit p = 0 und k „angriff“ liegen vor dem Zugende ihrer Runde, Wellen und Unruhe vor dem der nächsten.
  */
-const NAMEN = ['Osador', 'Calond', 'Belond', 'Valan', 'Ralwyn', 'Wenan'];
+const NAMEN = ['Osador', 'Calond', 'Belond', 'Valan', 'Ralwyn', 'Wenan', 'Silia', 'Belwyn'];
 type Zeile = [number[], number[]];
-function bericht(o: { stand: Zeile[]; ziel?: RepHead['ziel']; ev?: RepEv[]; ausgang?: Outcome; nachbarn?: number[][]; hauptstadt?: number }): Report {
-  const nb = o.nachbarn ?? NAMEN.map((_, i) => [i - 1, i + 1].filter((x) => x >= 0 && x < NAMEN.length)), end = o.stand[o.stand.length - 1]!;
-  const stand = o.stand.slice(0, -1).map(([besitzer, armeen], i): RepEv => ({ r: i + 1, p: -1, k: 'stand', m: '', d: { besitzer, armeen } }));
+function bericht(o: { zuege: Zeile[]; ende?: Zeile; ziel?: RepHead['ziel']; ev?: RepEv[]; ausgang?: Outcome; nachbarn?: number[][]; hauptstadt?: number; namen?: string[]; n?: number }): Report {
+  const namen = (o.namen ?? NAMEN).slice(0, o.zuege[0]![0].length), nb = o.nachbarn ?? namen.map((_, i) => [i - 1, i + 1].filter((x) => x >= 0 && x < namen.length)), end = o.ende ?? o.zuege[o.zuege.length - 1]!;
+  const ev = o.ev ?? [], vor = (e: RepEv) => (e.k === 'angriff' && e.p === 0) || e.k === 'welle' || e.k === 'unruhe';
   return {
     head: {
-      n: 1, len: 20, hauptstadt: o.hauptstadt ?? 0, spieler: ['Du', 'Haus Vorrn', NEUTRAL_NAME], werte: { beweglichkeit: 2 }, ziel: o.ziel ?? { id: 'landnahme', anzahl: 4 },
-      gebiete: NAMEN.map((name, id) => ({ id, name, region: 0, gelaende: 'flach', kueste: false, nachbarn: nb[id]! })),
+      n: o.n ?? 4, len: 20, hauptstadt: o.hauptstadt ?? 0, spieler: ['Du', 'Haus Vorrn', NEUTRAL_NAME, HORDE_NAME], werte: { beweglichkeit: 2 }, ziel: o.ziel ?? { id: 'landnahme', anzahl: 4 },
+      gebiete: namen.map((name, id) => ({ id, name, region: 0, gelaende: 'flach', kueste: false, nachbarn: nb[id]! })),
     } as unknown as RepHead,
-    ev: [...stand, ...(o.ev ?? [])],
-    end: { runde: stand.length, ausgang: o.ausgang ?? 'teil', besitzer: end[0], armeen: end[1] } as unknown as Report['end'],
+    ev: [...o.zuege.flatMap(([besitzer, armeen], i): RepEv[] => [
+      ...ev.filter((e) => e.r === i + 1 && vor(e)),
+      { r: i + 1, p: 0, k: 'zugende', m: '', d: { besitzer, armeen } },
+      ...ev.filter((e) => e.r === i + 1 && !vor(e)),
+    ]), ...ev.filter((e) => e.r > o.zuege.length)],
+    end: { runde: o.zuege.length, ausgang: o.ausgang ?? 'teil', besitzer: end[0], armeen: end[1] } as unknown as Report['end'],
   };
 }
 const mal = (n: number, z: Zeile): Zeile[] => Array.from({ length: n }, () => z);
 const angriff = (r: number, a: number, d: number, p = 0, vorher = [5, 2]): RepEv => ({ r, p, k: 'angriff', m: '', d: { a, d, vorher } });
+const erobert = (r: number, a: number, d: number): RepEv => ({ r, p: 1, k: 'erobert', m: '', d: { a, d, von: 0 } });
+const welle = (r: number, t: number): RepEv => ({ r, p: 0, k: 'welle', m: 'Welle 9 · überrannt', d: { t, groesse: 9, vorher: 1 } });
+const aufstand = (r: number, t: number): RepEv => ({ r, p: 0, k: 'unruhe', m: '', d: { t, armeen: 0 } });
 
 describe('Rückschau: einzelne Beobachtungen', () => {
-  test('Aufzählung von Namen', () => {
+  test('Aufzählung und Namen im 4. Fall', () => {
     expect([liste([]), liste(['A']), liste(['A', 'B']), liste(['A', 'B', 'C'])]).toEqual(['', 'A', 'A und B', 'A, B und C']);
+    expect(['Die Sturmmark', 'Der Salzbund', 'Haus Vorrn'].map(akkusativ)).toEqual(['die Sturmmark', 'den Salzbund', 'Haus Vorrn']);
   });
 
-  test('Hauptstadt verloren: Angreifer, Herkunft und Ankündigung', () => {
-    const lage: Zeile = [[0, 1, 1, 2, 2, 2], [3, 9, 2, 2, 2, 2]], plan: RepEv = { r: 2, p: 1, k: 'ankuendigung', m: '', d: { a: 1, d: 0, groesse: 8 } }, fall: RepEv = { r: 3, p: 1, k: 'erobert', m: '', d: { a: 1, d: 0, von: 0 } };
-    const o = { stand: [...mal(3, lage), [[1, 1, 1, 2, 2, 2], [6, 1, 2, 2, 2, 2]] as Zeile], ausgang: 'niederlage' as const };
-    const b = hauptstadtVerloren(bericht({ ...o, ev: [plan, fall] }))!;
-    expect(b.m).toBe('Deine Hauptstadt Osador fiel in Runde 3. Angreifer: Haus Vorrn aus Calond, angekündigt in Runde 2 mit 8 Armeen.');
+  test('Hauptstadt verloren: an wen, von wo und was nach deinem Zug dort stand', () => {
+    const lage: Zeile = [[0, 1, 1, 2, 2, 2], [3, 9, 2, 2, 2, 2]], o = { zuege: mal(3, lage), ende: [[1, 1, 1, 2, 2, 2], [6, 1, 2, 2, 2, 2]] as Zeile, ausgang: 'niederlage' as const };
+    const b = hauptstadtVerloren(bericht({ ...o, ev: [erobert(3, 1, 0)] }))!;
+    expect(b.m).toBe('Deine Hauptstadt Osador fiel in Runde 3 an Haus Vorrn aus Calond. Nach deinem Zug standen dort 3 Armeen, in Calond 9.');
     expect(b.t).toEqual([0, 1]);
-    // Die letzte Ansage galt einem anderen Ziel
-    expect(hauptstadtVerloren(bericht({ ...o, ev: [{ ...plan, d: { a: 1, d: 4, groesse: 8 } }, fall] }))!.m).toEndWith('ohne Ankündigung.');
-    expect(hauptstadtVerloren(bericht({ stand: mal(4, lage), ausgang: 'niederlage' }))).toBeNull();
+    expect(hauptstadtVerloren(bericht({ zuege: mal(4, lage), ausgang: 'niederlage' }))).toBeNull();
   });
 
-  test('schwache Freie Lande nebenan, nie angegriffen, obwohl Land fehlte', () => {
-    // Calond und Belond gehören dir, Valan grenzt an; Ralwyn grenzt nicht an
-    const lage: Zeile = [[0, 0, 0, 2, 2, 2], [3, 1, 2, 2, 2, 2]], b = verpassteGebiete(bericht({ stand: mal(6, lage) }))!;
-    expect(b.m).toBe('Valan grenzte an dein Land und hatte bis zum Ende nur 2 Armeen.');
-    expect(b.t).toEqual([3]);
-    // Zwei Nachbarn
-    const stern = [[1, 2, 3, 4], [0], [0], [0], [0], []];
-    expect(verpassteGebiete(bericht({ stand: mal(6, [[0, 0, 0, 2, 2, 2], [3, 1, 2, 2, 1, 2]]), nachbarn: stern }))!.m).toBe('Ralwyn und Valan grenzten an dein Land und hatten bis zum Ende höchstens 2 Armeen.');
-    // Angegriffen, zu stark, zu kurz oder Ziel erreicht: keine Beobachtung
-    expect(verpassteGebiete(bericht({ stand: mal(6, lage), ev: [angriff(2, 2, 3)] }))).toBeNull();
-    expect(verpassteGebiete(bericht({ stand: mal(6, [lage[0], [3, 1, 2, 5, 2, 2]]) }))).toBeNull();
-    expect(verpassteGebiete(bericht({ stand: mal(3, lage) }))).toBeNull();
-    expect(verpassteGebiete(bericht({ stand: mal(6, lage), ziel: { id: 'landnahme', anzahl: 3 } }))).toBeNull();
+  test('Ziel erreicht und wieder verloren: nennt Stand und Ursachen', () => {
+    const voll: Zeile = [[0, 0, 0, 0, 1, 1], [3, 1, 1, 1, 5, 5]], ende: Zeile = [[0, 0, 3, 1, 1, 1], [3, 1, 4, 3, 5, 5]], o = { zuege: [voll, ende], ende };
+    expect(verlauf(bericht({ ...o, ev: [welle(2, 2), erobert(2, 4, 3)] }))!.m).toBe('Nach Runde 1 hattest du 4 von 4 Gebieten. Danach gingen 1 an Wellen verloren und 1 an Haus Vorrn.');
+    // Fast erreicht zählt auch, weit weg nicht; ohne Verluste danach gibt es nichts zu erklären
+    expect(verlauf(bericht({ ...o, ziel: { id: 'landnahme', anzahl: 5 }, ev: [welle(2, 2)] }))!.m).toBe('Nach Runde 1 hattest du 4 von 5 Gebieten. Danach ging 1 an Wellen verloren.');
+    expect(verlauf(bericht({ ...o, ziel: { id: 'landnahme', anzahl: 6 }, ev: [welle(2, 2)] }))).toBeNull();
+    expect(verlauf(bericht(o))).toBeNull();
     // Mission Region: nur Zielgebiete zählen
-    expect(verpassteGebiete(bericht({ stand: mal(6, lage), ziel: { id: 'region', gebiete: [4, 5] } }))).toBeNull();
-    expect(verpassteGebiete(bericht({ stand: mal(6, lage), ziel: { id: 'region', gebiete: [2, 3] } }))!.t).toEqual([3]);
+    expect(verlauf(bericht({ ...o, ziel: { id: 'region', gebiete: [2, 1] }, ev: [welle(2, 2), erobert(2, 4, 3)] }))!.m).toBe('Nach Runde 1 hattest du 2 von 2 Zielgebieten. Danach ging 1 an Wellen verloren.');
   });
 
-  test('Runden ohne Angriff, obwohl der Mission Land fehlte', () => {
-    const lage: Zeile = [[0, 0, 1, 1, 2, 2], [3, 3, 5, 5, 2, 2]], b = rundenOhneAngriff(bericht({ stand: mal(6, lage), ev: [angriff(2, 1, 2), angriff(2, 1, 2), angriff(5, 1, 2), angriff(3, 2, 1, 1)] }))!;
-    expect(b.m).toBe('Du hast in 3 von 5 Runden nicht angegriffen.');
-    expect(rundenOhneAngriff(bericht({ stand: mal(6, lage), ev: [1, 2, 3, 4].map((r) => angriff(r, 1, 2)) }))).toBeNull();
-    // Halten braucht kein Land
-    expect(rundenOhneAngriff(bericht({ stand: mal(6, lage), ziel: { id: 'halten' } }))).toBeNull();
+  test('verpasstes Gebiet nur, wenn genug Armeen frei waren', () => {
+    // Belond (2) grenzt an Valan (3); links daneben eigenes Land
+    const z = (belond: number, valan: number, feind = 2): Zeile => [[0, 0, 0, 2, 2, feind], [3, 1, belond, valan, 2, 2]], b = verpassteGebiete(bericht({ zuege: mal(4, z(6, 2)) }))!;
+    expect(b.m).toBe('In Belond standen 6 Armeen ohne starken Feind nebenan. Valan daneben hatte nur 2.');
+    expect(b.t).toEqual([2, 3]);
+    // Zu wenige Armeen, angegriffen oder Ziel erreicht: keine Beobachtung
+    expect(verpassteGebiete(bericht({ zuege: mal(4, z(3, 2)) }))).toBeNull();
+    expect(verpassteGebiete(bericht({ zuege: mal(4, z(6, 2)), ev: [angriff(2, 2, 3)] }))).toBeNull();
+    expect(verpassteGebiete(bericht({ zuege: mal(4, z(6, 2)), ziel: { id: 'landnahme', anzahl: 3 } }))).toBeNull();
+    // Mission Region: nur Zielgebiete zählen
+    expect(verpassteGebiete(bericht({ zuege: mal(4, z(6, 2)), ziel: { id: 'region', gebiete: [4, 5] } }))).toBeNull();
+    expect(verpassteGebiete(bericht({ zuege: mal(4, z(6, 2)), ziel: { id: 'region', gebiete: [2, 3] } }))!.t).toEqual([2, 3]);
+  });
+
+  test('sichtbarer Feind nebenan bindet Armeen, Grenzhorden und Freie Lande nicht', () => {
+    // Belond grenzt an Valan (frei, 2) und Ralwyn; dort steht erst Haus Vorrn, dann die Horde
+    const nachbarn = [[1], [0, 2], [1, 3, 4], [2], [2]], z = (wer: number): Zeile => [[0, 0, 0, 2, wer], [3, 1, 6, 2, 9]];
+    expect(verpassteGebiete(bericht({ zuege: mal(3, z(1)), nachbarn }))).toBeNull();
+    expect(verpassteGebiete(bericht({ zuege: mal(3, z(3)), nachbarn }))!.t).toEqual([2, 3]);
+    // Viel mehr Armeen als nötig: sagt, wie viele frei waren
+    expect(verpassteGebiete(bericht({ zuege: mal(3, [[0, 0, 0, 2, 1], [3, 1, 12, 2, 9]]), nachbarn }))!.m).toBe('In Belond standen 12 Armeen, 4 davon frei. Valan daneben hatte nur 2.');
   });
 
   test('Zielgebiet war früh schwach und wurde viel stärker', () => {
-    const o = [0, 0, 0, 0, 0, 1], ziel = { id: 'region' as const, gebiete: [4, 5] }, z = (a: number): Zeile => [o, [3, 1, 1, 1, 2, a]];
-    const b = staerkerGeworden(bericht({ stand: [z(3), z(8), z(8), z(8)], ziel }))!;
-    expect(b.m).toBe('Wenan hatte in Runde 1 nur 3 Armeen, ab Runde 2 waren es 8.');
+    const o = [0, 0, 0, 0, 0, 1], ziel = { id: 'region' as const, gebiete: [4, 5] }, z = (a: number, mein = 9): Zeile => [o, [3, 1, 1, 1, mein, a]];
+    const b = staerkerGeworden(bericht({ zuege: [z(3), z(8), z(8)], ziel }))!;
+    expect(b.m).toBe('Wenan hatte nach deinem Zug in Runde 1 nur 3 Armeen, danach waren es 8.');
     expect(b.t).toEqual([5]);
-    expect(staerkerGeworden(bericht({ stand: [z(2), z(3), z(9), z(11)], ziel }))!.m).toBe('Wenan hatte in Runde 2 nur 3 Armeen, ab Runde 3 waren es mindestens 9.');
-    // Wieder schwächer geworden, kaum gewachsen oder in der schwachen Runde angegriffen
-    expect(staerkerGeworden(bericht({ stand: [z(3), z(8), z(2), z(3)], ziel }))).toBeNull();
-    expect(staerkerGeworden(bericht({ stand: [z(3), z(5), z(5), z(5)], ziel }))).toBeNull();
-    expect(staerkerGeworden(bericht({ stand: [z(3), z(8), z(8), z(8)], ziel, ev: [angriff(1, 4, 5)] }))).toBeNull();
+    // Damals zu wenige freie Armeen, wieder schwächer geworden oder in der schwachen Runde angegriffen
+    expect(staerkerGeworden(bericht({ zuege: [z(3, 2), z(8, 2), z(8, 2)], ziel }))).toBeNull();
+    expect(staerkerGeworden(bericht({ zuege: [z(3), z(8), z(2)], ziel }))).toBeNull();
+    expect(staerkerGeworden(bericht({ zuege: [z(3), z(8), z(8)], ziel, ev: [angriff(1, 4, 5)] }))).toBeNull();
   });
 
-  test('ungenutzte Armeen im Hinterland, während die Grenze fiel', () => {
-    // Hauptstadt ist Ralwyn, Calond liegt im Hinterland, Belond grenzt an Haus Vorrn
-    const nachbarn = [[1], [0, 2], [1, 3, 4], [2], [2], []], vor: Zeile = [[0, 0, 0, 1, 0, 2], [1, 7, 2, 6, 3, 2]], nach: Zeile = [[0, 0, 1, 1, 0, 2], [1, 7, 3, 1, 3, 2]];
-    const fall: RepEv[] = [angriff(2, 3, 2, 1, [6, 3]), { r: 2, p: 1, k: 'erobert', m: '', d: { a: 3, d: 2, von: 0 } }];
-    const o = { stand: [vor, vor, nach, nach], nachbarn, hauptstadt: 4, ziel: { id: 'halten' as const } };
-    const b = ungenutzteArmeen(bericht({ ...o, ev: fall }))!;
-    expect(b.m).toBe('In Runde 2 standen 7 Armeen in Calond ohne feindlichen Nachbarn. Belond fiel mit 3 Armeen in derselben Runde.');
-    expect(b.t).toEqual([1, 2]);
-    // Fällt an die Welle zu Beginn von Runde 3
-    const welle: RepEv = { r: 3, p: 0, k: 'welle', m: '', d: { t: 2, groesse: 6, vorher: 2 } };
-    expect(ungenutzteArmeen(bericht({ ...o, ev: [welle] }))!.m).toEndWith('Belond fiel mit 2 Armeen an die nächste Welle.');
-    // Nichts verloren, oder die Armeen wurden verlegt
+  test('ungenutzte Armeen, auch in der Hauptstadt, während ein Gebiet in der Nähe fiel', () => {
+    // Osador ist die Hauptstadt ohne Feind nebenan, Belond grenzt an Haus Vorrn
+    const vor: Zeile = [[0, 0, 0, 1], [8, 1, 2, 6]], nach: Zeile = [[0, 0, 1, 1], [8, 1, 3, 1]], o = { zuege: [vor, vor, nach], ziel: { id: 'halten' as const } };
+    const b = ungenutzteArmeen(bericht({ ...o, ev: [erobert(2, 3, 2)] }))!;
+    expect(b.m).toBe('In Runde 2 standen in Osador 8 Armeen ohne starken Feind nebenan. Belond fiel mit 2 Armeen in derselben Runde.');
+    expect(b.t).toEqual([0, 2]);
+    expect(ungenutzteArmeen(bericht({ ...o, ev: [welle(3, 2)] }))!.m).toEndWith('Belond fiel mit 2 Armeen an die nächste Welle.');
     expect(ungenutzteArmeen(bericht(o))).toBeNull();
-    expect(ungenutzteArmeen(bericht({ ...o, stand: [vor, vor, [nach[0], [1, 1, 3, 1, 3, 2]], nach], ev: fall }))).toBeNull();
+  });
+
+  test('gute Verteidigung der Hauptstadt', () => {
+    const z: Zeile = [[0, 0, 1, 2], [4, 1, 9, 2]], b = guteWehr(bericht({ zuege: mal(3, z), nachbarn: [[1, 2], [0], [0], [2]], ev: [angriff(2, 2, 0, 1, [10, 6]), angriff(2, 2, 0, 1, [8, 5])] }))!;
+    expect(b.m).toBe('Gut verteidigt: Osador hielt in Runde 2 9 Armeen aus Belond stand, der Feldzug geht weiter.');
+    expect(guteWehr(bericht({ zuege: mal(3, z) }))).toBeNull();
   });
 });
 
 describe('Rückschau: Auswahl', () => {
-  // Valan ist schwach und grenzt an, Wenan nicht; in keiner Runde wird angegriffen
-  const lage: Zeile = [[0, 0, 0, 2, 2, 2], [3, 1, 2, 2, 2, 2]];
-
-  test('höchstens zwei, das Gewichtigere zuerst', () => {
-    // Ein Gebiet fehlt: Valan hätte die Lücke geschlossen
-    expect(rueckschau(bericht({ stand: mal(6, lage) })).map((b) => b.art)).toEqual(['verpasst', 'passiv']);
-    // Viele fehlen: ein einzelnes Gebiet erklärt weniger als fünf Runden ohne Angriff
-    expect(rueckschau(bericht({ stand: mal(6, lage), ziel: { id: 'landnahme', anzahl: 6 } })).map((b) => b.art)).toEqual(['passiv', 'verpasst']);
+  test('Gefecht 4: Ziel erreicht, dann an Wellen und Unruhe verloren', () => {
+    // Stern um Osador; nach Runde 1 gehören dir 6 von 6, danach gehen 4 an Wellen und 1 an Unruhe
+    const nachbarn = [[1, 2, 3, 4, 5], [0], [0], [0], [0], [0]], voll: Zeile = [[0, 0, 0, 0, 0, 0], [4, 1, 1, 1, 1, 1]], halb: Zeile = [[0, 3, 3, 0, 0, 0], [4, 5, 5, 1, 1, 1]], ende: Zeile = [[0, 3, 3, 3, 3, 2], [4, 5, 5, 6, 6, 2]];
+    const L = rueckschau(bericht({ zuege: [voll, halb, ende], nachbarn, ziel: { id: 'landnahme', anzahl: 6 }, ev: [welle(2, 1), welle(2, 2), welle(3, 3), welle(3, 4), aufstand(3, 5)] }));
+    expect(L[0]!.m).toBe('Nach Runde 1 hattest du 6 von 6 Gebieten. Danach gingen 4 an Wellen verloren und 1 an Unruhe.');
+    expect(L[0]!.t).toEqual([1, 2, 3, 4, 5]);
+    expect(L.length).toBeLessThanOrEqual(2);
   });
 
-  test('ohne klare Beobachtung und nach einem Sieg bleibt sie leer', () => {
-    expect(rueckschau(bericht({ stand: mal(6, lage), ziel: { id: 'halten' } }))).toEqual([]);
-    expect(rueckschau(bericht({ stand: mal(6, lage), ausgang: 'sieg' }))).toEqual([]);
-    const R = bericht({ stand: mal(6, [[0, 0, 0, 1, 2, 2], [3, 1, 2, 6, 2, 2]]), ev: [1, 2, 3, 4, 5].map((r) => angriff(r, 2, 3)) });
+  test('Elitegefecht 5: 8 ungenutzte Armeen in der Hauptstadt neben Silia, eine Beobachtung statt zwei', () => {
+    // 7 = Belwyn (Hauptstadt), 6 = Silia (Haus Vorrn, 3 Armeen); Wenan fiel, während die 8 Armeen standen
+    const nachbarn = [[1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 7], [7], [5, 6]], z: Zeile = [[2, 2, 2, 2, 1, 0, 1, 0], [2, 2, 2, 2, 6, 2, 3, 8]], ende: Zeile = [[2, 2, 2, 2, 1, 1, 1, 0], [2, 2, 2, 2, 3, 2, 3, 8]];
+    const L = rueckschau(bericht({ zuege: [z, z, ende], hauptstadt: 7, n: 5, nachbarn, ziel: { id: 'landnahme', anzahl: 7 }, ausgang: 'niederlage', ev: [erobert(2, 4, 5)] }));
+    expect(L.map((b) => b.m)).toEqual(['In Belwyn standen 8 Armeen ohne starken Feind nebenan. Silia daneben hatte nur 3.']);
+    expect(L[0]!.t).toEqual([7, 6]);
+  });
+
+  test('nichts erklärt das Ergebnis: leer, auch kein Lob allein; nach einem Sieg immer leer', () => {
+    const z: Zeile = [[0, 0, 0, 1, 2, 2], [3, 1, 2, 6, 2, 2]], R = bericht({ zuege: mal(5, z), ev: [angriff(2, 3, 0, 1, [7, 3])] });
     expect(rueckschau(R)).toEqual([]);
-    // Alte Logs ohne Endstand und ohne Ziel
+    expect(rueckschau(bericht({ zuege: mal(4, [[0, 0, 0, 2, 2, 2], [3, 1, 6, 2, 2, 2]]), ausgang: 'sieg' }))).toEqual([]);
+    // Alte Logs ohne Endstand, ohne Ziel und ohne Stand nach deinem Zug
+    R.ev = R.ev.filter((e) => e.k !== 'zugende');
+    expect(rueckschau(R)).toEqual([]);
     delete R.end!.besitzer;
     delete R.head.ziel;
     expect(rueckschau(R)).toEqual([]);
   });
 
-  test('sagt nie, dass ein anderer Zug gewonnen hätte', () => {
-    for (const b of rueckschau(bericht({ stand: mal(6, lage) }))) expect(b.m).not.toMatch(/hätte|wäre|gewonnen|Fehler|leider/);
+  test('Lob steht neben einer Erklärung; nirgends steht, dass ein anderer Zug gewonnen hätte', () => {
+    const L = rueckschau(bericht({ zuege: mal(4, [[0, 0, 0, 2, 2, 2], [3, 1, 6, 2, 2, 2]]), ev: [angriff(2, 1, 0, 1, [7, 3])] }));
+    expect(L.map((b) => b.art)).toEqual(['verpasst', 'wehr']);
+    for (const b of L) {
+      expect(b.m).not.toMatch(/hätte |wäre|gewonnen|Fehler|leider|nicht angegriffen/);
+      expect(b.m.split('. ').length).toBeLessThanOrEqual(2);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { lsGet, lsSet } from '../util.ts';
-import { PROFIL_NAMES, UNLOCKS, ZIELE_MAX, buildingOf, isBoss, isElite, merkmalOf, relicOf, volkOf } from './data.ts';
-import type { Battle, Lohn, MerkmalId, Outcome, Profil, ProfilKey, Run, Unlock } from './types.ts';
+import { PROFIL_NAMES, UNLOCKS, ZIELE_MAX, isBoss, isElite } from './data.ts';
+import type { Battle, Lohn, Outcome, Profil, ProfilKey, Run, Unlock } from './types.ts';
 
 /* ---------- Profil: Lebenszeit-Werte und Freischaltungen, unabhängig vom laufenden Run ---------- */
 
@@ -10,7 +10,7 @@ export const DEFEKT_KEY = 'kk-profil-defekt';
 const VERSION = 1;
 const KEYS = Object.keys(PROFIL_NAMES) as ProfilKey[];
 
-export const neuesProfil = (): Profil => ({ v: VERSION, werte: Object.fromEntries(KEYS.map((k) => [k, 0])) as Record<ProfilKey, number>, frei: [], zuletzt: '' });
+export const neuesProfil = (): Profil => ({ v: VERSION, werte: Object.fromEntries(KEYS.map((k) => [k, 0])) as Record<ProfilKey, number>, frei: [], hinweise: [], zuletzt: '' });
 
 /** Profil aus gespeichertem Text lesen; fehlende oder unsinnige Felder bekommen Standardwerte. null, wenn es kein Profil ist. */
 export function leseProfil(text: string): Profil | null {
@@ -27,6 +27,7 @@ export function leseProfil(text: string): Profil | null {
     if (Number.isFinite(v) && v > 0) p.werte[k] = Math.floor(v);
   }
   if (Array.isArray(o.frei)) p.frei = [...new Set(o.frei.filter((x) => typeof x === 'string'))];
+  if (Array.isArray(o.hinweise)) p.hinweise = [...new Set(o.hinweise.filter((x) => typeof x === 'string'))];
   if (typeof o.zuletzt === 'string') p.zuletzt = o.zuletzt;
   return p;
 }
@@ -50,6 +51,15 @@ const sichern = () => cur && lsSet(PROFIL_KEY, JSON.stringify(cur));
 /** Profil ersetzen (Tests und Simulation); null lädt beim nächsten Zugriff neu. */
 export const setProfil = (p: Profil | null) => (cur = p);
 
+/** Einmaliger Hinweis: true beim ersten Mal, danach nie wieder. */
+export function ersterHinweis(id: string): boolean {
+  const p = profil();
+  if (p.hinweise.includes(id)) return false;
+  p.hinweise.push(id);
+  sichern();
+  return true;
+}
+
 /* ---------- Freischaltungen ---------- */
 
 export const lohnKey = (l: Lohn) => `${l.art}:${l.id}`;
@@ -59,11 +69,11 @@ export const istFrei = (art: Lohn['art'], id: string, p = profil()) => !unlockOf
 /** Profil, in dem alles freigeschaltet ist (Simulation) */
 export const allesFrei = (): Profil => ({ ...neuesProfil(), frei: UNLOCKS.flatMap((u) => u.lohn.map(lohnKey)) });
 
-export const lohnName = (key: string) => {
+/** „art:id“ aus dem Profil in seine Teile zerlegen */
+export const lohnVon = (key: string): Lohn => {
   const [art, id] = key.split(':') as [Lohn['art'], string];
-  return art === 'relic' ? relicOf(id).name : art === 'building' ? buildingOf(id).name : art === 'merkmal' ? merkmalOf(id as MerkmalId)!.name : volkOf(id as Run['volk']).name;
+  return { art, id };
 };
-export const LOHN_ARTEN: Record<Lohn['art'], string> = { relic: 'Relikt', building: 'Bau', volk: 'Volk', merkmal: 'Merkmal' };
 
 /** Erfüllte Bedingungen freischalten; gibt zurück, was neu ist. */
 export function pruefen(p: Profil): string[] {

@@ -3,9 +3,10 @@ import { PCOL } from '../look.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
-import { ME, announceBoss, announcePlan, attackable, bossMove, isFaction, takePlan, worthIt } from '../run/battle.ts';
+import { ME, announceBoss, attackable, belagert, bossMove, inGrace, isFaction, worthIt } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
-import { AI_CAPITAL_BIAS } from '../run/data.ts';
+import { relicTier } from '../run/run.ts';
+import { AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_ZIEL_STREUUNG, SIEGE_LUST } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -22,6 +23,8 @@ function regWant(e: number, p: number) {
  * am größten ist; Gebiete neben deiner Hauptstadt haben Vorrang. -1, wenn es keine Grenze zu dir gibt.
  */
 export const aiFront = (p: number) => frontPick(p).t;
+/** Belagerung: die Hauptstadt zieht alle Fraktionen noch stärker an */
+const siegeLust = () => (belagert() ? SIEGE_LUST : 0);
 /** Durchbruchsgebiet mit Ziel und Wertung */
 function frontPick(p: number) {
   const G = S.G!, P = S.P!, B = G.battle;
@@ -30,7 +33,7 @@ function frontPick(p: number) {
   for (const t of terrOf(p))
     for (const e of P.adj[t]!) {
       if (G.owner[e] !== ME) continue;
-      const s = G.armies[t]! - G.armies[e]! + (P.adj[B.capital]!.includes(t) ? AI_CAPITAL_BIAS : 0) + Math.random() * 0.3;
+      const s = G.armies[t]! - G.armies[e]! + (P.adj[B.capital]!.includes(t) ? AI_CAPITAL_BIAS + siegeLust() : 0) + Math.random() * 0.3;
       if (s > bs) {
         bs = s;
         best = t;
@@ -61,42 +64,39 @@ export function aiReinforceTarget(p: number) {
   return best;
 }
 
-/** Bester Angriff. Im Kronenfeldzug greifen Fraktionen dich nur mit Ansage an (planPick); hold ist ihr Durchbruchsstapel, der dafür stehen bleibt. */
-export function aiAttackPick(p: number, hold = -1): [number, number] | null {
-  const G = S.G!, P = S.P!, fac = isFaction(p);
-  let best: [number, number] | null = null, bs = -1e9;
+/** Lohnende Angriffe von p, der beste zuerst. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
+export function attackTargets(p: number) {
+  const G = S.G!, P = S.P!, fac = isFaction(p), out: { a: number; d: number; s: number }[] = [];
   for (const t of terrOf(p)) {
-    if (G.armies[t]! < 2 || t === hold) continue;
+    if (G.armies[t]! < 2) continue;
     for (const e of P.adj[t]!) {
-      if (G.owner[e] === p || (fac && G.owner[e] === ME) || !attackable(e)) continue;
-      const a = G.armies[t]! - 1, d = G.armies[e]!, ratio = a / d;
+      if (G.owner[e] === p || (fac && inGrace(e)) || !attackable(e)) continue;
+      const a = G.armies[t]! - 1, d = G.armies[e]!;
       if (!worthIt(a, d)) continue;
-      const s = ratio + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0);
-      if (s > bs) {
-        bs = s;
-        best = [t, e];
-      }
+      out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) });
     }
   }
-  if (best && G.battle) rep('ki', `${who(p)} wählt Angriff ${P.T[best[0]]!.name} → ${P.T[best[1]]!.name}, Wert ${dec(bs)}`, p, { a: best[0], d: best[1], wert: bs });
-  return best;
+  return out.sort((x, y) => y.s - x.s);
 }
 
-/** Kronenfeldzug: Ziel, das Fraktion p für ihren nächsten Zug ansagt, oder null, wenn kein Stapel stark genug ist. */
-export function planPick(p: number): [number, number] | null {
-  const G = S.G!, P = S.P!;
-  let best: [number, number] | null = null, bs = -1e9;
-  for (const t of terrOf(p))
-    for (const e of P.adj[t]!) {
-      const a = G.armies[t]! - 1, d = G.armies[e]!;
-      if (G.owner[e] !== ME || a < 1 || !worthIt(a, d)) continue;
-      const s = a / d + regWant(e, p) * 2;
-      if (s > bs) {
-        bs = s;
-        best = [t, e];
-      }
-    }
-  return best;
+/** Relikt „Späher“: die k wahrscheinlichsten Ziele jeder Fraktion beim jetzigen Stand; leer ohne Relikt und während ihrer Züge. */
+export function spaeherZiele(): { p: number; from: number; to: number }[] {
+  const G = S.G, B = G?.battle, k = B && S.run ? relicTier(S.run, 'kundschafter') : 0;
+  if (!G || !B || !k || G.over || G.cur !== ME || G.turn > B.limit) return [];
+  return G.players.flatMap((_, p) => {
+    if (!isFaction(p) || B.truce === p) return [];
+    const seen = new Set<number>();
+    return attackTargets(p).filter((x) => !seen.has(x.d) && seen.size < k && seen.add(x.d)).map((x) => ({ p, from: x.a, to: x.d }));
+  });
+}
+
+/** Bester Angriff; Fraktionen im Kronenfeldzug wählen zufällig unter ähnlich guten Zielen, damit man sie nicht genau ausrechnen kann. */
+export function aiAttackPick(p: number, r: () => number = Math.random): [number, number] | null {
+  const P = S.P!, L = attackTargets(p);
+  if (!L.length) return null;
+  const nah = isFaction(p) ? L.filter((x) => x.s >= L[0]!.s * (1 - AI_ZIEL_STREUUNG)) : L, m = nah.length > 1 && isFaction(p) ? nah[(r() * nah.length) | 0]! : L[0]!;
+  if (S.G!.battle) rep('ki', `${who(p)} wählt Angriff ${P.T[m.a]!.name} → ${P.T[m.d]!.name}, Wert ${dec(m.s)}`, p, { a: m.a, d: m.d, wert: m.s });
+  return [m.a, m.d];
 }
 
 export function aiFortify(p: number) {
@@ -173,6 +173,7 @@ export async function aiTurn() {
       return ok();
     }
     if (!attackable(mv[1])) return false;
+    if (fac && G.owner[mv[1]] === ME) log(`${pl.name} greift ${P.T[mv[1]]!.name} mit ${G.armies[mv[0]]! - 1} Armeen an`, false);
     while (G.armies[mv[0]]! > 1 && !won) {
       won = await animRoll(mv[0], mv[1], i < 3 ? Math.round(ms * 0.9) : Math.round(ms * 0.45));
       i++;
@@ -194,21 +195,23 @@ export async function aiTurn() {
     await zz(ms);
     return ok();
   };
-  if (G.phase === 'reinforce' && fac) {
-    // Zuerst der Angriff, der in der letzten Runde angesagt wurde
-    const mv = takePlan(p);
-    if (mv) {
-      G.phase = 'attack';
-      await strike(mv);
-      if (!ok()) return;
-      G.phase = 'reinforce';
+  /** Angreifen, solange es sich lohnt; false, wenn die Partie dabei endet oder abgebrochen wird. */
+  const attacks = async () => {
+    for (let it = 0; it < (boss ? 1 : 60); it++) {
+      const mv = boss ? bossMove() : aiAttackPick(p);
+      if (!mv || !(await strike(mv))) break;
     }
+    return ok();
+  };
+  // Fraktionen greifen zuerst an und verstärken danach: jeder Angriff kommt aus einem Stapel, den du in deinem Zug gesehen hast
+  if (fac && G.phase !== 'fortify') {
+    G.phase = 'attack';
+    if (!(await attacks())) return;
+    G.phase = 'reinforce';
   }
-  let hold = -1;
-  if (G.phase === 'reinforce' || (fac && G.left > 0)) {
+  if (G.phase === 'reinforce') {
     while (findSet(pl.cards) && (pl.cards.length >= 4 || Math.random() < 0.5)) trade(p);
     const t = aiReinforceTarget(p);
-    if (fac) hold = P.adj[t]!.some((e) => G.owner[e] === ME) ? t : -1;
     bus.follow(t);
     rec({ type: 'rein', t, n: G.left });
     bus.fx({ type: 'txt', t, tx: '+' + G.left, col: PCOL[p]!, dur: 1300 });
@@ -218,30 +221,19 @@ export async function aiTurn() {
     log(`${pl.name} verstärkt ${P.T[t]!.name} (+${G.left})`, false);
     G.left = 0;
     G.sel = t;
-    G.phase = 'attack';
+    G.phase = fac ? 'fortify' : 'attack';
     redraw();
     bus.dock();
     await zz(ms * 1.5);
     if (!ok()) return;
   }
   if (G.phase === 'attack') {
-    for (let it = 0; it < (boss ? 1 : 60); it++) {
-      const mv = boss ? bossMove() : aiAttackPick(p, hold);
-      if (!mv) break;
-      if (!(await strike(mv))) {
-        if (!ok()) return;
-        break;
-      }
-    }
+    if (!(await attacks())) return;
     G.phase = 'fortify';
   }
   if (G.phase === 'fortify') {
     if (!boss) aiFortify(p);
     if (boss) announceBoss();
-    else if (fac) {
-      const mv = planPick(p);
-      if (mv) announcePlan(p, mv[0], mv[1]);
-    }
     redraw();
     bus.dock();
     await zz(ms);
