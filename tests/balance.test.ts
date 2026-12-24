@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { ME, defBoni, modRoll, nextWaveSize, onBeginTurn, resolve, startBattle, welleChance } from '../src/run/battle.ts';
-import { BEWEG_ERSATZ_HEER, DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
+import { aiAttackPick, attackTargets } from '../src/game/ai.ts';
+import { ME, defBoni, modRoll, nextWaveSize, onBeginTurn, resolve, siegChance, startBattle, welleChance } from '../src/run/battle.ts';
+import { AI_ANGRIFF_AB, BEWEG_ERSATZ_HEER, DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
 import { halteChance } from '../src/run/ereignisse.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
 import { chooseVolk, defHinweis, eff, hakenText, landGold, newRun } from '../src/run/run.ts';
@@ -131,6 +132,65 @@ describe('C4: Nachteile kosten immer etwas', () => {
     run.relics.push({ id: 'stiefel', tier: 1, paid: 0 });
     expect(eff(run).beweglichkeit).toBe(1);
     expect(eff(run).heer).toBe(vor.heer - 2);
+  });
+});
+
+describe('C5: Fraktionen urteilen nach echter Siegchance', () => {
+  /** Nur zwei Gebiete zählen: ein Stapel der Fraktion neben deiner Hauptstadt */
+  function duell(volk: VolkId, stapel: number, wehr: number, vert = 0) {
+    const x = gefecht(volk), { run, G, B, a } = x, d = S.P!.adj[a]!.find((v) => G.owner[v] !== ME)!;
+    run.stats.verteidigung = vert;
+    G.turn = 3;
+    B.terrain[a] = 'flach';
+    for (const t of alive()) {
+      if (t !== a) G.owner[t] = 1;
+      G.armies[t] = 1;
+    }
+    G.armies[a] = wehr;
+    G.armies[d] = stapel;
+    return { ...x, d };
+  }
+
+  test('kein Angriff, wo sie nicht gewinnen kann, auch bei Überzahl', () => {
+    // 7 gegen 5 mit voller Verteidigung: nach Köpfen lohnend, mit Würfeln nicht
+    const { a, d } = duell('stein', 8, 5, 5);
+    expect(siegChance(d, a)).toBeLessThan(AI_ANGRIFF_AB);
+    expect(attackTargets(1)).toEqual([]);
+    expect(aiAttackPick(1)).toBeNull();
+  });
+
+  test('sie greift ab 55 % an und achtet auf Verteidigung und Würfelzahl', () => {
+    for (const [volk, vert] of [['land', 0], ['stein', 2], ['asche', 0]] as [VolkId, number][])
+      for (let n = 2; n < 20; n++) {
+        const { a, d } = duell(volk, n, 4, vert), p = siegChance(d, a);
+        expect(attackTargets(1).some((x) => x.d === a)).toBe(p >= AI_ANGRIFF_AB);
+      }
+  }, 60000);
+
+  test('die Chance stimmt mit ausgewürfelten Kämpfen überein', () => {
+    const { G, a, d } = duell('stein', 9, 4, 1), r = rng(4), soll = siegChance(d, a), w = (n: number) => Array.from({ length: n }, () => 1 + ((r() * 6) | 0)).sort((x, y) => y - x);
+    let siege = 0;
+    const N = 3000;
+    for (let i = 0; i < N; i++) {
+      let x = 9, y = 4;
+      while (x > 1 && y > 0) {
+        G.armies[d] = x;
+        G.armies[a] = y;
+        const o = modRoll(d, a, resolve(w(Math.min(3, x - 1)), w(Math.min(2, y))));
+        x -= o.la;
+        y -= o.ld;
+      }
+      if (y <= 0) siege++;
+    }
+    expect(Math.abs(siege / N - soll)).toBeLessThan(0.03);
+  });
+
+  test('schnell genug fürs Handy: alle Angriffe mit großen Stapeln unter 50 ms', () => {
+    const { G } = duell('stein', 60, 60, 3);
+    for (const t of alive()) G.armies[t] = 30 + t;
+    const t0 = performance.now();
+    attackTargets(1);
+    expect(performance.now() - t0).toBeLessThan(50);
   });
 });
 

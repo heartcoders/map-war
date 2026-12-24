@@ -3,10 +3,11 @@ import { PCOL } from '../look.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
-import { ME, announceBoss, attackable, belagert, bossMove, inGrace, isFaction, worthIt } from '../run/battle.ts';
+import { ME, announceBoss, attackable, belagert, bossMove, inGrace, isFaction, siegChance, worthIt } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
+import { prozent } from '../run/ereignisse.ts';
 import { relicTier } from '../run/run.ts';
-import { AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_ZIEL_STREUUNG, SIEGE_LUST } from '../run/data.ts';
+import { AI_ABBRUCH_UNTER, AI_ANGRIFF_AB, AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_ZIEL_STREUUNG, SIEGE_LUST } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -64,7 +65,7 @@ export function aiReinforceTarget(p: number) {
   return best;
 }
 
-/** Lohnende Angriffe von p, der beste zuerst. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
+/** Lohnende Angriffe von p, der beste zuerst. Fraktionen urteilen nach der echten Siegchance; lohnt sich nichts, sammeln sie Armeen. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
 export function attackTargets(p: number) {
   const G = S.G!, P = S.P!, fac = isFaction(p), out: { a: number; d: number; s: number }[] = [];
   for (const t of terrOf(p)) {
@@ -72,7 +73,7 @@ export function attackTargets(p: number) {
     for (const e of P.adj[t]!) {
       if (G.owner[e] === p || (fac && inGrace(e)) || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!;
-      if (!worthIt(a, d)) continue;
+      if (fac ? siegChance(t, e) < AI_ANGRIFF_AB : !worthIt(a, d)) continue;
       out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) });
     }
   }
@@ -95,7 +96,7 @@ export function aiAttackPick(p: number, r: () => number = Math.random): [number,
   const P = S.P!, L = attackTargets(p);
   if (!L.length) return null;
   const nah = isFaction(p) ? L.filter((x) => x.s >= L[0]!.s * (1 - AI_ZIEL_STREUUNG)) : L, m = nah.length > 1 && isFaction(p) ? nah[(r() * nah.length) | 0]! : L[0]!;
-  if (S.G!.battle) rep('ki', `${who(p)} wählt Angriff ${P.T[m.a]!.name} → ${P.T[m.d]!.name}, Wert ${dec(m.s)}`, p, { a: m.a, d: m.d, wert: m.s });
+  if (S.G!.battle) rep('ki', `${who(p)} wählt Angriff ${P.T[m.a]!.name} → ${P.T[m.d]!.name}, Wert ${dec(m.s)}${isFaction(p) ? `, Chance ${prozent(siegChance(m.a, m.d))}` : ''}`, p, { a: m.a, d: m.d, wert: m.s });
   return [m.a, m.d];
 }
 
@@ -181,7 +182,7 @@ export async function aiTurn() {
       if (!ok()) return false;
       if (won || G.over) break;
       await zz(i < 3 ? ms * 0.4 : ms * 0.15);
-      if (!boss && G.armies[mv[0]]! < 3 && G.armies[mv[1]]! >= G.armies[mv[0]]!) break;
+      if (fac ? siegChance(mv[0], mv[1]) < AI_ABBRUCH_UNTER : !boss && G.armies[mv[0]]! < 3 && G.armies[mv[1]]! >= G.armies[mv[0]]!) break;
     }
     bus.hideDice(won ? 1400 : 2000);
     if (won && G.move) {

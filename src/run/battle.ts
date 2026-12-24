@@ -271,7 +271,7 @@ export function rundenInfo(): string[] {
   ];
 }
 
-/** Reichen a angreifende Armeen für einen vernünftigen Angriff auf d Verteidiger? */
+/** Reichen a angreifende Armeen für einen vernünftigen Angriff auf d Verteidiger? Faustregel der freien Partie und der Rückschau, Fraktionen rechnen mit siegChance. */
 export const worthIt = (a: number, d: number) => a / d >= 1.3 || (a >= 3 && a / d >= 1.05);
 
 /** Schonrunde: gehört t dir und ist in dieser Runde noch vor Angriffen sicher? */
@@ -934,6 +934,18 @@ const wellenWurf = (t: number) => {
   const wert = [0, 1, 2].map((w) => defBoni(t, w).dB);
   return (ad: number[], dd: number[]) => resolve(ad, bump(dd, wert[dd.length]!));
 };
+
+/**
+ * Echte Chance, dass a mit allen Armeen bis auf eine d erobert, wenn bis zum Ende gewürfelt wird: Würfelzahl und Boni wie im Kampf.
+ * Die Karte „Hinterhalt“ bleibt außen vor, sonst wüssten die Fraktionen von deiner Falle.
+ */
+export function siegChance(a: number, d: number): number {
+  const G = S.G!, x = G.armies[a]! - 1, n = G.armies[d]!, dn = defDice(d), k = kampfBoni(a, d), wert = [0, 1, 2].map((w) => defBoni(d, w).dB), key = `s${x},${n},${dn},${k.aB},${k.top},${k.all},${k.tie},${wert}`;
+  if (x < 1) return 0;
+  let v = CHANCE.get(key);
+  if (v === undefined) CHANCE.set(key, (v = 1 - halteChance(x, n, dn, (ad, dd) => resolve(addAll(addTop(bump(ad, k.aB), k.top), k.all), bump(dd, wert[dd.length]!), k.tie))));
+  return v;
+}
 
 const CHANCE = new Map<string, number>();
 /** Chance, dass n Armeen auf t die angekündigte Welle abwehren, nach den Regeln von landWave */
