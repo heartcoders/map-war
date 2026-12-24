@@ -10,7 +10,7 @@ import {
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, defHinweis, defMax, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, defHinweis, defMax, hakenText, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { ART_NAMES, detailInfo } from '../run/info.ts';
 import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
@@ -180,7 +180,7 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
   }
   if (o.kind === 'relic') {
     const r = relicOf(o.id), have = S.run?.relics.find((x) => x.id === o.id), t = have ? Math.min(RELIC_MAX_TIER, have.tier + 1) : 1, x = relicText(o.id, t);
-    return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: x.haken };
+    return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: S.run ? hakenText(S.run, o.id, t) : x.haken };
   }
   if (o.kind === 'building') {
     const b = buildingOf(o.id);
@@ -305,7 +305,7 @@ export function openArmy() {
         ? run.relics.map(
             (r, i) => html`<div class="gen">
               <button class="linkb" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, openArmy))}><b>${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small></b></button>
-              <span class="mute">${relicText(r.id, r.tier).text}${relicText(r.id, r.tier).haken ? `, ${relicText(r.id, r.tier).haken}` : ''}</span>
+              <span class="mute">${relicText(r.id, r.tier).text}${hakenText(run, r.id, r.tier) ? `, ${hakenText(run, r.id, r.tier)}` : ''}</span>
               ${run.stage === 'shop'
                 ? html`<button class="chip" @click=${act(() => {
                     sellRelic(run, i);

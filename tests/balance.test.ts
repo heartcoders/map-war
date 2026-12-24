@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { ME, defBoni, modRoll, nextWaveSize, onBeginTurn, resolve, startBattle, welleChance } from '../src/run/battle.ts';
-import { DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
+import { BEWEG_ERSATZ_HEER, DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
 import { halteChance } from '../src/run/ereignisse.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
-import { chooseVolk, defHinweis, eff, landGold, newRun } from '../src/run/run.ts';
+import { chooseVolk, defHinweis, eff, hakenText, landGold, newRun } from '../src/run/run.ts';
 import type { MerkmalId, VolkId } from '../src/run/types.ts';
 import { S, alive } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -106,6 +106,31 @@ describe('C3: Gold im Gefecht', () => {
       expect(B.pay!.hold).toBe(OCCUPY_MAX);
       expect(B.earned).toBe(OCCUPY_MAX);
     }
+  });
+});
+
+describe('C4: Nachteile kosten immer etwas', () => {
+  test('Schwere Rüstung kostet Heeresgröße, wenn die Beweglichkeit schon 1 ist', () => {
+    const { run } = gefecht('stein'), vor = eff(run);
+    expect(vor.beweglichkeit).toBe(1);
+    for (const t of [1, 2, 3]) {
+      run.relics = [{ id: 'ruestung', tier: t, paid: 0 }];
+      const e = eff(run);
+      expect([e.beweglichkeit, e.heer]).toEqual([1, Math.max(3, vor.heer - BEWEG_ERSATZ_HEER * t)]);
+      expect(hakenText(run, 'ruestung', t)).toStartWith(`−${vor.heer - e.heer} Heeresgröße`);
+    }
+  });
+  test('wer Beweglichkeit hat, verliert erst sie', () => {
+    const { run } = gefecht('land'), vor = eff(run);
+    run.relics = [{ id: 'ruestung', tier: 1, paid: 0 }];
+    expect([eff(run).beweglichkeit, eff(run).heer]).toEqual([vor.beweglichkeit - 1, vor.heer]);
+    expect(hakenText(run, 'ruestung', 1)).toBe('−1 Beweglichkeit');
+    run.relics[0]!.tier = 3;
+    expect([eff(run).beweglichkeit, eff(run).heer]).toEqual([1, vor.heer - 2 * BEWEG_ERSATZ_HEER]);
+    // Stiefel fangen den Verlust auf
+    run.relics.push({ id: 'stiefel', tier: 1, paid: 0 });
+    expect(eff(run).beweglichkeit).toBe(1);
+    expect(eff(run).heer).toBe(vor.heer - 2);
   });
 });
 

@@ -278,6 +278,9 @@ export const HELDENLIED_CAP = [5, 8, 12] as const;
 /** Todesmut: Nachteil Heeresgröße */
 export const TODESMUT_HEER = -2;
 
+/** Schwere Rüstung: Jeder Punkt Beweglichkeit, der sich nicht mehr abziehen lässt, kostet stattdessen so viel Heeresgröße */
+export const BEWEG_ERSATZ_HEER = 2;
+
 export const RELICS: RelicDef[] = [
   { id: 'trommel', name: 'Kriegstrommel', rarity: 0, text: '+1 Nachschub', mods: { stats: { nachschub: 1 } } },
   { id: 'rekruten', name: 'Rekrutenliste', rarity: 0, text: '+3 Heeresgröße', mods: { stats: { heer: 3 } } },

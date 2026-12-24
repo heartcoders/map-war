@@ -1,7 +1,7 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BUILDINGS, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
-  actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, volkOf,
+  BEWEG_ERSATZ_HEER, BUILDINGS, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N,
+  actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
 import { previewRegion } from './mapgen.ts';
@@ -197,7 +197,9 @@ export function eff(run: Run): Eff {
   }
   e.rerolls += Math.floor(Math.max(0, e.glueck) / 3);
   e.nachschub = Math.max(1, Math.round(e.nachschub * mul.nach * (volkOf(run.volk).nachMul ?? 1)));
-  e.heer = Math.max(3, Math.round(e.heer * mul.heer));
+  // Schwere Rüstung kostet immer etwas: Was die Beweglichkeit nicht mehr hergibt, geht von der Heeresgröße ab
+  const ersatz = Math.min(relicTier(run, 'ruestung'), Math.max(0, 1 - e.beweglichkeit));
+  e.heer = Math.max(3, Math.round(e.heer * mul.heer) - BEWEG_ERSATZ_HEER * ersatz);
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
   e.lootBase = Math.max(0, e.lootBase);
@@ -244,6 +246,13 @@ export function defHinweis(run: Run, o: { kind: OfferKind | 'promo'; id: string 
   }
   const max = defMax(run);
   return nach > vor && vor >= max ? `Mehr Verteidigung bringt dir nichts: Du hast ${vor}, höchstens ${max} wirken` : '';
+}
+
+/** Nachteil eines Relikts auf Stufe t, wie er diesen Run wirklich trifft */
+export function hakenText(run: Run, id: string, t: number): string | undefined {
+  if (id !== 'ruestung') return relicText(id, t).haken;
+  const ohne = run.relics.filter((x) => x.id !== id), a = eff({ ...run, relics: ohne }), b = eff({ ...run, relics: [...ohne, { id, tier: t, paid: 0 }] }), bew = a.beweglichkeit - b.beweglichkeit, heer = a.heer - b.heer;
+  return [bew ? `−${bew} Beweglichkeit` : '', heer ? `−${heer} Heeresgröße, weil deine Beweglichkeit nicht unter 1 fällt` : ''].filter(Boolean).join(', ');
 }
 
 /** Gold für gehaltene Gebiete am Gefechtsende. */
