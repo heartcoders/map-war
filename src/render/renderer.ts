@@ -370,7 +370,7 @@ function regionNames(Sx: (t: number) => [number, number], MK: number) {
   });
 }
 
-/** Kronenfeldzug: Pfeile der angekündigten Angriffe in der Farbe des Angreifers, unter den Armee-Abzeichen. */
+/** Kronenfeldzug: Pfeil des angekündigten Bossmarschs in seiner Farbe, unter den Armee-Abzeichen. */
 function planArrows(Sx: (t: number) => [number, number]) {
   const G = S.G!;
   for (const pl of G.battle!.plans) {
@@ -442,7 +442,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
       const [lx, ly] = label(tx, x + 6 * MK, below(u.t, y), MK, '#f2c14e', 14 * MK);
       torch(lx - 8 * MK, ly - 4 * MK, MK, k);
     }
-  // Angekündigte Angriffe: Beschriftung in der Mitte des Pfeils (siehe planArrows)
+  // Angekündigter Bossmarsch: Beschriftung in der Mitte des Pfeils (siehe planArrows)
   if (!G.over)
     for (const pl of B.plans) {
       const to = planTarget(pl);

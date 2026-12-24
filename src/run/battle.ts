@@ -257,37 +257,28 @@ export function explainMark(t: number) {
   if (i) bus.info(t, i);
 }
 
-/* ---------- Angekündigte Angriffe ---------- */
-
 /** Reichen a angreifende Armeen für einen vernünftigen Angriff auf d Verteidiger? */
 export const worthIt = (a: number, d: number) => a / d >= 1.3 || (a >= 3 && a / d >= 1.05);
-
-/** Armeen, mit denen der Plan gerade angreifen würde (eine bleibt zurück) */
-export const planSize = (pl: Plan) => S.G!.armies[pl.from]! - 1;
-
-/**
- * Ziel, das der Plan gerade treffen würde: das angekündigte oder, wenn es nicht mehr dir gehört oder geschützt ist,
- * das beste andere neben dem Stapel, nie die Hauptstadt. -1, wenn der Angriff entfällt.
- */
-export function planTarget(pl: Plan): number {
-  const b = B()!, G = S.G!, a = planSize(pl);
-  if (G.owner[pl.from] !== pl.p || a < 1) return -1;
-  if (pl.p === b.boss || (G.owner[pl.to] === ME && attackable(pl.to))) return pl.to;
-  const alt = S.P!.adj[pl.from]!.filter((t) => G.owner[t] === ME && t !== b.capital && attackable(t) && worthIt(a, G.armies[t]!));
-  return alt.length ? alt.reduce((x, y) => (G.armies[y]! < G.armies[x]! ? y : x)) : -1;
-}
 
 /** Schonrunde: gehört t dir und ist in dieser Runde noch vor Angriffen sicher? */
 export const inGrace = (t: number) => S.G!.owner[t] === ME && S.G!.turn <= (t === B()!.capital ? CAPITAL_GRACE_ROUNDS : LAND_GRACE_ROUNDS);
 
-/** Den angekündigten Angriff von p abholen; danach ist der Plan verbraucht. */
+/* ---------- Angekündigter Marsch des Bosses ---------- */
+
+/** Armeen, mit denen der Boss gerade ziehen würde (eine bleibt zurück) */
+export const planSize = (pl: Plan) => S.G!.armies[pl.from]! - 1;
+
+/** Ziel des angekündigten Marschs; -1, wenn er entfällt, weil der Stapel nicht mehr dort steht. */
+export const planTarget = (pl: Plan) => (S.G!.owner[pl.from] === pl.p && planSize(pl) >= 1 ? pl.to : -1);
+
+/** Den angekündigten Marsch von p abholen; danach ist der Plan verbraucht. */
 export function takePlan(p: number): [number, number] | null {
   const b = B()!, pl = b.plans.find((x) => x.p === p), to = pl ? planTarget(pl) : -1;
   b.plans = b.plans.filter((x) => x.p !== p);
   return pl && to >= 0 && !inGrace(to) ? [pl.from, to] : null;
 }
 
-/** Angriff von p für seinen nächsten Zug ankündigen (nicht in der letzten Runde). */
+/** Marsch von p für seinen nächsten Zug ankündigen (nicht in der letzten Runde). */
 export function announcePlan(p: number, from: number, to: number) {
   const b = B()!, G = S.G!, T = S.P!.T;
   b.plans = b.plans.filter((x) => x.p !== p);
@@ -297,6 +288,12 @@ export function announcePlan(p: number, from: number, to: number) {
   log(`${shortName(p)}: ${hit ? 'Angriff' : 'Marsch'} ${pl.n} → ${T[to]!.name}${to === b.capital ? ' (Hauptstadt)' : ''}`, false);
   rep('ankuendigung', `${who(p)} kündigt an: ${T[from]!.name} → ${T[to]!.name} (${who(G.owner[to]!)} ${G.armies[to]}) mit ${pl.n} Armeen`, p, { a: from, d: to, groesse: pl.n });
   if (hit) bus.fx({ type: 'ring', t: to, col: '#ff6b5b', dur: 1600 });
+}
+
+/** Alte Spielstände: angekündigte Angriffe der Fraktionen verfallen, nur der Boss sagt seinen Marsch noch an. */
+export function dropPlans() {
+  const b = B();
+  if (b) b.plans = (b.plans || []).filter((x) => x.p === b.boss);
 }
 
 /** Name eines Spielers ohne Artikel, z. B. „Sturmmark“ */

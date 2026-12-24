@@ -382,7 +382,7 @@ export interface Report {
   end?: RepEnd;
 }
 
-/** Angekündigter Angriff: Spieler p greift in seinem nächsten Zug von from aus to an */
+/** Angekündigter Marsch des Bosses: Spieler p zieht in seinem nächsten Zug von from nach to */
 export interface Plan {
   p: number;
   from: number;
@@ -413,7 +413,7 @@ export interface Battle {
   foe: FoeModId[];
   /** Angekündigte Gebiete der nächsten Randwelle */
   waves: number[];
-  /** Angekündigte Angriffe, höchstens einer je Gegner (fehlt in alten Spielständen) */
+  /** Angekündigter Marsch des Bosses (fehlt in alten Spielständen; früher auch Angriffe der Fraktionen) */
   plans: Plan[];
   /** Unruhe in eigenen Gebieten: Gebiet und verbleibende Runden */
   unrest: Unrest[];

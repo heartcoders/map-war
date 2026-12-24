@@ -95,6 +95,10 @@ export const BOSS_BASE = 20;
 export const BOSS_PER_N = 2;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
 export const AI_CAPITAL_BIAS = 4;
+/** Angreifen: Zuschlag auf die Wertung deiner Hauptstadt, wenn der Angriff sich lohnt (Wertung = Übermacht als Verhältnis plus Regionswert) */
+export const AI_CAPITAL_LUST = 2;
+/** Angreifen: Fraktionen wählen zufällig unter Zielen, die höchstens diesen Anteil schlechter sind als das beste */
+export const AI_ZIEL_STREUUNG = 0.25;
 /** Schonrunde: so viele Runden lang greift niemand deine Hauptstadt an */
 export const CAPITAL_GRACE_ROUNDS = 1;
 /** Schonrunde für deine übrigen Gebiete (Wellen landen ohnehin erst zu Beginn von Runde 2) */
