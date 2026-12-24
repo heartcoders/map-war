@@ -314,6 +314,8 @@ export interface Run {
   orders: string[];
   missions: MissionOffer[];
   mission: MissionOffer | null;
+  /** In welchem Gefecht jede Mission zuletzt angeboten wurde (fehlt in alten Spielständen) */
+  angebote?: Partial<Record<MissionId, number>>;
   promo: PromoOption[];
   shop: Offer[];
   rerolls: number;

@@ -3,11 +3,11 @@ import { aiVerteilung, attackTargets, garnison } from '../src/game/ai.ts';
 import { applyMove, conquer, endTurn, fortify, gTap, terrOf } from '../src/game/rules.ts';
 import { vorschau } from '../src/run/aufstellung.ts';
 import { ME, announceWaves, defBoni, ergaenzeGefecht, finishBattle, isFaction, markInfo, missionDone, missionProgress, onBeginTurn, onRound, rundenInfo, soeldnerPreis, startBattle, zugLimit } from '../src/run/battle.ts';
-import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, isElite } from '../src/run/data.ts';
+import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, isBoss, isElite } from '../src/run/data.ts';
 import { distFrom, karten } from '../src/run/mapgen.ts';
 import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison } from '../src/run/missionen.ts';
 import { reportFile, reportText } from '../src/run/report.ts';
-import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionLohn, newRun, settle, waehleGeneral } from '../src/run/run.ts';
+import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionLohn, newRun, prepareBattle, rollMissions, settle, waehleGeneral } from '../src/run/run.ts';
 import type { MissionId, Run } from '../src/run/types.ts';
 import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -474,6 +474,83 @@ describe('Schlüsselorte', () => {
     const wert = () => attackTargets(2).find((x) => x.a === a && x.d === t)!.s, mit = wert();
     G.battle!.erfuellt = 1;
     expect(mit).toBeGreaterThan(wert());
+  });
+});
+
+describe('Auswahl der Missionen', () => {
+  /** Alle Angebote eines Runs, Gefecht für Gefecht, wie leaveShop sie würfelt */
+  const angebote = (seed: number) => {
+    const run = runFuer(1, seed), r = rng(seed * 31), out: { n: number; ids: MissionId[] }[] = [];
+    run.angebote = {};
+    for (run.n = 1; run.n <= run.length; run.n++) {
+      prepareBattle(run, r);
+      out.push({ n: run.n, ids: run.missions.map((m) => m.id) });
+    }
+    return out;
+  };
+  const RUNS = [1, 2, 3, 4, 5, 6, 7, 8].map(angebote);
+
+  test('immer eine ruhige und eine gewagte aus dem Pool des Gefechts, vor einem Boss keine', () => {
+    for (const L of RUNS) for (const { n, ids } of L) {
+      if (isBoss(n, 20)) {
+        expect(ids).toEqual([]);
+        continue;
+      }
+      expect(ids.map((id) => MISSION_STIL[id as 'halten'])).toEqual(['ruhig', 'gewagt']);
+      for (const id of ids) expect(n).toBeGreaterThanOrEqual(MISSION_AB[id as 'halten']);
+      if (n < 3) for (const id of ids) expect(['halten', 'landnahme', 'region', 'schluessel']).toContain(id);
+      if (n < 6) expect(ids).not.toContain('karawane');
+    }
+  });
+
+  test('nichts wiederholt sich im nächsten Gefecht, außer es gibt keine andere', () => {
+    for (const [i, L] of RUNS.entries()) {
+      const wahl = L.filter((x) => x.ids.length);
+      wahl.slice(1).forEach((x, k) => {
+        for (const id of x.ids.filter((y) => wahl[k]!.ids.includes(y))) {
+          const run = runFuer(x.n, i + 1), andere = (Object.keys(MISSION_STIL) as (keyof typeof MISSION_STIL)[]).filter((y) => y !== id && MISSION_STIL[y] === MISSION_STIL[id as 'halten'] && MISSION_AB[y] <= x.n);
+          expect(andere.filter((y) => missionAngebot(run, y))).toEqual([]);
+        }
+      });
+    }
+  });
+
+  test('jede Mission, die fünfmal hintereinander möglich ist, wird dabei mindestens einmal angeboten', () => {
+    for (const [i, L] of RUNS.entries()) {
+      const wahl = L.filter((x) => x.ids.length);
+      for (let k = 0; k + 5 <= wahl.length; k++) for (const id of Object.keys(MISSION_STIL) as (keyof typeof MISSION_STIL)[]) {
+        const F = wahl.slice(k, k + 5);
+        if (F[0]!.n < MISSION_AB[id] || F.some((x) => x.ids.includes(id))) continue;
+        expect(F.every((x) => missionAngebot(runFuer(x.n, i + 1), id))).toBe(false);
+      }
+    }
+  });
+
+  test('was auf der Karte nicht geht, wird nicht angeboten', () => {
+    let fehlt = 0;
+    for (let seed = 1; seed <= 40 && !fehlt; seed++) {
+      const run = runFuer(6, seed);
+      if (missionAngebot(run, 'karawane')) continue;
+      fehlt++;
+      run.angebote = { landnahme: 5, region: 4, sturm: 3, blitz: 2 };
+      expect(rollMissions(run, rng(1))[1]!.id).toBe('blitz');
+    }
+    expect(fehlt).toBe(1);
+  }, 30000);
+
+  test('alte Spielstände: Angebote bleiben, das Gedächtnis kommt aus dem Verlauf', () => {
+    const run = runFuer(4);
+    run.missions = [{ id: 'landnahme', target: 6 }, { id: 'halten' }];
+    run.history = [1, 2, 3].map((n) => ({ n, outcome: 'sieg', gold: 5, mission: n === 3 ? 'region' : 'halten' }));
+    delete run.angebote;
+    const alt = migrateRun(JSON.parse(JSON.stringify(run)) as Run);
+    expect(alt.missions).toEqual(run.missions);
+    expect(alt.angebote).toEqual({ halten: 4, region: 3, landnahme: 4 });
+    // Danach kommt, was noch nie dran war
+    alt.n = 5;
+    const L = rollMissions(alt, rng(2)).map((m) => m.id);
+    expect(L[0]).toBe('schluessel');
+    expect(['sturm', 'blitz']).toContain(L[1]!);
   });
 });
 

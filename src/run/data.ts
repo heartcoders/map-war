@@ -457,6 +457,11 @@ export const SCHLUESSEL_ABSTAND = 2;
 export const SCHLUESSEL_LUST = 1.5;
 export const SCHLUESSEL_GARNISON = 3;
 
+/** Spielweise der Missionen: Jedes Angebot nennt eine ruhige und eine gewagte */
+export const MISSION_STIL: Record<Exclude<MissionId, 'boss'>, 'ruhig' | 'gewagt'> = { halten: 'ruhig', schluessel: 'ruhig', landnahme: 'gewagt', region: 'gewagt', sturm: 'gewagt', blitz: 'gewagt', karawane: 'gewagt' };
+/** Ab diesem Gefecht kann eine Mission angeboten werden */
+export const MISSION_AB: Record<Exclude<MissionId, 'boss'>, number> = { halten: 1, schluessel: 1, landnahme: 1, region: 1, sturm: 3, blitz: 3, karawane: 6 };
+
 /** Missionen, deren Belohnung kein festes Gold ist */
 export const OHNE_GOLD: readonly MissionId[] = ['sturm', 'karawane', 'schluessel'];
 

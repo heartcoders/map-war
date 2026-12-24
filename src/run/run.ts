@@ -1,13 +1,13 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
+  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
-import { karawaneGold } from './missionen.ts';
+import { karawaneGold, missionAngebot } from './missionen.ts';
 import { previewRegion } from './mapgen.ts';
 import { istFrei } from './profil.ts';
-import type { Battle, BattleResult, BossId, FoeModId, GenClass, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedBuilding, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
+import type { Battle, BattleResult, BossId, FoeModId, GenClass, MissionId, MissionOffer, Mods, Offer, OfferKind, Outcome, OwnedBuilding, OwnedRelic, Paar, PromoOption, Rarity, Run, StatKey, Stats, VolkId } from './types.ts';
 
 /* ---------- Kronenfeldzug: Ablauf eines Runs (ohne DOM) ---------- */
 
@@ -60,6 +60,12 @@ export function migrateRun(run: Run, b?: Pick<Battle, 'place' | 'razed'>) {
   legeBautenZusammen(run, b);
   run.logs = run.logs || [];
   run.neu = run.neu || [];
+  // Was früher angeboten wurde, steht nur für die gewählten Missionen fest
+  if (!run.angebote) {
+    run.angebote = {};
+    for (const h of run.history) if (h.mission && h.mission !== 'boss') run.angebote[h.mission] = h.n;
+    if (run.stage === 'mission' || run.stage === 'battle') merkeAngebot(run);
+  }
   // Früher eine Liste von Ids mit Doppelten: gleiche Relikte werden zu einer höheren Stufe zusammengelegt
   const old = run.relics as (OwnedRelic | string)[];
   if (old.some((x) => typeof x === 'string')) {
@@ -120,8 +126,14 @@ export const bossOf = (run: Run, act = actOf(run.n, run.length)): BossId => run.
 export function prepareBattle(run: Run, r: Rnd = Math.random) {
   rollBosses(run, r);
   run.missions = rollMissions(run, r);
+  merkeAngebot(run);
   run.mission = run.missions.length ? null : defaultMission(run);
   run.foe = rollFoe(run.n, r);
+}
+
+/** Festhalten, was vor Gefecht run.n angeboten wurde */
+function merkeAngebot(run: Run) {
+  for (const m of run.missions) (run.angebote ??= {})[m.id] = run.n;
 }
 
 /** Gegner-Boni: ab Gefecht 11 einer, ab Gefecht 15 zwei. */
@@ -134,11 +146,22 @@ export function rollFoe(n: number, r: Rnd = Math.random): FoeModId[] {
 
 export const landTarget = (n: number) => 6 + Math.floor(n / 5);
 
-/** Zwei Missionen zur Wahl; vor einem Boss gibt es keine Wahl. */
+/**
+ * Zwei Missionen zur Wahl, erst eine ruhige, dann eine gewagte; vor einem Boss gibt es keine Wahl. Nur was auf der Karte des Gefechts geht.
+ * Es kommt immer die, die am längsten nicht angeboten wurde, bei Gleichstand entscheidet der Zufall. Von einem Gefecht zum nächsten wiederholt sich
+ * deshalb nichts, solange es eine andere gibt, und jede Mission kommt in fünf Gefechten mit Wahl mindestens einmal dran.
+ */
 export function rollMissions(run: Run, r: Rnd = Math.random): MissionOffer[] {
   if (isBoss(run.n, run.length)) return [];
-  const ids = shuffle<MissionOffer['id']>(['halten', 'landnahme', 'region'], r).slice(0, 2);
-  return ids.map((id): MissionOffer => (id === 'landnahme' ? { id, target: landTarget(run.n) } : id === 'region' ? { id, region: previewRegion(run) } : { id })).map((m) => ({ ...m, kronen: kronen(run, m) }));
+  const zuletzt = (id: MissionId) => run.angebote?.[id] ?? 0, ids = Object.keys(MISSION_STIL) as (keyof typeof MISSION_STIL)[];
+  return (['ruhig', 'gewagt'] as const).flatMap((stil) => {
+    const L = shuffle(ids.filter((id) => MISSION_STIL[id] === stil && run.n >= MISSION_AB[id]), r).sort((a, b) => zuletzt(a) - zuletzt(b));
+    for (const id of L) {
+      const m = missionAngebot(run, id);
+      if (m) return [{ ...m, kronen: kronen(run, m) }];
+    }
+    return [];
+  });
 }
 
 /** Mission ohne Wahl: vor dem Boss dessen Pflichtmission, sonst Belagerung. */
