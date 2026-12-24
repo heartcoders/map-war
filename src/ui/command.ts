@@ -155,7 +155,7 @@ export class KkPhase extends DockedElement {
     const G = S.G!, w = winner(), who = G.players[w >= 0 ? w : G.cur]!, B = G.battle;
     this.style.setProperty('--pc', playerColor(w >= 0 ? w : G.cur));
     return html`<small>${who.name}</small><b>${WORD[G.phase]}</b>${B
-        ? html`<em>Zug ${Math.min(G.turn, B.limit)}/${B.limit} · ${B.region >= 0 ? html`<button class="goal" @click=${this.showGoal}>${missionProgress()}</button>` : missionProgress()}</em>`
+        ? html`<em>${B.limit ? `Zug ${Math.min(G.turn, B.limit)}/${B.limit}` : `Runde ${G.turn}`} · ${B.region >= 0 ? html`<button class="goal" @click=${this.showGoal}>${missionProgress()}</button>` : missionProgress()}</em>`
         : ''}`;
   }
   protected override updated() {

@@ -3,7 +3,8 @@ import { PCOL } from '../look.ts';
 import { S, opt, regMembers } from '../state.ts';
 import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
-import { ME, announceBoss, attackable, belagert, bossMove, inGrace, isFaction, siegChance, worthIt } from '../run/battle.ts';
+import { announceBoss, bleibt, bossMove, istThron } from '../run/boss.ts';
+import { ME, attackable, belagert, inGrace, isFaction, siegChance, worthIt, zugLimit } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
 import { prozent } from '../run/ereignisse.ts';
 import { relicTier } from '../run/run.ts';
@@ -65,13 +66,13 @@ export function aiReinforceTarget(p: number) {
   return best;
 }
 
-/** Lohnende Angriffe von p, der beste zuerst. Fraktionen urteilen nach der echten Siegchance; lohnt sich nichts, sammeln sie Armeen. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
+/** Lohnende Angriffe von p, der beste zuerst. Fraktionen urteilen nach der echten Siegchance; lohnt sich nichts, sammeln sie Armeen. Der Thron eines Bosses gehört dir: ihn greifen sie nie an. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
 export function attackTargets(p: number) {
   const G = S.G!, P = S.P!, fac = isFaction(p), out: { a: number; d: number; s: number }[] = [];
   for (const t of terrOf(p)) {
     if (G.armies[t]! < 2) continue;
     for (const e of P.adj[t]!) {
-      if (G.owner[e] === p || (fac && inGrace(e)) || !attackable(e)) continue;
+      if (G.owner[e] === p || (fac && (inGrace(e) || istThron(e))) || !attackable(e)) continue;
       const a = G.armies[t]! - 1, d = G.armies[e]!;
       if (fac ? siegChance(t, e) < AI_ANGRIFF_AB : !worthIt(a, d)) continue;
       out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) });
@@ -83,7 +84,7 @@ export function attackTargets(p: number) {
 /** Relikt „Späher“: die k wahrscheinlichsten Ziele jeder Fraktion beim jetzigen Stand; leer ohne Relikt und während ihrer Züge. */
 export function spaeherZiele(): { p: number; from: number; to: number }[] {
   const G = S.G, B = G?.battle, k = B && S.run ? relicTier(S.run, 'kundschafter') : 0;
-  if (!G || !B || !k || G.over || G.cur !== ME || G.turn > B.limit) return [];
+  if (!G || !B || !k || G.over || G.cur !== ME || G.turn > zugLimit(B)) return [];
   return G.players.flatMap((_, p) => {
     if (!isFaction(p) || B.truce === p) return [];
     const seen = new Set<number>();
@@ -161,8 +162,8 @@ export async function aiTurn() {
     let won = false, i = 0;
     if (G.owner[mv[1]] === p) {
       // Kriegsherr zieht durch eigenes Gebiet weiter
-      const v = G.armies[mv[0]]! - 1;
-      G.armies[mv[0]] = 1;
+      const v = G.armies[mv[0]]! - bleibt(mv[0]);
+      G.armies[mv[0]]! -= v;
       G.armies[mv[1]]! += v;
       rec({ type: 'fort', a: mv[0], d: mv[1], n: v });
       repMove(p, mv[0], mv[1], v);
@@ -174,7 +175,9 @@ export async function aiTurn() {
     }
     if (!attackable(mv[1])) return false;
     if (fac && G.owner[mv[1]] === ME) log(`${pl.name} greift ${P.T[mv[1]]!.name} mit ${G.armies[mv[0]]! - 1} Armeen an`, false);
-    while (G.armies[mv[0]]! > 1 && !won) {
+    // Rückt der Boss aus dem Thron aus, bleibt die Besatzung zurück
+    const rest = boss ? bleibt(mv[0]) : 1;
+    while (G.armies[mv[0]]! > rest && !won) {
       won = await animRoll(mv[0], mv[1], i < 3 ? Math.round(ms * 0.9) : Math.round(ms * 0.45));
       i++;
       redraw();
@@ -187,6 +190,7 @@ export async function aiTurn() {
     bus.hideDice(won ? 1400 : 2000);
     if (won && G.move) {
       const m = G.move, danger = P.adj[m.a]!.some((v) => G.owner[v] !== p);
+      if (boss) m.max = Math.max(1, G.armies[m.a]! - rest), (m.min = Math.min(m.min, m.max));
       applyMove(boss ? m.max : danger ? Math.max(m.min, Math.ceil(m.max * 0.6)) : m.max);
     } else if (!won) log(`${pl.name} scheitert an ${P.T[mv[1]]!.name}`);
     redraw();

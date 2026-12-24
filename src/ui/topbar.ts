@@ -45,7 +45,7 @@ export class KkTopbar extends DockedElement {
           ['coin', kriegsgold(), 'Gold'],
           ['scroll', S.run!.orders.length, 'Befehle'],
           ['star', `${S.run!.relics.length}/${relicSlots(S.run!)}`, 'Relikte'],
-          ['round', `${Math.min(G.turn, B.limit)}/${B.limit}`, 'Zug'],
+          B.limit ? ['round', `${Math.min(G.turn, B.limit)}/${B.limit}`, 'Zug'] : ['round', G.turn, 'Runde'],
         ]
       : [
           ['terr', terrOf(w).length, 'Gebiete'],

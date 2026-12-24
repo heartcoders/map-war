@@ -3,6 +3,7 @@ import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
 import { spaeherZiele } from '../game/ai.ts';
 import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget, welleChance } from '../run/battle.ts';
+import { throne } from '../run/boss.ts';
 import { WELLE_CHANCE, buildingOf } from '../run/data.ts';
 import { LOOK } from '../look.ts';
 import { S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
@@ -327,10 +328,12 @@ function regionNames(Sx: (t: number) => [number, number], MK: number) {
     namePosS = view.s;
     namePos = [];
   }
+  // Krone oder Thron stehen über dem Abzeichen
+  const hoch = (t: number) => t === B.capital || throne().includes(t);
   // Belegt: Abzeichen (mit Krone und Bau) und alles, was schon beschriftet ist
   const used: Box[] = [...LBL as Box[], ...alive().map((t): Box => {
     const [x, y] = Sx(t);
-    return [x - 15 * MK, y - (t === B.capital ? 34 : 17) * MK, 41 * MK, (t === B.capital ? 53 : 36) * MK];
+    return [x - 15 * MK, y - (hoch(t) ? 36 : 17) * MK, 41 * MK, (hoch(t) ? 55 : 36) * MK];
   })];
   if (z) used.push([z.left, z.top, 200, z.bottom - z.top]);
   P.R.forEach((r, i) => {
@@ -470,7 +473,29 @@ function torch(x: number, y: number, MK: number, k: number) {
   C.stroke();
 }
 
-/** Kronenfeldzug: Hauptstadt, angekündigte Wellen, Unruhe und Sturmschild. */
+/** Thron eines Bosses über dem Armee-Abzeichen: Lehne mit drei Zacken, Sitz und Füße, in Rot. */
+function thron(x: number, y: number, MK: number) {
+  const C = R.C, s = 9 * MK;
+  y -= 26 * MK;
+  C.beginPath();
+  for (const [i, [px, py]] of ([[-0.62, 1], [-0.62, -0.75], [-0.3, -0.35], [0, -1.05], [0.3, -0.35], [0.62, -0.75], [0.62, 1], [0.3, 1], [0.3, 0.6], [-0.3, 0.6], [-0.3, 1]] as const).entries()) C[i ? 'lineTo' : 'moveTo'](x + px * s, y + py * s);
+  C.closePath();
+  C.fillStyle = '#d8402f';
+  C.strokeStyle = '#1a0a06';
+  C.lineWidth = 3.2;
+  C.lineJoin = 'round';
+  C.stroke();
+  C.fill();
+  C.lineWidth = 1.4;
+  C.strokeStyle = '#ffe08a';
+  C.stroke();
+  C.beginPath();
+  C.moveTo(x - s * 0.62, y + s * 0.2);
+  C.lineTo(x + s * 0.62, y + s * 0.2);
+  C.stroke();
+}
+
+/** Kronenfeldzug: Hauptstadt, Throne, angekündigte Wellen, Unruhe und Sturmschild. */
 function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number) {
   const C = R.C, G = S.G!, B = G.battle!, zr = document.getElementById('side')?.getBoundingClientRect(), cr = R.cv.getBoundingClientRect();
   LBL.length = 0;
@@ -570,6 +595,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
     }
     C.globalAlpha = 1;
   });
+  for (const t of throne()) thron(...Sx(t), MK);
   if (regionView()) regionNames(Sx, MK);
   if (G.owner[B.capital] === 0) {
     const [x0, y0] = Sx(B.capital), x = x0, y = y0 - 25 * MK, w = 9 * MK, h = 7 * MK;

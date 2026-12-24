@@ -877,17 +877,11 @@ describe('Kronenfeldzug: Pflichtmissionen', () => {
     expect(run.stage).toBe('over');
   });
 
-  test('Bossgefecht: Stapel des Bosses muss fallen', () => {
-    const { B } = battleFor(43, 10);
+  test('Bossgefecht: erst der Thron erfüllt die Mission', () => {
+    const { G, B } = battleFor(43, 10);
     expect(B.mission.id).toBe('boss');
     expect(missionDone()).toBe(false);
-    const run = toLimit();
-    expect(run.result!.outcome).toBe('niederlage');
-    afterResult(run, rng(1));
-    expect(run.stage).toBe('over');
-    // ohne Boss-Gebiete ist die Mission erfüllt
-    const b2 = battleFor(44, 10);
-    for (const t of terrOf(b2.B.boss)) b2.G.owner[t] = b2.B.neutral;
+    for (const t of terrOf(B.boss)) G.owner[t] = B.neutral;
     expect(missionDone()).toBe(true);
   });
 });

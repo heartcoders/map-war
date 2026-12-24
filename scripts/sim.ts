@@ -34,7 +34,7 @@
  */
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance } from '../src/run/battle.ts';
+import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, startBattle, welleChance, zugLimit } from '../src/run/battle.ts';
 import { BUILDINGS, MERKMALE, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
 import { distFrom, previewRegion } from '../src/run/mapgen.ts';
@@ -49,6 +49,8 @@ const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1]! : d;
 };
+/** Bossgefechte haben kein Zuglimit: nach so vielen Runden bricht die Simulation ab */
+const BOSS_RUNDEN = 40;
 const SEEDS = Number(arg('seeds', '200')), FROM = Number(arg('from', '1')), PROC = Number(arg('proc', '1')), RAW = process.argv.includes('--raw'), NS = arg('n', '1,3,5,10').split(',').map(Number), BOT = arg('bot', 'halter'), PROFIL = arg('profil', 'alles'), PROMO = !process.argv.includes('--ohne-befoerderung');
 
 let VOLK = arg('volk', 'land') as VolkId, MERKMAL = arg('merkmal', '') as MerkmalId | '';
@@ -122,7 +124,7 @@ function pick(): [number, number] | null {
     for (const d of P.adj[a]!) {
       if (G.owner[d] === ME || !attackable(d)) continue;
       if (way && way[d]! >= near!) continue;
-      const ratio = av / G.armies[d]!, last = G.turn >= B.limit;
+      const ratio = av / G.armies[d]!, last = G.turn >= zugLimit(B);
       // In der letzten Runde zählt jedes Gebiet: dann auch knappe Angriffe
       if (!(ratio >= 1.3 || (av >= 3 && ratio >= 1.05) || (last && av >= 2 && ratio >= 0.9) || (way && last && av >= 1))) continue;
       const s = ratio + (G.owner[d] === B.neutral ? 0.5 + landZug() : 0) + (G.owner[d] === B.boss ? 2 : 0) + (B.mission.id === 'region' ? 2 * regShare(d) : 0);
@@ -144,7 +146,7 @@ function soeldnerBot(need: number) {
   while (!canHire() && (need > S.G!.left || kriegsgold() - soeldnerPreis() >= priceOf(n, 'relic', 0))) hire();
 }
 /** Land holen: Zuschlag für jedes Ziel, solange die Mission Land braucht oder der Landbonus in der nächsten Runde noch zählt */
-const landZug = () => (ALT ? 0 : S.G!.turn < S.G!.battle!.limit || (S.G!.battle!.mission.id === 'landnahme' && !missionDone()) ? 0.5 : 0);
+const landZug = () => (ALT ? 0 : S.G!.turn < zugLimit() || (S.G!.battle!.mission.id === 'landnahme' && !missionDone()) ? 0.5 : 0);
 
 /** Wellen abwehren: ab dieser Chance und mit höchstens so vielen zusätzlichen Armeen */
 const WEHR_AB = 0.5, WEHR_MAX = 4;
@@ -203,7 +205,7 @@ async function botTurn() {
     if (won && G.move) {
       const m = G.move;
       // letzte Runde: breit ausschwärmen, sonst mit dem Stapel weiterziehen
-      const spread = G.turn >= B.limit && P.adj[a]!.some((v) => G.owner[v] !== ME && attackable(v));
+      const spread = G.turn >= zugLimit(B) && P.adj[a]!.some((v) => G.owner[v] !== ME && attackable(v));
       // Bot „region“: Stapel dorthin, wo noch ein fehlendes Gebiet angrenzt
       const way = toGoal(), hat = (t: number) => P.adj[t]!.some((v) => way && way[v] === 0);
       if (way && a !== cap) applyMove(hat(m.d) ? (hat(a) ? Math.ceil((m.min + m.max) / 2) : m.max) : hat(a) ? m.min : m.max);
@@ -230,12 +232,12 @@ async function botTurn() {
 function fair() {
   const G = S.G!, B = G.battle!, ev = B.rep?.ev ?? [], res = S.run!.result;
   const k = ev.filter((e) => e.k === 'erobert' || (e.k === 'unruhe' && e.d!.armeen === 0) || (e.k === 'welle' && /überrannt/.test(e.m))).length;
-  const meine = ev.filter((e) => e.k === 'welle' && e.p === ME), nach = Array.from({ length: B.limit }, () => 0);
+  const meine = ev.filter((e) => e.k === 'welle' && e.p === ME), nach = Array.from({ length: B.limit || BOSS_RUNDEN }, () => 0);
   for (const e of ev) if (e.k === 'nachschub' && e.p === ME) nach[e.r - 1] = e.d!.summe as number;
   return {
     n: B.n, mission: B.mission.id, outcome: B.outcome!, gold: (res?.earned ?? 0) + (res?.bonus ?? 0) + (res?.sold ?? 0), bonus: res?.bonus ?? 0, relikt: res?.relic ?? '',
     ware: (res?.relic ? priceOf(B.n, 'relic', relicOf(res.relic).rarity) : 0) + (res?.order ? priceOf(B.n, 'order', orderOf(res.order).rarity) : 0),
-    cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, B.limit), swaps: k / alive().length, nach,
+    cap: G.owner[B.capital] === ME ? 0 : Math.min(G.turn, zugLimit(B)), swaps: k / alive().length, nach,
     welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
     unruhe: ev.filter((e) => e.k === 'unruhe' && e.d!.armeen === 0).length, fraktion: ev.filter((e) => e.k === 'erobert' && e.p !== ME && e.d!.von === ME).length,
     soeldner: ev.filter((e) => e.k === 'soeldner').length,

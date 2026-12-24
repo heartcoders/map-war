@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  BOSSES, BOSS_EREIGNIS_ALLE, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
@@ -226,7 +226,7 @@ function bossDetails(run: Run, act: number) {
       <p class="mute">Boss von Akt ${act + 1}, Gefecht ${at}</p>
       <p><b>Sonderregel:</b> ${b.rule}</p>
       <p><b>Konter:</b> ${b.konter}</p>
-      <p><b>Pflichtmission:</b> ${b.mission}. Wer sie verfehlt, verliert den Run.</p>`,
+      <p><b>Ziel:</b> ${b.ziel}, dann hast du sofort gewonnen. Fällt deine Hauptstadt, endet der Run. Ein Zuglimit gibt es nicht.</p>`,
     ['Schließen'],
   );
 }
@@ -397,6 +397,7 @@ function volkScreen(run: Run) {
 
 /** Wie viele Ereignisse in diesem Gefecht drohen */
 function ereignisText(run: Run) {
+  if (isBoss(run.n, run.length)) return `Höchstens alle ${BOSS_EREIGNIS_ALLE} Runden droht ${merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe'}, eine Runde vorher angekündigt.`;
   const k = eventBudget(run.n), was = merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe';
   if (!k) return 'In diesem Gefecht gibt es keine Wellen und keine Unruhe.';
   return `${k > 1 ? `Bis zu ${k}-mal` : 'Höchstens einmal'} droht ${was}, eine Runde vorher angekündigt, zuletzt in Runde ${letzteAnsage(TURN_LIMIT)}.`;
@@ -420,8 +421,8 @@ function missionScreen(run: Run) {
             <span class="minus">${BOSSES[bossOf(run)].rule}</span>
             <small>Konter: ${BOSSES[bossOf(run)].konter}</small>
           </div>
-          <p class="pflicht">Pflichtmission: ${BOSSES[bossOf(run)].mission}. Wer sie verfehlt, verliert den Run.</p>
-          <p class="mute">Vor dem Boss gibt es keine Missionswahl. Auch die Hauptstadt muss stehen bleiben.</p>
+          <p class="pflicht">Ziel: ${BOSSES[bossOf(run)].ziel}. Dann hast du sofort gewonnen.</p>
+          <p class="mute">Es gibt kein Zuglimit. Fällt deine Hauptstadt, endet der Feldzug.</p>
           ${foot(html`<button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`)}`
       : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
           <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
@@ -499,7 +500,7 @@ function resultScreen(run: Run) {
           : 'Deine Hauptstadt ist gefallen. Der Feldzug ist vorbei.'
         : r.outcome === 'teil'
           ? `Die Hauptstadt steht, aber die Mission ist nicht erfüllt: kein Missionsbonus, nur ${promoZahl(run, PROMO_OPTIONS_TEIL)} Beförderungen zur Wahl.`
-          : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit ?? G.turn)} Zügen` : ''}.`}
+          : `Mission erfüllt${G ? ` nach ${Math.min(G.turn, G.battle?.limit || G.turn)} ${G.turn === 1 ? 'Zug' : 'Zügen'}` : ''}.`}
     </p>
     ${reviewBox(run)}
     <div class="gold">

@@ -409,6 +409,7 @@ export interface Plan {
 /** Zustand eines laufenden Gefechts, hängt an Game.battle. */
 export interface Battle {
   n: number;
+  /** Letzte Runde; 0 = kein Zuglimit (Bossgefecht), siehe zugLimit */
   limit: number;
   capital: number;
   mission: MissionOffer;
@@ -423,6 +424,9 @@ export interface Battle {
   /** Spielerindex des Bosses oder -1 */
   boss: number;
   bossId: BossId | null;
+  /** Throne des Bosses und ihre Startbesatzung (fehlen in alten Spielständen) */
+  throne?: number[];
+  besatzung?: number;
   elite: boolean;
   /** Gegner-Boni in diesem Gefecht */
   foe: FoeModId[];

@@ -4,7 +4,8 @@ import {
   AI_CAPITAL_BIAS, BOSSES, FOE_MODS, LOG_KEEP, MISSIONS, REBEL_ARMIES, UNREST_ARMIES, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
   actOf, buildingOf, CLASS_NAMES, generalOf, landRate, merkmalOf, orderOf, relicOf, SET_BONUS, volkOf,
 } from './data.ts';
-import { goalTiles, missing } from './battle.ts';
+import { goalTiles, missing, zugLimit } from './battle.ts';
+import { istThron } from './boss.ts';
 import { TERRAIN_NAMES } from './mapgen.ts';
 import { rueckschau } from './rueckschau.ts';
 import { eff } from './run.ts';
@@ -70,7 +71,7 @@ const ziel = (): RepHead['ziel'] => {
 function missionGoal() {
   const b = S.G!.battle!, m = b.mission;
   if (m.id === 'landnahme') return `Landnahme ≥ ${m.target}`;
-  if (m.id === 'boss') return b.bossId ? `${MISSIONS.boss.name}: ${BOSSES[b.bossId].mission}` : MISSIONS.boss.name;
+  if (m.id === 'boss') return b.bossId ? `${MISSIONS.boss.name}: ${BOSSES[b.bossId].ziel}` : MISSIONS.boss.name;
   if (m.id === 'region') return `Region: ${m.region?.name ?? '?'} komplett besitzen (${goalTiles().map(nm).join(', ')})`;
   return `${MISSIONS[m.id].name}: ${MISSIONS[m.id].ziel}`;
 }
@@ -88,7 +89,7 @@ function headLines(h: RepHead): string[] {
     `Set-Boni: ${list(h.sets)}`,
     `Bauten: ${list(h.bauten)}`,
     `Befehle: ${list(h.befehle)}`,
-    `Mission: ${h.mission} · Zuglimit ${h.limit}`,
+    `Mission: ${h.mission} · ${h.limit ? `Zuglimit ${h.limit}` : 'kein Zuglimit'}`,
     `Gegner: ${h.spieler.slice(1).join(', ')} · Schwierigkeit ×${dec(h.diff)} · Boni: ${list(h.gegnerboni)}`,
     `Konstanten: ${Object.entries(h.konstanten).map(([k, v]) => `${k} ${dec(v)}`).join(', ')}`,
     `Hauptstadt: ${name(h.hauptstadt)}`,
@@ -110,6 +111,7 @@ export function repRound() {
   const notes = (t: number) => {
     const o = t === b.capital ? ['Hauptstadt'] : [];
     b.place?.forEach((p, i) => p === t && !b.razed![i] && o.push(buildingOf(S.run!.buildings[i]!).name));
+    if (istThron(t)) o.push('Thron');
     if (b.unrest.some((u) => u.t === t)) o.push('Unruhe');
     return o.length ? ` (${o.join(', ')})` : '';
   };
@@ -212,12 +214,14 @@ export function missionDetail(progress: string): string {
 export function repEnd(res: BattleResult) {
   const G = S.G!, b = G.battle!, R = b.rep;
   if (!R) return;
-  const round = Math.min(G.turn, b.limit), cap = G.owner[b.capital]!, p = b.pay;
+  const round = Math.min(G.turn, zugLimit(b)), cap = G.owner[b.capital]!, p = b.pay;
   const why = cap !== 0
     ? `Hauptstadt ${nm(b.capital)} gefallen in Runde ${round} an ${who(cap)}`
     : res.outcome === 'niederlage'
       ? 'Hauptstadt hält, aber die Pflichtmission ist verfehlt'
-      : alive().every((t) => G.owner[t] === 0)
+      : b.boss >= 0
+        ? `Thron erobert in Runde ${round}`
+        : alive().every((t) => G.owner[t] === 0)
         ? `alle Gebiete erobert in Runde ${round}`
         : `Zuglimit nach Runde ${round} erreicht, ${res.outcome === 'sieg' ? 'Mission erfüllt' : 'Mission verfehlt'}`;
   const zahlung: [string, number][] = [...(p ? ([[`Gebiete ${p.landN} (${landRate(p.rate)})`, p.land], [`Beute aus ${p.lootN} Eroberungen`, p.loot], [`Besatzungssold für ${p.holdN ?? 0} Eroberungen`, p.hold ?? 0], ['Steuern', p.tax], ...(p.extra ?? [])] as [string, number][]) : []), ['Sold', res.sold ?? 0], ['Missionsbonus', res.bonus]];

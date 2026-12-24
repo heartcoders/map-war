@@ -90,9 +90,12 @@ export const AI_NACHRUECKEN = 1;
 export const AI_INCOME_MIN = 4;
 /** Einstieg: Mindest-Nachschub beginnt in Gefecht 1 bei AI_INCOME_MIN_START und steigt je Gefecht um 1 bis AI_INCOME_MIN */
 export const AI_INCOME_MIN_START = 1;
-/** Stapel des Bosses: BOSS_BASE + BOSS_PER_N · Gefecht (Konzept: 40 Armeen in Gefecht 10) */
-export const BOSS_BASE = 20;
-export const BOSS_PER_N = 2;
+/** Verteidigung auf dem Thron eines Bosses */
+export const THRON_DEF = 1;
+/** Ab so vielen Armeen über der Besatzung rückt der Boss aus dem Thron aus */
+export const AUSFALL_MIN = 6;
+/** Bossgefechte ohne Zuglimit: alle so viele Runden droht höchstens ein Ereignis */
+export const BOSS_EREIGNIS_ALLE = 3;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */
 export const AI_CAPITAL_BIAS = 4;
 /** Angreifen: Zuschlag auf die Wertung deiner Hauptstadt, wenn der Angriff sich lohnt (Wertung = Übermacht als Verhältnis plus Regionswert) */
@@ -405,10 +408,11 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
   boss: { id: 'boss', name: 'Bosskampf', ziel: 'Pflichtmission des Bosses erfüllen', schwer: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', gold: 0 },
 };
 
-export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; mission: string }> = {
+/** Bosse. heer: Stapel, der ausrückt, thron: Besatzung je Thron, beides als Grundwert und Zuwachs je Gefecht */
+export const BOSSES: Record<BossId, { name: string; rule: string; konter: string; ziel: string; heer: [number, number]; thron: [number, number] }> = {
   kriegsherr: {
-    name: 'Der Kriegsherr', rule: 'ein riesiger Stapel zieht auf deine Hauptstadt zu', konter: 'ausweichen, Nachschubwege abschneiden',
-    mission: 'Vernichte den Stapel des Kriegsherrn bis zum Zuglimit',
+    name: 'Der Kriegsherr', rule: 'Ein riesiger Stapel marschiert auf deine Hauptstadt zu', konter: 'Weich dem Stapel aus und greif den schwach besetzten Thron an',
+    ziel: 'Erobere seinen Thron', heer: [20, 2], thron: [4, 0.4],
   },
 };
 

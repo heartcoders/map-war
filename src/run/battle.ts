@@ -6,11 +6,12 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_NACHRUECKEN, BOSSES, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_NACHRUECKEN, BOSSES, BOSS_EREIGNIS_ALLE, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
-import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
-import { TERRAIN_NAMES, battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
+import { halteChance, letzteAnsage, naechsterTermin, planGueltig, prozent, rollTermine } from './ereignisse.ts';
+import { TERRAIN_NAMES, battleLayout, pickRegion, terrainOf } from './mapgen.ts';
+import { announceBoss, bleibt, istThron, thronBesatzung, throne } from './boss.ts';
 import { aufstellung } from './aufstellung.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
@@ -26,6 +27,9 @@ export const ME = 0;
 
 const B = (): Battle | undefined => S.G?.battle;
 const run = (): Run => S.run!;
+
+/** Letzte Runde des Gefechts, ohne Zuglimit unendlich */
+export const zugLimit = (b = B()) => b?.limit || Infinity;
 
 /* ---------- Aufbau ---------- */
 
@@ -61,8 +65,8 @@ export function startBattle() {
   // Dieselbe Berechnung wie beim Angebot, die Karte des Gefechts hat aber das letzte Wort
   if (m.id === 'region') m.region = pickRegion(mine);
   const battle: Battle = (G.battle = {
-    n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: m.region?.i ?? -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), termine: rollTermine(n, TURN_LIMIT, rng(seed ^ 0x3c6ef372)), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, hold: 0, holdN: 0, tax: 0 }, diff,
+    n, limit: boss ? 0 : TURN_LIMIT, ...(boss ? { throne: A.throne, besatzung: thronBesatzung(bossId, n) } : {}), capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: m.region?.i ?? -1,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), termine: rollTermine(n, boss ? 0 : TURN_LIMIT, rng(seed ^ 0x3c6ef372)), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, hold: 0, holdN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
@@ -84,7 +88,7 @@ export function startBattle() {
   infoZu();
   S.needFit = true;
   if (opt.dice === 'table' && !reduced) diceHooks.preload();
-  log(boss ? `${BOSSES[bossId].name} marschiert auf deine Hauptstadt!` : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
+  log(boss ? `${BOSSES[bossId].name}: ${BOSSES[bossId].ziel}, dann ist das Gefecht gewonnen.` : elite ? 'Elitegegner stellen sich dir entgegen.' : 'Das Gefecht beginnt.');
   bus.fit();
   beginTurn();
 }
@@ -279,8 +283,8 @@ export const inGrace = (t: number) => S.G!.owner[t] === ME && S.G!.turn <= (t ==
 
 /* ---------- Angekündigter Marsch des Bosses ---------- */
 
-/** Armeen, mit denen der Boss gerade ziehen würde (eine bleibt zurück) */
-export const planSize = (pl: Plan) => S.G!.armies[pl.from]! - 1;
+/** Armeen, mit denen der Boss gerade ziehen würde (eine bleibt zurück, auf dem Thron die Besatzung) */
+export const planSize = (pl: Plan) => S.G!.armies[pl.from]! - bleibt(pl.from);
 
 /** Ziel des angekündigten Marschs; -1, wenn er entfällt, weil der Stapel nicht mehr dort steht. */
 export const planTarget = (pl: Plan) => (S.G!.owner[pl.from] === pl.p && planSize(pl) >= 1 ? pl.to : -1);
@@ -296,8 +300,8 @@ export function takePlan(p: number): [number, number] | null {
 export function announcePlan(p: number, from: number, to: number) {
   const b = B()!, G = S.G!, T = S.P!.T;
   b.plans = b.plans.filter((x) => x.p !== p);
-  if (G.over || G.turn >= b.limit) return;
-  const pl: Plan = { p, from, to, n: G.armies[from]! - 1 }, hit = G.owner[to] === ME;
+  if (G.over || G.turn >= zugLimit(b)) return;
+  const pl: Plan = { p, from, to, n: G.armies[from]! - bleibt(from) }, hit = G.owner[to] === ME;
   b.plans.push(pl);
   log(`${shortName(p)}: ${hit ? 'Angriff' : 'Marsch'} ${pl.n} → ${T[to]!.name}${to === b.capital ? ' (Hauptstadt)' : ''}`, false);
   rep('ankuendigung', `${who(p)} kündigt an: ${T[from]!.name} → ${T[to]!.name} (${who(G.owner[to]!)} ${G.armies[to]}) mit ${pl.n} Armeen`, p, { a: from, d: to, groesse: pl.n });
@@ -310,7 +314,7 @@ export const shortName = (p: number) => S.G!.players[p]!.name.replace(/^(Die|Der
 /** Hinweis in deinem letzten Zug: wer danach noch zieht. '' außerhalb der letzten Runde. */
 export function lastRound(): string {
   const b = B(), G = S.G!;
-  if (!b || G.over || G.cur !== ME || G.turn < b.limit) return '';
+  if (!b || G.over || G.cur !== ME || G.turn < zugLimit(b)) return '';
   const L = G.players.flatMap((pl, p) => ((isFaction(p) || p === b.boss) && pl.alive && terrOf(p).length && b.truce !== p ? [shortName(p)] : []));
   return `Letzte Runde · nach dir ${L.length ? `noch ${L.join(', ')}` : 'zieht niemand mehr'}`;
 }
@@ -545,12 +549,13 @@ export const defGrenze = (w: number) => Math.min(DEF_MAX, DEF_MAX_WUERFEL * w);
 export const OBERGRENZE = 'Obergrenze';
 
 /**
- * Verteidigung von Gebiet t mit ihren Quellen, gegen Fraktionen und Wellen gleich. Boni hat nur dein Land.
+ * Verteidigung von Gebiet t mit ihren Quellen, gegen Fraktionen und Wellen gleich. Boni hat nur dein Land und der Thron eines Bosses.
  * w ist die Zahl der Würfel; mit ihr wächst, wie viel höchstens wirkt.
  */
 export function defBoni(t: number, w = Math.min(defDice(t), S.G!.armies[t]!)): Pick<Kampfboni, 'dB' | 'summe' | 'mods' | 'aus'> {
   const b = B(), mods: RollMod[] = [], aus: Ausloeser[] = [];
   let dB = 0;
+  if (b && istThron(t)) return { dB: THRON_DEF, summe: THRON_DEF, mods: [{ s: 'd', q: 'Thron', v: THRON_DEF }], aus };
   if (!b || S.G!.owner[t] !== ME) return { dB, summe: 0, mods, aus };
   const R = run(), v = volkOf(R.volk), sd = standDef(t), plus = (q: string, k: number) => {
     dB += k;
@@ -718,6 +723,12 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
     finishBattle('niederlage');
     return true;
   }
+  if (me === ME && b.throne?.includes(d) && !throne().length) {
+    // Der Thron ist gefallen: mit allem einrücken, das Gefecht ist vorbei
+    if (G.move) (G.armies[d] = G.move.max), (G.armies[G.move.a]! -= G.move.max);
+    finishBattle('sieg');
+    return true;
+  }
   if (me === ME && alive().every((t) => G.owner[t] === ME)) {
     finishBattle(evaluate());
     return true;
@@ -799,7 +810,7 @@ export function onEndTurn(p: number) {
 export function onRound(): boolean {
   const b = B(), G = S.G!;
   if (!b) return false;
-  if (G.turn > b.limit) {
+  if (G.turn > zugLimit(b)) {
     finishBattle(evaluate());
     return true;
   }
@@ -836,7 +847,9 @@ export function announceUnrest(r: () => number = Math.random): boolean {
 
 /** Was der Zeitplan für diese Runde vorsieht, ankündigen: höchstens ein Ereignis. Findet eine Unruhe kein Gebiet, kommt eine Welle, wenn der Plan sie zulässt. */
 export function announceEvent(r: () => number = Math.random) {
-  const b = B()!, G = S.G!, L = (b.termine ??= []), x = L.find((e) => e.r === G.turn);
+  const b = B()!, G = S.G!, L = (b.termine ??= []);
+  if (!b.limit && L.every((e) => e.r < G.turn)) L.push(naechsterTermin(Math.max(G.turn - BOSS_EREIGNIS_ALLE, ...L.map((e) => e.r)), r));
+  const x = L.find((e) => e.r === G.turn);
   b.waves = [];
   if (!x || G.turn > letzteAnsage(b.limit)) return;
   if (x.k === 'unruhe') {
@@ -927,7 +940,7 @@ export function tickUnrest() {
 export function announceWaves(r: () => number = Math.random) {
   const b = B()!, G = S.G!;
   b.waves = [];
-  const c = alive().filter((t) => (b.coast[t] || b.foe.includes('spaeher')) && t !== b.capital && G.owner[t] !== b.horde && zielFrei(t));
+  const c = alive().filter((t) => (b.coast[t] || b.foe.includes('spaeher')) && t !== b.capital && G.owner[t] !== b.horde && !istThron(t) && zielFrei(t));
   const wer = [...new Set(c.map((t) => G.owner[t]!))], neu = wer.filter((p) => !b.welleAn?.includes(p)), p = shuffle(neu.length ? neu : wer, r)[0], t = shuffle(c.filter((x) => G.owner[x] === p), r)[0];
   if (t === undefined) return;
   b.waves = [t];
@@ -1042,7 +1055,7 @@ export function missionDone(): boolean {
   if (!b || G.owner[b.capital] !== ME) return false;
   const m = b.mission;
   if (m.id === 'landnahme') return terrOf(ME).length >= (m.target || 0);
-  if (m.id === 'boss') return b.boss < 0 || !terrOf(b.boss).length;
+  if (m.id === 'boss') return !throne().length;
   if (m.id === 'region') return goalTiles().length > 0 && !missing().length;
   return true;
 }
@@ -1054,8 +1067,8 @@ export function missionProgress(): string {
   const m = b.mission;
   if (m.id === 'landnahme') return `Landnahme ${terrOf(ME).length}/${m.target}`;
   if (m.id === 'boss') {
-    const left = b.boss >= 0 ? armiesOf(b.boss) : 0, nm = b.bossId ? BOSSES[b.bossId].name : 'Boss';
-    return left ? `${nm}: noch ${left} Armeen` : `${nm} vernichtet`;
+    const L = throne();
+    return L.length ? `Thron: ${G.armies[L[0]!]} Armeen` : 'Thron erobert';
   }
   if (m.id === 'region') {
     const all = goalTiles();
@@ -1166,33 +1179,4 @@ export function useStorm(t: number) {
   bus.dock();
   bus.save();
   return true;
-}
-
-/* ---------- Boss: Der Kriegsherr ---------- */
-
-/** Nächster Schritt des Kriegsherrn auf dem kürzesten Weg zur Hauptstadt. */
-export function bossStep(): [number, number] | null {
-  const b = B(), G = S.G!, P = S.P!;
-  if (!b || b.boss < 0) return null;
-  const own = terrOf(b.boss);
-  if (!own.length) return null;
-  const s = own.reduce((x, y) => (G.armies[y]! > G.armies[x]! ? y : x));
-  if (G.armies[s]! < 2) return null;
-  const d = distFrom(P, b.capital);
-  const next = P.adj[s]!.filter((v) => d[v]! < d[s]!).sort((x, y) => d[x]! - d[y]!)[0];
-  return next === undefined ? null : [s, next];
-}
-
-/** Der Kriegsherr sagt immer seinen nächsten Schritt an, egal wem das Gebiet gerade gehört. */
-export function announceBoss() {
-  const b = B(), mv = bossStep();
-  if (b && mv) announcePlan(b.boss, mv[0], mv[1]);
-}
-
-/** Zug des Kriegsherrn: der angekündigte Schritt. Ohne Ansage betritt er dein Gebiet nicht. */
-export function bossMove(): [number, number] | null {
-  const b = B()!, plan = takePlan(b.boss);
-  if (plan) return plan;
-  const mv = bossStep();
-  return mv && S.G!.owner[mv[1]] !== ME ? mv : null;
 }

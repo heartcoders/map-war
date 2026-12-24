@@ -1,8 +1,9 @@
 import type { Project } from '../types.ts';
-import { AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, NEUTRAL_BASE, NEUTRAL_STEP, isBoss, isElite } from './data.ts';
+import { AI_START, AI_START_PER_N, NEUTRAL_BASE, NEUTRAL_STEP, isBoss, isElite } from './data.ts';
 import { ME, aiDiff, waveSize } from './battle.ts';
 import { distFrom, layoutOf, type Layout } from './mapgen.ts';
-import { eff } from './run.ts';
+import { bossHeer, thronBesatzung } from './boss.ts';
+import { bossOf, eff } from './run.ts';
 import type { Run } from './types.ts';
 
 /* ---------- Startaufstellung eines Gefechts: Missionswahl (Kronen) und Gefecht rechnen beide hiermit ---------- */
@@ -15,6 +16,8 @@ export interface Aufstellung {
   horde: number;
   neutral: number;
   boss: number;
+  /** Throne des Bosses */
+  throne: number[];
 }
 
 /** Besitzer und Armeen zu Beginn von Gefecht run.n auf der Karte L */
@@ -35,11 +38,13 @@ function gegner(run: Run, L: Layout): Aufstellung {
   for (const t of mine) owner[t] = ME;
 
   let free = ids.filter((t) => owner[t]! < 0);
-  // Boss: ein großer Stapel auf dem fernsten Gebiet
+  const throne: number[] = [];
+  // Boss: Thron auf dem fernsten Gebiet, darin die Besatzung und der Stapel, der ausrückt
   if (hatBoss) {
     const far = free.slice().sort((a, b) => dCap[b]! - dCap[a]!)[0]!;
     owner[far] = boss;
-    armies[far] = Math.round(BOSS_BASE + BOSS_PER_N * n);
+    armies[far] = thronBesatzung(bossOf(run), n) + bossHeer(bossOf(run), n);
+    throne.push(far);
     free = free.filter((t) => t !== far);
   }
   // Horde beginnt auf einem fernen Küstengebiet
@@ -87,7 +92,7 @@ function gegner(run: Run, L: Layout): Aufstellung {
     const bord = own.filter((t) => P.adj[t]!.some((v) => owner[v] !== 1 + f)), pick = bord.length ? bord : own;
     while (extra-- > 0) armies[pick[(r() * pick.length) | 0]!]!++;
   }
-  return { owner, armies, nFac, horde, neutral, boss };
+  return { owner, armies, nFac, horde, neutral, boss, throne };
 }
 
 /** Karte und Aufstellung des nächsten Gefechts, ohne die gezeigte Karte zu ändern */
