@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { bus } from '../src/bus.ts';
 import { gTap, endTurn } from '../src/game/rules.ts';
-import { ME, defBoni, infoInhalt, infoUmschalten, infoWarnung, infoZu, kampfBoni, modRoll, onBeginTurn, resolve, startBattle, welleChance, zeigeHinweis } from '../src/run/battle.ts';
+import { ME, defBoni, defGrenze, infoInhalt, infoUmschalten, infoWarnung, infoZu, kampfBoni, modRoll, onBeginTurn, resolve, startBattle, welleChance, zeigeHinweis } from '../src/run/battle.ts';
 import { kampfZeile } from '../src/run/anzeige.ts';
 import { FESTUNG_DEF, HAUPTSTADT_DEF, volkOf } from '../src/run/data.ts';
 import { prozent } from '../src/run/ereignisse.ts';
@@ -132,30 +132,30 @@ describe('Schmale Zeile und Boni', () => {
   const summe = (L: number[]) => L.reduce((s, v) => s + v, 0);
 
   test('Verteidigung: Anzeige, Quellen und Kampf nennen denselben Wert, für Gelände, Bauten und Relikte', () => {
-    for (const volk of ['land', 'stein', 'asche'] as VolkId[])
+    for (const volk of ['land', 'stein', 'asche'] as VolkId[]) {
+      const { run, G, B, a, d } = front(volk), haupt0 = B.capital, def0 = run.stats.verteidigung;
       for (const berg of [false, true]) for (const bau of [false, true]) for (const relikt of [false, true]) for (const haupt of [false, true]) {
-        const { run, G, B, a, d } = front(volk);
         B.terrain[a] = berg ? 'berg' : 'flach';
-        if (haupt) B.capital = a;
-        else if (B.capital === a) B.capital = -1;
-        if (bau) {
-          run.buildings = ['festung'];
-          B.place = [a];
-          B.razed = [false];
-        }
-        if (relikt) run.stats.verteidigung++;
+        B.capital = haupt ? a : haupt0 === a ? -1 : haupt0;
+        run.buildings = bau ? ['festung'] : [];
+        B.place = bau ? [a] : [];
+        B.razed = [false];
+        run.stats.verteidigung = def0 + (relikt ? 1 : 0);
         G.tgt = -1;
-        const w = defBoni(a).dB, r = modRoll(d, a, resolve([1, 1, 1], [1, 1]));
+        const w = defBoni(a).dB, r = modRoll(d, a, resolve([1, 1, 1], volk === 'asche' ? [1] : [1, 1]));
         expect(kampfZeile()!.von.verteidigung).toBe(w);
         expect(r.boni!.d).toBe(w);
         expect(summe(r.dd) - summe(r.roh!.dd)).toBe(w);
         expect(summe(defBoni(a).mods.map((m) => m.v ?? 0))).toBe(w);
-        expect(w).toBe((volk === 'stein' ? VOLK_DEF + (berg ? 1 : 0) : 0) + (haupt ? HAUPTSTADT_DEF : 0) + (bau ? FESTUNG_DEF : 0) + (relikt ? 1 : 0));
+        const summe5 = (volk === 'stein' ? VOLK_DEF + (berg ? 1 : 0) : 0) + (haupt ? HAUPTSTADT_DEF : 0) + (bau ? FESTUNG_DEF : 0) + (relikt ? 1 : 0);
+        expect(defBoni(a).summe).toBe(summe5);
+        expect(w).toBe(Math.min(summe5, defGrenze(volk === 'asche' ? 1 : 2)));
         if (w) {
           S.info = { offen: true, t: a, hinweis: '' };
-          expect(infoInhalt()!.zeilen.join()).toContain(`Verteidigung +${w}: `);
+          expect(infoInhalt()!.zeilen.join()).toContain(w < summe5 ? `Verteidigung ${summe5}, höchstens ${w} wirken` : `Verteidigung +${w}: `);
         }
       }
+    }
   });
 
   test('Angriff: Zeile und Kampf nennen denselben Wert, auch in Unterzahl mit Relikten', () => {

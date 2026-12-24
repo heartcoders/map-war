@@ -1,8 +1,8 @@
 import { winP } from '../game/rules.ts';
 import { S } from '../state.ts';
-import { ME, defBoni, isFaction, kampfBoni, nextWaveSize, planSize, planTarget } from './battle.ts';
+import { ME, OBERGRENZE, defBoni, isFaction, kampfBoni, nextWaveSize, planSize, planTarget } from './battle.ts';
 import type { RollMod } from './report.ts';
-import { volkOf } from './data.ts';
+import { DEF_MAX, volkOf } from './data.ts';
 
 /* ---------- Kronenfeldzug: was vor dem nächsten Tipp wichtig ist ---------- */
 
@@ -55,7 +55,7 @@ export function kampfZeile(): Zeile | null {
 function quellen(mods: RollMod[], s: 'a' | 'd'): string {
   const v = volkOf(S.run!.volk), vb = v.stats[s === 'a' ? 'angriff' : 'verteidigung'];
   return mods
-    .filter((m) => m.s === s)
+    .filter((m) => m.s === s && m.q !== OBERGRENZE)
     .flatMap((m): RollMod[] => (m.q === 'Grundwert' ? [{ s, q: v.name, v: vb }, { s, q: 'Beförderungen', v: m.v! - vb }].filter((x) => x.v) as RollMod[] : [m]))
     .map((m) => (m.v ? `${m.q.replace(` (${v.name})`, '')} ${sg(m.v)}` : m.q))
     .join(', ');
@@ -69,7 +69,10 @@ export function boniZeilen(t: number): string[] {
   };
   if (G.owner[t] === ME) {
     const v = defBoni(t), ziel = a === t && G.phase === 'attack' ? G.tgt : -1, k = kampfBoni(t, ziel);
-    zeile('Verteidigung', v.dB, v.mods, 'd');
+    // Mehr als die Obergrenze: „Verteidigung 5, höchstens 3 wirken“
+    const max = v.summe + (v.mods.find((m) => m.q === OBERGRENZE)?.v ?? 0);
+    if (v.summe > max) out.push(`Verteidigung ${v.summe}, höchstens ${max} ${max === 1 ? 'wirkt' : 'wirken'}${max < DEF_MAX ? ' mit einem Würfel' : ''}: ${quellen(v.mods, 'd')}`);
+    else zeile('Verteidigung', v.dB, v.mods, 'd');
     zeile('Angriff', k.aB + k.top + k.all, k.mods, 'a');
     return out;
   }

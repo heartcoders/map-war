@@ -445,6 +445,7 @@ kk-minimap canvas{display:block;width:100%;border:1px solid var(--line);backgrou
 .pending{border:1px solid #ffc94d66;border-radius:10px;padding:6px 10px;margin:6px 0}
 .pending p{margin:0 0 6px}
 
+.nutzlos{color:#ffd27a!important}
 /* Handy hochkant: Befehle etwas flacher, der Platz geht an die Karte */
 @media(max-width:520px){#cmd{gap:5px;padding-bottom:max(8px,var(--sab))}#cmd .mid{gap:5px}#cmd .seal{width:74px;height:74px}}
 /* Handy im Querformat: Befehle links, Zeile unten auf der Karte, damit die Karte die Höhe behält */

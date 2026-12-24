@@ -6,7 +6,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
@@ -520,8 +520,10 @@ export interface Kampfboni {
   all: number;
   /** Gleichstand gewinnt der Angreifer (Davids Krone) */
   tie: boolean;
-  /** Verteidigung: Punkte auf die höchsten Würfel */
+  /** Verteidigung: Punkte auf die höchsten Würfel, die wirklich wirken */
   dB: number;
+  /** Verteidigung aus allen Quellen vor der Obergrenze */
+  summe: number;
   /** Du greifst in Unterzahl an */
   uz: boolean;
   /** Quellen für Karte und Log */
@@ -536,11 +538,19 @@ function istUnterzahl(a: number, d: number) {
   return b.uzAt === `${a}-${d}` ? !!b.uz : G.armies[a]! < G.armies[d]! || !!b.mut;
 }
 
-/** Verteidigung von Gebiet t mit ihren Quellen, gegen Fraktionen und Wellen gleich. Boni hat nur dein Land. */
-export function defBoni(t: number): Pick<Kampfboni, 'dB' | 'mods' | 'aus'> {
+/** So viele Punkte Verteidigung wirken mit w Würfeln höchstens */
+export const defGrenze = (w: number) => Math.min(DEF_MAX, DEF_MAX_WUERFEL * w);
+/** Name der Obergrenze unter den Quellen eines Wurfs */
+export const OBERGRENZE = 'Obergrenze';
+
+/**
+ * Verteidigung von Gebiet t mit ihren Quellen, gegen Fraktionen und Wellen gleich. Boni hat nur dein Land.
+ * w ist die Zahl der Würfel; mit ihr wächst, wie viel höchstens wirkt.
+ */
+export function defBoni(t: number, w = Math.min(defDice(t), S.G!.armies[t]!)): Pick<Kampfboni, 'dB' | 'summe' | 'mods' | 'aus'> {
   const b = B(), mods: RollMod[] = [], aus: Ausloeser[] = [];
   let dB = 0;
-  if (!b || S.G!.owner[t] !== ME) return { dB, mods, aus };
+  if (!b || S.G!.owner[t] !== ME) return { dB, summe: 0, mods, aus };
   const R = run(), v = volkOf(R.volk), sd = standDef(t), plus = (q: string, k: number) => {
     dB += k;
     mods.push({ s: 'd', q, v: k });
@@ -558,14 +568,16 @@ export function defBoni(t: number): Pick<Kampfboni, 'dB' | 'mods' | 'aus'> {
     plus(merkmal()!.name, sd);
     aus.push(['verschanzt', t, `${merkmal()!.name} +${sd}`]);
   }
-  // Belagerungstürme: deine Verteidigungsboni zählen 1 weniger
+  const summe = dB, max = defGrenze(w);
+  if (dB > max) plus(OBERGRENZE, max - dB);
+  // Belagerungstürme: von dem, was wirkt, zählt 1 Punkt weniger
   if (b.foe.includes('tuerme') && dB > 0) plus('Belagerungstürme', -1);
-  return { dB, mods, aus };
+  return { dB, summe, mods, aus };
 }
 
 /** Boni eines Angriffs von a auf d ohne Nebenwirkung; d = -1: nur, was gegen jedes Ziel gilt */
-export function kampfBoni(a: number, d: number): Kampfboni {
-  const b = B(), G = S.G!, mods: RollMod[] = [], aus: Ausloeser[] = [], out: Kampfboni = { aB: 0, top: 0, all: 0, tie: false, dB: 0, uz: false, mods, aus };
+export function kampfBoni(a: number, d: number, w?: number): Kampfboni {
+  const b = B(), G = S.G!, mods: RollMod[] = [], aus: Ausloeser[] = [], out: Kampfboni = { aB: 0, top: 0, all: 0, tie: false, dB: 0, summe: 0, uz: false, mods, aus };
   if (!b) return out;
   const R = run(), e = eff(R), note = (q: string, v?: number) => mods.push({ s: 'a', q, v });
   if (d >= 0 && b.ambush === `${a}-${d}`) note('Hinterhalt (nur ein Würfel)');
@@ -610,8 +622,9 @@ export function kampfBoni(a: number, d: number): Kampfboni {
     note('Elitegarde', 1);
   }
   if (d >= 0) {
-    const v = defBoni(d);
+    const v = defBoni(d, w);
     out.dB = v.dB;
+    out.summe = v.summe;
     mods.push(...v.mods);
     aus.push(...v.aus);
   }
@@ -627,7 +640,7 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
     if (!(b.angriffe ||= []).includes(a)) b.angriffe.push(a);
     underdog(a, d);
   }
-  const { aB, top, all, tie, dB, mods, aus } = kampfBoni(a, d);
+  const { aB, top, all, tie, dB, mods, aus } = kampfBoni(a, d, dd.length);
   for (const x of aus) trigger(...x);
   // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
   if (G.owner[a] === ME && b.rerolls > 0 && r.la > 0) {
@@ -916,14 +929,17 @@ export function announceWaves(r: () => number = Math.random) {
 }
 
 /** Ein Wurf im Kampf gegen eine Welle; Anzeige der Chance und echter Kampf rechnen beide hiermit. */
-const wellenWurf = (dB: number) => (ad: number[], dd: number[]) => resolve(ad, bump(dd, dB));
+const wellenWurf = (t: number) => {
+  const wert = [0, 1, 2].map((w) => defBoni(t, w).dB);
+  return (ad: number[], dd: number[]) => resolve(ad, bump(dd, wert[dd.length]!));
+};
 
 const CHANCE = new Map<string, number>();
 /** Chance, dass n Armeen auf t die angekündigte Welle abwehren, nach den Regeln von landWave */
 export function welleChance(t: number, n = S.G!.armies[t]!): number {
-  const { dB } = defBoni(t), s = nextWaveSize(), dn = defDice(t), k = `${s},${n},${dn},${dB}`;
+  const s = nextWaveSize(), dn = defDice(t), k = `${s},${n},${dn},${defBoni(t, 1).dB},${defBoni(t, 2).dB}`;
   let v = CHANCE.get(k);
-  if (v === undefined) CHANCE.set(k, (v = halteChance(s, n, dn, wellenWurf(dB))));
+  if (v === undefined) CHANCE.set(k, (v = halteChance(s, n, dn, wellenWurf(t))));
   return v;
 }
 
@@ -937,7 +953,7 @@ function landWave(t: number, size: number): boolean {
     log(`Der Sturm hält die Welle vor ${P.T[t]!.name} ab`);
     return false;
   }
-  const fights: Parameters<typeof repWave>[5] = [], before = G.armies[t]!, { dB, mods, aus } = defBoni(t), wurf = wellenWurf(dB);
+  const fights: Parameters<typeof repWave>[5] = [], before = G.armies[t]!, { mods, aus } = defBoni(t), wurf = wellenWurf(t);
   let a = size, d = before;
   for (const x of aus) trigger(...x);
   while (a > 0 && d > 0) {

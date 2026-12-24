@@ -321,6 +321,13 @@ export function relicText(id: string, t = 1) {
   return r.tt ? r.tt(t) : { text: sc(r.text)!, haken: sc(r.haken) };
 }
 
+/* ---------- Obergrenze der Verteidigung ---------- */
+
+/** Von allen Verteidigungsboni zusammen wirken höchstens so viele Punkte je Wurf … */
+export const DEF_MAX = 3;
+/** … und höchstens so viele auf einem Würfel; der Rest verfällt */
+export const DEF_MAX_WUERFEL = 2;
+
 /* ---------- Bauten ---------- */
 
 /** Plätze für Bauten */

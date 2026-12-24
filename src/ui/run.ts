@@ -10,7 +10,7 @@ import {
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, defHinweis, defMax, eff, leaveShop, missionFolge, missionLohn, promoZahl, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { ART_NAMES, detailInfo } from '../run/info.ts';
 import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
@@ -168,6 +168,9 @@ export function relicBar(run: Run, back?: () => void): TemplateResult {
     ${Array.from({ length: free }, () => html`<span class="tag rel empty">frei</span>`)}
   </div>`;
 }
+/** Hinweis an einem Angebot, das (teilweise) nichts mehr bringt */
+const warnung = (t: string) => (t ? html`<small class="nutzlos">${t}</small>` : '');
+
 const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte', building: 'Bau' } as const;
 
 function offerInfo(o: { kind: Offer['kind']; id: string }) {
@@ -272,7 +275,7 @@ export function openArmy() {
     html`<h3>Dein Heer: ${paarName(run.volk, run.merkmal)}</h3>
       <div class="army2">${wirkung(volkOf(run.volk).name, volkOf(run.volk))}${mm ? wirkung(mm.name, mm) : ''}</div>
       <div class="stats">
-        ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}</b></div>`)}
+        ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
         ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
         ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
         <div><span>Gold je Gebiet am Gefechtsende</span><b>${e.landGold}</b></div>
@@ -534,6 +537,7 @@ function promoScreen(run: Run) {
           <b>${STAT_NAMES[o.stat]} +${o.v}</b>
           <span>${STAT_INFO[o.stat]}</span>
           <small>jetzt ${e[o.stat]}</small>
+          ${warnung(defHinweis(run, { kind: 'promo', id: o.stat }))}
         </button>`,
       )}
     </div>
@@ -557,6 +561,7 @@ function shopScreen(run: Run) {
           ${inf.sub ? html`<small>${inf.sub}${o.kind === 'general' && owned(o.id) ? `, du hast: ${owned(o.id)}` : ''}</small>` : ''}
           <span>${inf.text}</span>
           ${'haken' in inf && inf.haken ? html`<span class="minus">${inf.haken}</span>` : ''}
+          ${o.sold ? '' : warnung(defHinweis(run, o))}
           ${o.sold
             ? html`<em>gekauft</em>`
             : html`<div class="buyrow">
