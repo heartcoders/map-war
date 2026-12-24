@@ -4,9 +4,10 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED,
+  BOSSES, BRAND_GOLD, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GENERALS, GENERAL_SLOTS, MISSIONS, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf,
 } from '../run/data.ts';
+import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
 import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, eff, leaveShop, missionGold, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { LOHN_ARTEN, istFrei, lohnKey, lohnName, naechste } from '../run/profil.ts';
 import { repArchive } from '../run/report.ts';
@@ -377,6 +378,13 @@ function volkScreen(run: Run) {
   </div>`;
 }
 
+/** Wie viele Ereignisse in diesem Gefecht drohen */
+function ereignisText(run: Run) {
+  const k = eventBudget(run.n), was = merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe';
+  if (!k) return 'In diesem Gefecht gibt es keine Wellen und keine Unruhe.';
+  return `${k > 1 ? `Bis zu ${k}-mal` : 'Höchstens einmal'} droht ${was}, eine Runde vorher angekündigt, zuletzt in Runde ${letzteAnsage(TURN_LIMIT)}.`;
+}
+
 function missionScreen(run: Run) {
   const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length), sel = chosen(run);
   return html`<div class="rsheet">
@@ -388,7 +396,7 @@ function missionScreen(run: Run) {
           ${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
         </div>`
       : ''}
-    ${run.n >= UNREST_FROM_BATTLE && !merkmalOf(run.merkmal)?.ruhig ? html`<p class="mute">Ab Runde ${UNREST_FROM_ROUND} kann Unruhe in schwach besetzten Gebieten ausbrechen. ${UNREST_NEED} Armeen schlagen sie nieder.</p>` : ''}
+    <p class="mute">${ereignisText(run)}</p>
     ${boss
       ? html`<div class="rcard boss">
             <b>${BOSSES[bossOf(run)].name}</b>

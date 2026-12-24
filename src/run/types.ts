@@ -294,6 +294,13 @@ export interface Run {
   neu?: string[];
 }
 
+export type EreignisArt = 'welle' | 'unruhe';
+/** Geplantes Ereignis: angekündigt zu Beginn von Runde r */
+export interface Termin {
+  r: number;
+  k: EreignisArt;
+}
+
 export interface Unrest {
   t: number;
   /** Runden, bis die Unruhe von selbst endet */
@@ -411,7 +418,15 @@ export interface Battle {
   elite: boolean;
   /** Gegner-Boni in diesem Gefecht */
   foe: FoeModId[];
-  /** Angekündigte Gebiete der nächsten Randwelle */
+  /** Zeitplan der Ereignisse (fehlt in alten Spielständen) */
+  termine?: Termin[];
+  /** Runde, in der zuletzt eine Welle angekündigt wurde */
+  welleIn?: number;
+  /** Bisherige Besitzer der Landepunkte, damit Wellen nicht immer denselben treffen */
+  welleAn?: number[];
+  /** Mission Region: so viele Ereignisse trafen schon die Zielregion */
+  zielEreignisse?: number;
+  /** Angekündigter Landepunkt der nächsten Randwelle (höchstens einer, in alten Spielständen mehrere) */
   waves: number[];
   /** Angekündigter Marsch des Bosses (fehlt in alten Spielständen; früher auch Angriffe der Fraktionen) */
   plans: Plan[];

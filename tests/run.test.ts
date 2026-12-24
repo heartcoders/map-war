@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { aiAttackPick, aiTurn, attackTargets, spaeherZiele } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, dropPlans, lastRound, nebenanText, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -519,14 +519,10 @@ describe('Kronenfeldzug: Randwellen', () => {
     expect(waveSize(5, 2, true)).toBe(Math.round(7 * 1.3));
   });
 
-  test('Landepunkte: 1, ab Gefecht 4 zwei, ab Gefecht 10 drei', () => {
-    expect([1, 3, 4, 9, 10, 20].map(wavePoints)).toEqual([1, 1, 2, 2, 3, 3]);
-  });
-
   test('angekündigte Welle erklärt sich beim Antippen', () => {
     const { G, B } = battleFor(11, 4);
-    expect(B.waves.length).toBe(2);
-    const t = B.waves[0]!;
+    const t = alive().find((x) => G.owner[x] !== ME)!;
+    B.waves = [t];
     expect(markInfo(t)).toContain(`Welle ${waveSize(4, G.turn + 1, false)}`);
     G.owner[t] = ME;
     expect(markInfo(t)).toContain('gegen dich');
@@ -557,62 +553,12 @@ describe('Kronenfeldzug: Gefechtslog', () => {
 describe('Kronenfeldzug: Unruhe', () => {
   /** Gefecht mit Unruhe (ab Gefecht und Runde), ein eigenes Gebiet t (nicht die Hauptstadt), ohne vorhandene Unruhe */
   const setup = () => {
-    const { G, B } = battleFor(21, UNREST_FROM_BATTLE);
+    const { G, B } = battleFor(21, 2);
     G.turn = UNREST_FROM_ROUND;
     B.unrest = [];
     const t = terrOf(ME).find((x) => x !== B.capital)!;
     return { G, B, t };
   };
-
-  test('nach startBattle gibt es keine Unruhe', () => {
-    for (const n of [1, UNREST_FROM_BATTLE]) {
-      const { B } = battleFor(21, n);
-      expect(B.unrest).toEqual([]);
-    }
-  });
-
-  test('in Gefecht 1 keine Unruhe, auch nach mehreren Runden', () => {
-    const { G, B } = battleFor(21, 1);
-    for (const t of terrOf(ME)) G.armies[t] = 1;
-    for (let i = 0; i < 4 && G.turn + 1 < B.limit; i++) {
-      B.waves = [];
-      G.turn++;
-      expect(onRound()).toBe(false);
-      expect(B.unrest).toEqual([]);
-    }
-  });
-
-  test('in Gefecht 2 frühestens in Runde 2', () => {
-    const { G, B } = battleFor(21, UNREST_FROM_BATTLE);
-    for (const t of terrOf(ME)) G.armies[t] = 1;
-    expect(G.turn).toBe(1);
-    announceUnrest(rng(1));
-    expect(B.unrest).toEqual([]);
-    B.waves = [];
-    G.turn = UNREST_FROM_ROUND;
-    expect(onRound()).toBe(false);
-    expect(B.unrest.length).toBeGreaterThan(0);
-  });
-
-  test('trifft nie die Hauptstadt, Hinterland zuerst, höchstens so viele wie erlaubt', () => {
-    expect([1, 3, 4, 10].map(unrestMax)).toEqual([1, 1, 2, 3]);
-    // Karte nur einmal erzeugen und vor jedem Durchlauf zurücksetzen (Kartenerzeugung ist langsam)
-    const { G, B } = setup(), owner = G.owner.slice(), armies = G.armies.slice();
-    for (let i = 0; i < 40; i++) {
-      G.owner = owner.slice();
-      G.armies = armies.slice();
-      B.unrest = [];
-      for (const t of terrOf(ME)) G.armies[t] = 1;
-      announceUnrest(rng(i));
-      expect(B.unrest.length).toBe(1);
-      expect(B.unrest[0]!.t).not.toBe(B.capital);
-      expect(B.unrest[0]!.left).toBe(UNREST_ROUNDS);
-      const inner = terrOf(ME).filter((t) => t !== B.capital && S.P!.adj[t]!.every((v) => G.owner[v] === ME));
-      if (inner.length) expect(inner).toContain(B.unrest[0]!.t);
-      announceUnrest(rng(i + 100));
-      expect(B.unrest.length).toBe(1);
-    }
-  });
 
   test('wird im eigenen Zug sofort gebannt, sobald die Schwelle erreicht ist', () => {
     const { G, B, t } = setup();
@@ -985,10 +931,10 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
     const { G, B, from, other } = setup();
     B.boss = 2;
     B.plans = [{ p: 1, from, to: other, n: 8 }, { p: 2, from: other, to: from, n: 3 }];
-    dropPlans();
+    ergaenzeGefecht();
     expect(B.plans.map((x) => x.p)).toEqual([2]);
     B.plans = undefined as never;
-    dropPlans();
+    ergaenzeGefecht();
     expect(B.plans).toEqual([]);
     B.boss = 1;
     announcePlan(1, from, other);

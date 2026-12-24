@@ -4,11 +4,12 @@ import { DICE_STYLES, armiesOf, beginTurn, blankGame, diceHooks, log, terrOf } f
 import { worldCanvas } from '../core/project.ts';
 import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
-import { reduced, shuffle } from '../util.ts';
+import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_MAX_FROM, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WAVE_POINTS_FROM,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND,
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
+import { letzteAnsage, planGueltig, rollTermine } from './ereignisse.ts';
 import { battleLayout, distFrom, pickRegion, terrainOf } from './mapgen.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { zaehleGefecht, zaehleStart } from './profil.ts';
@@ -120,7 +121,7 @@ export function startBattle() {
   if (m.id === 'region') m.region = pickRegion(mine);
   const battle: Battle = (G.battle = {
     n, limit: TURN_LIMIT, capital, mission: { ...m, target: m.target ? Math.min(m.target, ids.length - 2) : undefined }, region: m.region?.i ?? -1,
-    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, hold: 0, holdN: 0, tax: 0 }, diff,
+    terrain, coast, horde, neutral, boss: bossP, bossId: boss ? bossId : null, elite, foe: (R.foe || []).slice(), termine: rollTermine(n, TURN_LIMIT, rng(seed ^ 0x3c6ef372)), waves: [], plans: [], unrest: [], log: [], earned: 0, pay: { land: 0, landN: 0, rate: e.landGold, loot: 0, lootN: 0, hold: 0, holdN: 0, tax: 0 }, diff,
     moves: 1, rerolls: 0, ambush: false, truce: -1, shield: -1, shieldUntil: 0, storms: e.storms, used: [],
     place: R.buildings.map(() => -1), razed: R.buildings.map(() => false),
   });
@@ -133,7 +134,7 @@ export function startBattle() {
     battle.pay!.tax = tax;
     log(`Steuern: +${tax} Gold`);
   }
-  announceWaves();
+  announceEvent();
   announceBoss();
   G.cur = ME;
   S.mode = 'game';
@@ -215,8 +216,6 @@ function raze(t: number) {
 
 export const waveSize = (n: number, round: number, elite: boolean) =>
   Math.round((WAVE_BASE + WAVE_PER_N * n + WAVE_PER_ROUND * (round - 1)) * (elite ? WAVE_ELITE : 1));
-/** Landepunkte der Randwellen pro Runde */
-export const wavePoints = (n: number) => 1 + WAVE_POINTS_FROM.filter((f) => n >= f).length;
 
 /** Stärke der angekündigten Welle; sie landet zu Beginn der nächsten Runde. */
 export function nextWaveSize() {
@@ -301,12 +300,6 @@ export function announcePlan(p: number, from: number, to: number) {
   log(`${shortName(p)}: ${hit ? 'Angriff' : 'Marsch'} ${pl.n} → ${T[to]!.name}${to === b.capital ? ' (Hauptstadt)' : ''}`, false);
   rep('ankuendigung', `${who(p)} kündigt an: ${T[from]!.name} → ${T[to]!.name} (${who(G.owner[to]!)} ${G.armies[to]}) mit ${pl.n} Armeen`, p, { a: from, d: to, groesse: pl.n });
   if (hit) bus.fx({ type: 'ring', t: to, col: '#ff6b5b', dur: 1600 });
-}
-
-/** Alte Spielstände: angekündigte Angriffe der Fraktionen verfallen, nur der Boss sagt seinen Marsch noch an. */
-export function dropPlans() {
-  const b = B();
-  if (b) b.plans = (b.plans || []).filter((x) => x.p === b.boss);
 }
 
 /** Name eines Spielers ohne Artikel, z. B. „Sturmmark“ */
@@ -677,30 +670,62 @@ export function onRound(): boolean {
     if (landWave(t, waveSize(b.n, G.turn, b.elite))) return true;
   }
   repRound();
-  announceWaves();
-  announceUnrest();
+  announceEvent();
   return false;
 }
 
 /* ---------- Unruhe im Hinterland ---------- */
 
-/** Wie viele Unruhen gleichzeitig aktiv sein dürfen */
-export const unrestMax = (n: number) => 1 + UNREST_MAX_FROM.filter((f) => n >= f).length;
+/** Darf ein Ereignis noch auf Gebiet t fallen? Bei der Mission Region trifft höchstens eins je Gefecht die Zielregion. */
+const zielFrei = (t: number) => !B()!.zielEreignisse || !goalTiles().includes(t);
+const zielZaehlen = (t: number) => goalTiles().includes(t) && (B()!.zielEreignisse = (B()!.zielEreignisse || 0) + 1);
 
-/** Neue Unruhe ankündigen: eigene schwach besetzte Gebiete, Hinterland zuerst, nie die Hauptstadt. Nicht im ersten Gefecht und nicht in der ersten Runde. */
-export function announceUnrest(r: () => number = Math.random) {
-  const b = B()!, G = S.G!, P = S.P!;
-  if (merkmal()?.ruhig || G.turn >= b.limit || b.n < UNREST_FROM_BATTLE || G.turn < UNREST_FROM_ROUND) return;
-  const free = unrestMax(b.n) - b.unrest.length;
-  if (free <= 0) return;
-  const cand = terrOf(ME).filter((t) => t !== b.capital && G.armies[t]! <= UNREST_ARMIES && !b.unrest.some((u) => u.t === t));
-  const border = (t: number) => P.adj[t]!.some((v) => G.owner[v] !== ME);
-  const pick = [...shuffle(cand.filter((t) => !border(t)), r), ...shuffle(cand.filter(border), r)].slice(0, free);
-  for (const t of pick) {
-    b.unrest.push({ t, left: UNREST_ROUNDS });
-    log(`Unruhe in ${P.T[t]!.name}: ${UNREST_NEED} Armeen schlagen sie nieder`);
-    bus.fx({ type: 'ring', t, col: '#f2c14e', dur: 1600 });
+/** Grenzt t an einen Gegner (Fraktion, Boss oder Grenzhorden)? Freie Lande zählen nicht, sie ziehen nie. */
+const amFeind = (t: number) => S.P!.adj[t]!.some((v) => S.G!.owner[v] !== ME && S.G!.owner[v] !== B()!.neutral);
+
+/** Neue Unruhe ankündigen: ein eigenes, schwach besetztes Gebiet ohne Gegner nebenan, nie die Hauptstadt. false, wenn es keins gibt. */
+export function announceUnrest(r: () => number = Math.random): boolean {
+  const b = B()!, G = S.G!;
+  if (merkmal()?.ruhig || b.unrest.length) return false;
+  const t = shuffle(terrOf(ME).filter((x) => x !== b.capital && G.armies[x]! <= UNREST_ARMIES && !amFeind(x) && zielFrei(x)), r)[0];
+  if (t === undefined) return false;
+  b.unrest.push({ t, left: UNREST_ROUNDS });
+  zielZaehlen(t);
+  log(`Unruhe in ${S.P!.T[t]!.name}: ${UNREST_NEED} Armeen schlagen sie nieder`);
+  bus.fx({ type: 'ring', t, col: '#f2c14e', dur: 1600 });
+  return true;
+}
+
+/** Was der Zeitplan für diese Runde vorsieht, ankündigen: höchstens ein Ereignis. Findet eine Unruhe kein Gebiet, kommt eine Welle, wenn der Plan sie zulässt. */
+export function announceEvent(r: () => number = Math.random) {
+  const b = B()!, G = S.G!, L = (b.termine ??= []), x = L.find((e) => e.r === G.turn);
+  b.waves = [];
+  if (!x || G.turn > letzteAnsage(b.limit)) return;
+  if (x.k === 'unruhe') {
+    // Wachsam: die Unruhe fällt aus, es kommt nichts anderes dafür
+    if (announceUnrest(r) || merkmal()?.ruhig) return;
+    const statt = L.map((e) => (e === x ? { ...e, k: 'welle' as const } : e)).filter((e) => e.r >= G.turn);
+    if (!planGueltig(statt)) return;
+    b.termine = [...L.filter((e) => e.r < G.turn), ...statt];
   }
+  if (b.welleIn === undefined || b.welleIn < G.turn - 1) announceWaves(r);
+}
+
+/** Alte Spielstände: fehlende Felder ergänzen. Schon angekündigte Wellen und Unruhen gelten weiter, für die übrigen Runden kommt ein neuer Zeitplan. */
+export function ergaenzeGefecht(r: () => number = Math.random) {
+  const b = B(), G = S.G!;
+  if (!b) return;
+  b.unrest = b.unrest || [];
+  b.log = b.log || [];
+  b.foe = b.foe || [];
+  // Fraktionen sagen ihre Angriffe nicht mehr an, nur der Boss seinen Marsch
+  b.plans = (b.plans || []).filter((x) => x.p === b.boss);
+  if (!b.termine) {
+    b.termine = rollTermine(b.n, b.limit, r).filter((x) => x.r > G.turn);
+    b.waves = (b.waves || []).filter((t) => G.owner[t] !== b.horde);
+    if (b.waves.length) b.welleIn = G.turn;
+  }
+  fixRegion();
 }
 
 /** Jede Log-Zeile im Gefecht mit Rundennummer mitschreiben (G.log behält nur die letzten Zeilen). */
@@ -758,31 +783,32 @@ export function tickUnrest() {
   b.unrest = keep;
 }
 
-/** Spawnpunkte der nächsten Welle ankündigen (Küstengebiete, nie die Hauptstadt). */
-export function announceWaves() {
+/**
+ * Landepunkt der nächsten Welle ankündigen: ein Küstengebiet (mit Schleichpfaden jedes), nie die Hauptstadt und nie Land der Horden.
+ * Erst wird der Besitzer ausgelost, möglichst einer, den in diesem Gefecht noch keine Welle traf. Ohne Ziel fällt die Welle aus.
+ */
+export function announceWaves(r: () => number = Math.random) {
   const b = B()!, G = S.G!;
   b.waves = [];
-  if (G.turn >= b.limit) return;
-  const k = wavePoints(b.n), c = alive().filter((t) => (b.coast[t] || b.foe.includes('spaeher')) && t !== b.capital);
-  b.waves = shuffle(c.length ? c : alive().filter((t) => t !== b.capital)).slice(0, k);
-  for (const t of b.waves) {
-    if (goalTiles().includes(t)) log(`Welle ${nextWaveSize()} → ${S.P!.T[t]!.name}, liegt in deiner Zielregion`, false);
-    bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
-    rep('ankuendigung', `Welle ${nextWaveSize()} angekündigt: ${S.P!.T[t]!.name} (${who(G.owner[t]!)} ${G.armies[t]}), landet in Runde ${G.turn + 1}`, b.horde, { t, groesse: nextWaveSize() });
-  }
+  const c = alive().filter((t) => (b.coast[t] || b.foe.includes('spaeher')) && t !== b.capital && G.owner[t] !== b.horde && zielFrei(t));
+  const wer = [...new Set(c.map((t) => G.owner[t]!))], neu = wer.filter((p) => !b.welleAn?.includes(p)), p = shuffle(neu.length ? neu : wer, r)[0], t = shuffle(c.filter((x) => G.owner[x] === p), r)[0];
+  if (t === undefined) return;
+  b.waves = [t];
+  b.welleIn = G.turn;
+  (b.welleAn ||= []).push(p!);
+  zielZaehlen(t);
+  if (goalTiles().includes(t)) log(`Welle ${nextWaveSize()} → ${S.P!.T[t]!.name}, liegt in deiner Zielregion`, false);
+  bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
+  rep('ankuendigung', `Welle ${nextWaveSize()} angekündigt: ${S.P!.T[t]!.name} (${who(G.owner[t]!)} ${G.armies[t]}), landet in Runde ${G.turn + 1}`, b.horde, { t, groesse: nextWaveSize() });
 }
 
 /** Welle landet auf Gebiet t; kämpft sofort, wenn das Gebiet besetzt ist. */
 function landWave(t: number, size: number): boolean {
   const b = B()!, G = S.G!, P = S.P!, own = G.owner[t]!;
+  // Wellen landen nie auf Land der Horden
+  if (own === b.horde) return false;
   bus.fx({ type: 'txt', t, tx: `Welle +${size}`, col: '#ff8a7a', dur: 1500 });
   bus.pop(t);
-  if (own === b.horde) {
-    G.armies[t]! += size;
-    repWave(t, own, size, G.armies[t]! - size, `Verstärkung auf ${G.armies[t]}`);
-    log(`${HORDE_NAME} landen in ${P.T[t]!.name} (+${size})`, false);
-    return false;
-  }
   if (!attackable(t)) {
     log(`Der Sturm hält die Welle vor ${P.T[t]!.name} ab`);
     return false;

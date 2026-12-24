@@ -115,6 +115,13 @@ export const FOE_MODS: Record<FoeModId, { name: string; text: string }> = {
   spaeher: { name: 'Schleichpfade', text: 'Wellen landen auch im Hinterland' },
 };
 
+/* ---------- Ereignisse: gemeinsamer Zeitplan für Wellen und Unruhe ---------- */
+
+/** Ab diesen Gefechten gibt es je ein Ereignis mehr (Gefecht 1 keins, dann 1, 2 und 3) */
+export const EVENT_BUDGET_FROM = [2, 5, 11] as const;
+/** So viele Züge bleiben dir nach dem Zug der letzten Ankündigung noch (bei 5 Zügen: letzte Ankündigung in Runde 3) */
+export const EVENT_REST = 2;
+
 /* ---------- Randwellen ---------- */
 
 /** Wellengröße = (WAVE_BASE + WAVE_PER_N · Gefecht + WAVE_PER_ROUND · (Runde − 1)) · Elite */
@@ -123,17 +130,11 @@ export const WAVE_PER_N = 0.7;
 export const WAVE_PER_ROUND = 1.5;
 /** Faktor auf die Wellen in Elitegefechten */
 export const WAVE_ELITE = 1.3;
-/** Ab diesen Gefechten kommt je ein weiterer Landepunkt pro Runde dazu (1, dann 2, dann 3) */
-export const WAVE_POINTS_FROM = [4, 10] as const;
 
 /* ---------- Unruhe im Hinterland ---------- */
 
-/** Unruhe gibt es erst ab diesem Gefecht, Gefecht 1 dient dem Einstieg */
-export const UNREST_FROM_BATTLE = 2;
 /** Erste Ankündigung frühestens zu Beginn dieser Runde, Armeeverlust also frühestens eine Runde später */
 export const UNREST_FROM_ROUND = 2;
-/** Ab diesen Gefechten darf je eine weitere Unruhe gleichzeitig aktiv sein (1, dann 2, dann 3) */
-export const UNREST_MAX_FROM = [4, 10] as const;
 /** Unruhe bricht nur in Gebieten mit höchstens so vielen Armeen aus */
 export const UNREST_ARMIES = 2;
 /** So viele Armeen schlagen die Unruhe zu Beginn einer Runde nieder */
