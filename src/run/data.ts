@@ -148,6 +148,13 @@ export const UNREST_ROUNDS = 3;
 /** Armeen der Aufständischen, wenn ein Gebiet abfällt */
 export const REBEL_ARMIES = 2;
 
+/* ---------- Nachschub, der wächst ---------- */
+
+/** So viele Gebiete zählen nicht für den Landbonus … */
+export const NACH_LAND_AB = 3;
+/** … und je so viele weitere bringen +1 Nachschub */
+export const NACH_LAND_JE = 2;
+
 /* ---------- Gold im Gefecht ---------- */
 
 /** Sold für jedes überstandene Gefecht (Sieg oder Teilerfolg): SOLD_BASE + SOLD_PER_N · Gefecht */

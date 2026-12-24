@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { aiAttackPick, aiTurn, attackTargets, spaeherZiele } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
-  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
+  ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, landNachschub, bisLandbonus, nachschubText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
 import { FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
@@ -660,6 +660,28 @@ describe('Kronenfeldzug: Gegner', () => {
     const p = 1, base = battleIncome(p)!;
     B.foe = ['kasse'];
     expect(battleIncome(p)!).toBeGreaterThan(base);
+  });
+});
+
+describe('Kronenfeldzug: Nachschub', () => {
+  test('Landbonus: +1 je 2 Gebiete über 3, als eigene Zeile und mit nächstem Schritt', () => {
+    expect([1, 3, 4, 5, 6, 7, 9].map(landNachschub)).toEqual([0, 0, 0, 1, 1, 2, 3]);
+    expect([1, 3, 4, 5, 6].map(bisLandbonus)).toEqual([4, 2, 1, 2, 1]);
+    const { run, G, B } = battleFor(9), ids = alive().filter((t) => t !== B.capital), halte = (n: number) => {
+      alive().forEach((t) => (G.owner[t] = B.neutral));
+      G.owner[B.capital] = ME;
+      ids.slice(0, n - 1).forEach((t) => (G.owner[t] = ME));
+      // Regionsbonus ausblenden
+      S.P!.R.forEach((r) => (r.bonus = 0));
+      return battleIncome(ME)!;
+    };
+    expect(halte(3)).toBe(eff(run).nachschub);
+    expect(halte(6)).toBe(eff(run).nachschub + 1);
+    expect(nachschubText()).toStartWith('Basis 3, Land +1');
+    expect(nachschubText()).toEndWith('· noch 1 Gebiet bis +1 Nachschub');
+    // Aschenhorde: der Faktor des Volks gilt nicht für den Landbonus
+    run.volk = 'asche';
+    expect(halte(7)).toBe(eff(run).nachschub + 2);
   });
 });
 

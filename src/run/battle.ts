@@ -6,7 +6,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_START, AI_START_PER_N, BOSS_BASE, BOSS_PER_N, BOSSES, BRAND_GOLD, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, NEUTRAL_BASE, NEUTRAL_NAME, NEUTRAL_STEP, OCCUPY_GOLD, REBEL_ARMIES, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HELDENLIED_CAP, HELDENMAL_ATK, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
@@ -348,11 +348,27 @@ export function battleIncome(p: number): number | null {
   return incomeParts(p).reduce((s, x) => s + x[1], 0);
 }
 
+/** Landbonus auf deinen Nachschub bei n Gebieten */
+export const landNachschub = (n: number) => Math.floor(Math.max(0, n - NACH_LAND_AB) / NACH_LAND_JE);
+/** So viele Gebiete fehlen bis zum nächsten Punkt Landbonus */
+export const bisLandbonus = (n: number) => NACH_LAND_AB + NACH_LAND_JE * (landNachschub(n) + 1) - n;
+
+/** Dein Nachschub nach Quelle und der nächste Schritt, z. B. „Basis 3, Land +1 · noch 1 Gebiet bis +1 Nachschub“ */
+export function nachschubText(): string {
+  const k = bisLandbonus(terrOf(ME).length);
+  return `${incomeParts(ME).map(([q, v], i) => `${q} ${i ? (v < 0 ? `−${-v}` : `+${v}`) : v}`).join(', ')} · noch ${k} ${k === 1 ? 'Gebiet' : 'Gebiete'} bis +1 Nachschub`;
+}
+
 /** Nachschub nach Quelle: Basis, Ausbau oder Schwierigkeit, Regionen */
 function incomeParts(p: number): [string, number][] {
   const b = B()!, G = S.G!, out: [string, number][] = [];
   if (p === b.horde || p === b.boss || p === b.neutral) return [['Basis', 0]];
-  if (p === ME) out.push(...statParts(run(), 'nachschub').map(([l, v]): [string, number] => [l === 'Grundwert' ? 'Basis' : l, v]));
+  if (p === ME) {
+    out.push(...statParts(run(), 'nachschub').map(([l, v]): [string, number] => [l === 'Grundwert' ? 'Basis' : l, v]));
+    // Der Landbonus kommt nach allen Faktoren dazu
+    const land = landNachschub(terrOf(ME).length);
+    if (land) out.push(['Land', land]);
+  }
   else {
     const base = Math.max(aiIncomeMin(b.n), Math.floor(terrOf(p).length / 3)), f = b.diff * (b.foe.includes('kasse') ? FOE_KASSE : 1), v = Math.round(base * f);
     out.push(['Basis', base]);
