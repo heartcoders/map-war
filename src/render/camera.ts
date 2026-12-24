@@ -2,6 +2,7 @@ import { terrOf, viewer } from '../game/rules.ts';
 import { INS, S, flags, isGame, view } from '../state.ts';
 import { $, clamp, reduced } from '../util.ts';
 import { R } from './ctx.ts';
+import { type Rechteck, WAPPEN, zeigePunkte } from './sicht.ts';
 
 /* ---------- Kamera: Einpassen, Zoomen, Folgen ---------- */
 
@@ -20,27 +21,34 @@ export const camState = { anim: null as CamAnim | null };
 /** Sicherer Rand des Bildschirms in Pixeln (CSS-Variablen auf :root) */
 export const rand = (k: 'sat' | 'sar' | 'sab' | 'sal') => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--' + k)) || 0;
 
+/** Handy im Querformat: die Befehle stehen links statt unten (wie im Stylesheet) */
+const QUER = '(max-height:500px) and (orientation:landscape)';
+
 /** Bereich der Karte, der nicht von Leisten verdeckt ist. */
-export function vis() {
+export function vis(): Rechteck {
   const w = R.cv.clientWidth, h = R.cv.clientHeight;
   return { x: INS.il, y: INS.it, w: Math.max(80, w - INS.il - INS.ir), h: Math.max(80, h - INS.it - INS.ib) };
 }
 
 export function applyInsets() {
   const scr = document.body.dataset.scr, top = scr === 'title' ? 0 : $('top')?.offsetHeight || 0,
-    il = scr === 'edit' ? $('rail')?.offsetWidth || 0 : rand('sal'),
-    bot = scr === 'game' ? $('cmd') : scr === 'edit' ? $('prop') : null,
-    ibc = Math.max(0, bot ? bot.offsetHeight + (scr === 'edit' ? 4 + Math.max(8, rand('sab')) : -22) : 0),
+    game = scr === 'game', cmd = $('cmd'), quer = game && matchMedia(QUER).matches, side = $('side'), hint = quer ? cmd?.querySelector<HTMLElement>('.hint') : null,
+    il = scr === 'edit' ? $('rail')?.offsetWidth || 0 : quer ? cmd!.offsetWidth : rand('sal'),
+    bot = game && !quer ? cmd : scr === 'edit' ? $('prop') : null,
+    ibc = quer ? Math.max(rand('sab'), hint ? hint.offsetHeight + 12 : 0) : Math.max(0, bot ? bot.offsetHeight + (scr === 'edit' ? 4 + Math.max(8, rand('sab')) : -22) : 0),
+    // Oben rechts der Phasentitel mit Missionsstand, oben links die Reihenfolge der Spieler
+    kopf = game ? Math.max(...['#phase', '#phase em', '#order'].map((q) => document.querySelector(q)?.getBoundingClientRect().bottom ?? 0)) - ($('main')?.getBoundingClientRect().top ?? 0) + 4 : 0,
     info = scr === 'game' ? $('info') : null,
     ib = ibc + (info && !info.hidden ? info.offsetHeight + 8 : 0);
   INS.il = il;
-  INS.ir = rand('sar');
+  INS.ir = rand('sar') + (game && side?.offsetWidth ? side.offsetWidth + 12 : 0);
   INS.ib = ib;
-  INS.it = top + (scr === 'game' ? 54 : 0);
+  INS.it = Math.max(top, kopf);
   const st = $('main')?.style;
   if (!st) return;
   st.setProperty('--il', il + 'px');
   st.setProperty('--ib', ib + 'px');
+  st.setProperty('--ir', INS.ir + 'px');
   st.setProperty('--ibc', ibc + 'px');
   st.setProperty('--it', top + 'px');
 }
@@ -54,11 +62,21 @@ export function clampCam(x: number, y: number, s: number): [number, number] {
   return [ax(b[0]!, b[2]!, v.x, v.w, x), ax(b[1]!, b[3]!, v.y, v.h, y)];
 }
 
+/** Ganze Karte: links neben der Seitenleiste oder in voller Breite darunter, je nachdem, wo sie größer wird */
+function groesster(v: Rechteck, quote: number): Rechteck {
+  const side = isGame() ? $('side') : null;
+  if (!side?.offsetHeight) return v;
+  const y = Math.max(v.y, side.offsetTop + side.offsetHeight + 6), u = { x: v.x, y, w: v.w + INS.ir - rand('sar'), h: v.y + v.h - y }, g = (r: Rechteck) => Math.min(r.w, r.h * quote);
+  return g(u) > g(v) ? u : v;
+}
+
 function target(whole: boolean) {
   applyInsets();
-  const P = S.P!, v = vis(), b = P.bb && P.bb[2]! >= 0 ? P.bb : [0, 0, P.W, P.H], pad = Math.max(P.W, P.H) * 0.025,
-    x0 = Math.max(0, b[0]! - pad), y0 = Math.max(0, b[1]! - pad), x1 = Math.min(P.W, b[2]! + pad), y1 = Math.min(P.H, b[3]! + pad), bw = x1 - x0, bh = y1 - y0,
-    sc = Math.min(v.w / bw, v.h / bh), s = whole ? sc : Math.min(Math.max(v.w / bw, v.h / bh), sc * 2.4);
+  let v = vis();
+  const P = S.P!, b = P.bb && P.bb[2]! >= 0 ? P.bb : [0, 0, P.W, P.H], pad = Math.max(P.W, P.H) * 0.025,
+    x0 = Math.max(0, b[0]! - pad), y0 = Math.max(0, b[1]! - pad), x1 = Math.min(P.W, b[2]! + pad), y1 = Math.min(P.H, b[3]! + pad), bw = x1 - x0, bh = y1 - y0;
+  if (whole) v = groesster(v, bw / bh);
+  const sc = Math.min(v.w / bw, v.h / bh), s = whole ? sc : Math.min(Math.max(v.w / bw, v.h / bh), sc * 2.4);
   let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   if (!whole && isGame()) {
     const own = terrOf(viewer());
@@ -102,19 +120,38 @@ export function zoomAt(x: number, y: number, f: number) {
   flags.dirty = true;
 }
 
-/** Kamera sanft zum Gebiet t schwenken, falls es am Rand (Abstand m) oder unter einer Leiste liegt. */
-export function follow(t: number, m = 40) {
-  if ((S.G && S.G.fast) || !S.P?.T[t]) return;
-  const T = S.P!.T[t]!, x = view.x + T.lx * view.s, y = view.y + T.ly * view.s, v = vis();
-  if (x < v.x + m || y < v.y + m || x > v.x + v.w - m || y > v.y + v.h - m) {
-    const [tx, ty] = clampCam(view.x + v.x + v.w / 2 - x, view.y + v.y + v.h / 2 - y, view.s);
-    S.fitted = false;
-    if (reduced) {
-      view.x = tx;
-      view.y = ty;
-    } else camState.anim = { x0: view.x, y0: view.y, s0: view.s, x: tx, y: ty, s: view.s, t0: performance.now(), dur: 450 };
-    flags.dirty = true;
-  }
+/** Liegt der Punkt auf der ganzen Karte schon frei, z. B. rechts unter der Seitenleiste? */
+function frei(x: number, y: number) {
+  const v = vis(), sb = $('side'), unten = sb ? sb.offsetTop + sb.offsetHeight + WAPPEN.o : 0;
+  return y > unten && y < v.y + v.h - WAPPEN.u && x > v.x + WAPPEN.l && x < R.cv.clientWidth - rand('sar') - WAPPEN.r;
+}
+
+/** Kamera sanft so weit bewegen, dass die Gebiete L samt Wappen frei von allen Leisten liegen. */
+export function followAll(L: number[]) {
+  const P = S.P;
+  if ((S.G && S.G.fast) || !P || !L.length || L.some((t) => !P.T[t])) return;
+  const c = camState.anim ?? view, p = L.map((t): [number, number] => [P.T[t]!.lx, P.T[t]!.ly]);
+  if (p.every(([x, y]) => frei(c.x + x * c.s, c.y + y * c.s))) return;
+  const z = zeigePunkte(p, c, vis(), view.minS);
+  if (!z) return;
+  const [x, y] = clampCam(z.x, z.y, z.s);
+  if (Math.abs(x - c.x) < 1 && Math.abs(y - c.y) < 1 && z.s === c.s) return;
+  S.fitted = false;
+  if (reduced) {
+    camState.anim = null;
+    Object.assign(view, { x, y, s: z.s });
+  } else camState.anim = { x0: view.x, y0: view.y, s0: view.s, x, y, s: z.s, t0: performance.now(), dur: 450 };
+  flags.dirty = true;
+}
+export const follow = (t: number) => followAll([t]);
+
+let auswahl = '';
+/** Gewähltes Gebiet und Ziel im Bild halten, wenn sich die Auswahl oder der freie Bereich ändert */
+export function followAuswahl() {
+  const G = S.G, L = isGame() && G && !G.over ? [G.sel, G.tgt].filter((t) => t >= 0) : [], k = L.length ? `${L.join()}|${INS.ib}|${INS.il}|${INS.it}` : '';
+  if (k === auswahl) return;
+  auswahl = k;
+  if (L.length) followAll(L);
 }
 
 /** Kamerafahrt einen Schritt weiterführen. */

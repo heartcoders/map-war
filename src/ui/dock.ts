@@ -1,4 +1,4 @@
-import { applyInsets, fit } from '../render/camera.ts';
+import { applyInsets, fit, followAuswahl } from '../render/camera.ts';
 import { markNames } from '../render/renderer.ts';
 import { S } from '../state.ts';
 import { updateDocked } from './base.ts';
@@ -37,6 +37,7 @@ export function dock() {
   requestAnimationFrame(() => {
     scheduled = false;
     applyInsets();
+    followAuswahl();
     const s = screen();
     if (s !== lastScr) {
       lastScr = s;

@@ -153,7 +153,6 @@ export async function aiTurn() {
   const strike = async (mv: [number, number]) => {
     G.sel = mv[0];
     G.tgt = mv[1];
-    bus.follow(mv[1]);
     redraw();
     bus.dock();
     await zz(ms);

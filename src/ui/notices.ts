@@ -48,7 +48,7 @@ export class KkInfo extends DockedElement {
     if (key === this.key) return;
     this.key = key;
     applyInsets();
-    if (S.info.t >= 0) follow(S.info.t, 24);
+    if (S.info.t >= 0) follow(S.info.t);
   }
 }
 customElements.define('kk-info', KkInfo);

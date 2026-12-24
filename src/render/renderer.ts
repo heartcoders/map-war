@@ -5,7 +5,7 @@ import { spaeherZiele } from '../game/ai.ts';
 import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget, welleChance } from '../run/battle.ts';
 import { WELLE_CHANCE, buildingOf } from '../run/data.ts';
 import { LOOK } from '../look.ts';
-import { INS, S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
+import { S, alive, flags, isGame, regMembers, regionView, view } from '../state.ts';
 import type { Ev } from '../types.ts';
 import { clamp, hex, mixc, reduced, type RGB } from '../util.ts';
 import { stepCam, vis } from './camera.ts';
