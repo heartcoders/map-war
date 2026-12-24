@@ -718,7 +718,9 @@ export function startLoop() {
   if (looping) return;
   looping = true;
   let last = 0;
-  const loop = (now: number) => {
+  const loop = () => {
+    // Nicht der Zeitstempel des Bildes: der liegt nach langer Rechenzeit vor dem Start neuer Effekte (negative Dauer)
+    const now = performance.now();
     stepCam(now);
     if (flags.dirty || (flags.ambient && now - last >= AMBIENT_MS)) {
       last = now;
