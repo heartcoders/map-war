@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, PFLICHT_TEXT, FOE_MODS, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES, TURN_LIMIT,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, ENDE_TEXT, FOE_MODS, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
@@ -14,7 +14,7 @@ import { afterResult, bossOf, buy, canBuy, buildingSlots, buildingTier, chooseMi
 import { ART_NAMES, detailInfo } from '../run/info.ts';
 import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { dec, repArchive } from '../run/report.ts';
-import { missionZiel } from '../run/missionen.ts';
+import { missionKurz, missionRunden, missionZiel } from '../run/missionen.ts';
 import type { BattleRecord, BattleResult, Lohn, MissionOffer, Offer, Paar, Run, StatKey } from '../run/types.ts';
 import './minimap.ts';
 import './payout.ts';
@@ -193,7 +193,7 @@ function offerInfo(o: { kind: Offer['kind']; id: string }) {
 
 /** Belohnung in Worten, z. B. „4 Gold und eine zufällige Befehlskarte“ */
 function lohnText(run: Run, m: MissionOffer) {
-  const l = missionLohn(run, m), je = dec(KARAWANE_GOLD * eff(run).goldMul), L = [...(m.id === 'karawane' ? [`${je} Gold je Armee, die mit ihr ankommt, höchstens ${l.gold}`] : l.gold ? [`${l.gold} Gold`] : []), ...(l.generaele ? [`einer von ${l.generaele} Generälen`] : []), ...(l.bau ? ['ein zufälliger Bau'] : []), ...(l.rabatt ? [`Söldner im nächsten Gefecht ${l.rabatt} Gold billiger`] : []), ...(l.befehl ? ['eine zufällige Befehlskarte'] : []), ...(l.relikt !== undefined ? [l.relikt > 1 ? 'ein episches Relikt' : 'ein seltenes Relikt'] : [])];
+  const l = missionLohn(run, m), je = dec(KARAWANE_GOLD * eff(run).goldMul), L = [...(m.id === 'karawane' ? [`${je} Gold je Armee am Ziel, höchstens ${l.gold}`] : l.gold ? [`${l.gold} Gold`] : []), ...(l.generaele ? [`einer von ${l.generaele} Generälen`] : []), ...(l.bau ? ['ein zufälliger Bau'] : []), ...(l.rabatt ? [`Söldner im nächsten Gefecht ${l.rabatt} Gold billiger`] : []), ...(l.befehl ? ['eine zufällige Befehlskarte'] : []), ...(l.relikt !== undefined ? [l.relikt > 1 ? 'ein episches Relikt' : 'ein seltenes Relikt'] : [])];
   return liste(L);
 }
 
@@ -238,8 +238,8 @@ function eliteDetails(n: number) {
   );
 }
 
-/** Fortschrittsleiste des aktuellen Akts mit Bossvorschau. */
-function progress(run: Run): TemplateResult {
+/** Fortschrittsleiste des aktuellen Akts mit Bossvorschau; kurz: Regel und Konter erst nach Tipp auf den Boss */
+function progress(run: Run, kurz = false): TemplateResult {
   const next = upcoming(run), act = actOf(next, run.length), [from, to] = actRange(act, run.length), boss = BOSSES[bossOf(run, act)];
   const k = to - run.n, before = run.stage === 'mission' || run.stage === 'battle';
   const note = before ? (k === 0 ? 'Jetzt: Bossgefecht' : `Boss in ${k} ${k === 1 ? 'Gefecht' : 'Gefechten'}`) : k === 1 ? 'Boss im nächsten Gefecht' : `Boss in ${k} Gefechten`;
@@ -260,7 +260,7 @@ function progress(run: Run): TemplateResult {
     <button class="bossline" @click=${() => bossDetails(run, act)}>
       ${icon('crown')}<b>${boss.name}</b><span>${note}</span>
     </button>
-    ${k === 0 && before ? '' : html`<small class="bossinfo">${boss.rule}. <b>Konter:</b> ${boss.konter}.</small>`}
+    ${kurz || (k === 0 && before) ? '' : html`<small class="bossinfo">${boss.rule}. <b>Konter:</b> ${boss.konter}.</small>`}
   </div>`;
 }
 
@@ -393,49 +393,64 @@ function volkScreen(run: Run) {
   </div>`;
 }
 
-/** Wie viele Ereignisse in diesem Gefecht drohen */
-function ereignisText(run: Run) {
-  if (isBoss(run.n, run.length)) return `Kein Zuglimit, Zorn ab Runde ${ZORN_AB}. Höchstens alle ${BOSS_EREIGNIS_ALLE} Runden droht ${merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe'}, eine Runde vorher angekündigt.`;
-  const k = eventBudget(run.n), was = merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe';
+/** Wie viele Ereignisse in diesem Gefecht drohen, bei einem Zuglimit von limit Runden (0: Boss) */
+function ereignisText(run: Run, limit: number) {
+  const was = merkmalOf(run.merkmal)?.ruhig ? 'eine Welle' : 'eine Welle oder Unruhe', k = eventBudget(run.n);
+  if (!limit) return `Kein Zuglimit, Zorn ab Runde ${ZORN_AB}. Höchstens alle ${BOSS_EREIGNIS_ALLE} Runden droht ${was}, eine Runde vorher angekündigt.`;
   if (!k) return 'In diesem Gefecht gibt es keine Wellen und keine Unruhe.';
-  return `${k > 1 ? `Bis zu ${k}-mal` : 'Höchstens einmal'} droht ${was}, eine Runde vorher angekündigt, zuletzt in Runde ${letzteAnsage(TURN_LIMIT)}.`;
+  return `${k > 1 && letzteAnsage(limit) > 1 ? `Bis zu ${k}-mal` : 'Höchstens einmal'} droht ${was}, eine Runde vorher angekündigt, zuletzt in Runde ${letzteAnsage(limit)}.`;
 }
+
+/** Alles zur Mission, was nicht auf die Karte passt */
+function missionDetails(run: Run, m: MissionOffer) {
+  const def = MISSIONS[m.id], mod = m.mod && GEFECHT_MODS[m.mod];
+  void openModal(
+    html`<h3>${def.name}</h3>
+      ${kronenZeile(m.kronen ?? kronen(run, m))}
+      <p><b>Ziel:</b> ${missionZiel(m)}.${m.region ? ` Dazu gehören ${liste(m.region.gebiete)}. ${m.region.own} von ${m.region.gebiete.length} hast du schon.` : ''}</p>
+      <p><b>Schwer, weil:</b> ${def.schwer}.</p>
+      <p><b>Belohnung:</b> ${lohnText(run, m)}.</p>
+      <p>${missionFolge(run, m)}${m.id === 'halten' ? '' : ' Fällt deine Hauptstadt, endet der Feldzug in jedem Fall.'}</p>
+      ${mod ? html`<p><b>${mod.name}:</b> ${mod.genau}</p>` : ''}
+      <p><b>Dauer:</b> ${missionRunden(m.id)} Runden. ${ereignisText(run, missionRunden(m.id))}</p>`,
+    ['Schließen'],
+  );
+}
+
+/** Missionskarte: Tipp wählt, „Mehr“ öffnet die Einzelheiten */
+const missionKarte = (run: Run, m: MissionOffer, i: number, sel: number) => html`<div class="rcard mission ${sel === i ? 'sel' : ''}">
+  <button class="waehl" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
+    <span class="kopf"><b>${MISSIONS[m.id].name}</b>${kronenZeile(m.kronen ?? kronen(run, m))}</span>
+    <span>${missionKurz(m)}</span>
+    <span class="plus"><small>Belohnung:</small> ${lohnText(run, m)}</span>
+    ${m.mod ? html`<span class="mod"><b>${GEFECHT_MODS[m.mod].name}:</b> ${GEFECHT_MODS[m.mod].text}</span>` : ''}
+    ${m.id === 'halten' && !isElite(run.n, run.length) ? html`<span class="minus ende">${ENDE_TEXT}</span>` : ''}
+  </button>
+  <button class="mehr" aria-label="Mehr zu ${MISSIONS[m.id].name}" @click=${() => missionDetails(run, m)}>Mehr</button>
+</div>`;
 
 function missionScreen(run: Run) {
   const boss = isBoss(run.n, run.length), elite = isElite(run.n, run.length), sel = chosen(run);
-  return html`<div class="rsheet">
-    ${status(run)} ${progress(run)}
+  return html`<div class="rsheet ${boss ? '' : 'wahl'}">
+    ${status(run)} ${progress(run, !boss)}
     <h1>Gefecht ${run.n}${boss ? ': Boss' : elite ? ': Elite' : ''}</h1>
-    ${run.foe.length
+    ${run.foe.length || elite
       ? html`<div class="foe">
           <b>Die Gegner sind verstärkt:</b>
-          ${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
+          ${elite ? html`<span class="tag">${ELITE_INFO.rule}</span> ` : ''}${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
         </div>`
       : ''}
-    <p class="mute">${ereignisText(run)}</p>
     ${boss
-      ? html`<div class="rcard boss">
+      ? html`<p class="mute">${ereignisText(run, 0)}</p>
+          <div class="rcard boss">
             <b>${icon('crown')}${BOSSES[bossOf(run)].name}</b>
             <span class="minus">${BOSSES[bossOf(run)].rule}</span>
             <span>Konter: ${BOSSES[bossOf(run)].konter}</span>
             <span class="plus">Ziel: ${BOSSES[bossOf(run)].ziel}</span>
           </div>
           ${foot(html`<button class="tbtn pri" @click=${() => pickMission(0)}>In die Schlacht</button>`)}`
-      : html`${elite ? html`<p class="pflicht">${PFLICHT_TEXT}</p>` : ''}
-          <p class="mute">${elite ? `${ELITE_INFO.name}: ${ELITE_INFO.rule}, Belohnung ${ELITE_INFO.lohn}. ` : ''}Wähle deine Mission. Die Hauptstadt muss in jedem Fall stehen bleiben.</p>
-          <div class="cards two">
-            ${run.missions.map(
-              (m, i) => html`<button class="rcard mission ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
-                <b>${MISSIONS[m.id].name}</b>
-                <span><small>Ziel</small>${missionZiel(m)}${m.region ? `: ${m.region.gebiete.join(', ')}. ${m.region.own} von ${m.region.gebiete.length} gehören dir schon` : ''}</span>
-                <span><small>Schwer, weil</small>${MISSIONS[m.id].schwer}</span>
-                <span class="plus"><small>Belohnung</small>${lohnText(run, m)}</span>
-                <span class="minus"><small>Folge</small>${missionFolge(run, m)}</span>
-                ${m.mod ? html`<span><small>${GEFECHT_MODS[m.mod].name}</small>${GEFECHT_MODS[m.mod].text}</span>` : ''}
-                ${kronenZeile(m.kronen ?? kronen(run, m))}
-              </button>`,
-            )}
-          </div>
+      : html`${elite ? html`<p class="pflicht">${ENDE_TEXT}</p>` : ''}
+          <div class="cards two">${run.missions.map((m, i) => missionKarte(run, m, i, sel))}</div>
           ${foot(html`<button class="tbtn pri" ?disabled=${sel < 0} @click=${() => pickMission(sel)}>${sel < 0 ? 'Mission wählen' : 'In die Schlacht'}</button>`)}`}
   </div>`;
 }

@@ -6,9 +6,9 @@ import { ME, announceWaves, battleIncome, defBoni, infoInhalt, missing, moveDept
 import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, ERNTE_NACHSCHUB, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, WINTER_WEIT, isBoss, isElite } from '../src/run/data.ts';
 import { bekannteThrone, besitzerSicht, gesehen, landVerdeckt, moeglicheOrte, nebel } from '../src/run/boss.ts';
 import { distFrom, karten, layoutOf, pickRegion, previewRegion } from '../src/run/mapgen.ts';
-import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison } from '../src/run/missionen.ts';
+import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionKurz, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison } from '../src/run/missionen.ts';
 import { reportFile, reportText } from '../src/run/report.ts';
-import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionLohn, newRun, prepareBattle, rollMissions, rollMod, settle, waehleGeneral } from '../src/run/run.ts';
+import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionFolge, missionLohn, newRun, prepareBattle, rollMissions, rollMod, settle, waehleGeneral } from '../src/run/run.ts';
 import type { GefechtModId, MissionId, Run } from '../src/run/types.ts';
 import { S, alive, opt, regMembers } from '../src/state.ts';
 import { rng } from '../src/util.ts';
@@ -715,5 +715,34 @@ describe('Neue Missionen: Texte und alte Spielstände', () => {
     S.G!.tok++;
     finishBattle('sieg');
     expect(neu.run.result!.order).toBeDefined();
+  });
+});
+
+describe('Missionskarten', () => {
+  const kurzTexte = () => {
+    const L: [MissionId, string][] = [];
+    for (const id of Object.keys(MISSION_STIL) as MissionId[]) for (let seed = 1; seed <= 25; seed++) {
+      const m = missionAngebot(runFuer(seed % 2 ? 9 : 19, seed), id);
+      if (m) L.push([id, missionKurz(m)]);
+    }
+    return L;
+  };
+  test('das Ziel passt in eine Zeile, ohne Lücken im Text', () => {
+    for (const [, t] of kurzTexte()) {
+      expect(t).not.toMatch(/undefined|NaN|[{]\w[}]/);
+      expect(t.length).toBeLessThanOrEqual(50);
+    }
+  }, 30000);
+  test('nichts ist vorausgewählt: die Mission steht erst nach deiner Wahl fest', () => {
+    const run = runFuer(5);
+    prepareBattle(run, rng(3));
+    expect(run.missions.length).toBe(2);
+    expect(run.mission).toBeNull();
+  });
+  test('nur Belagerung beendet in normalen Gefechten den Feldzug, in Elitegefechten jede Mission', () => {
+    for (const id of Object.keys(MISSION_STIL) as MissionId[]) {
+      expect(/Feldzug/.test(missionFolge(runFuer(6), { id }))).toBe(id === 'halten');
+      expect(missionFolge(runFuer(5), { id })).toContain('Der Feldzug endet');
+    }
   });
 });

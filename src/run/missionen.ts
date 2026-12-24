@@ -80,9 +80,13 @@ export function missionAngebot(run: Run, id: MissionId): MissionOffer | null {
 }
 
 /** Ziel in einer Zeile, z. B. „nach Runde 3 mindestens 5 Gebiete besitzen“ */
-export function missionZiel(m: MissionOffer): string {
+export const missionZiel = (m: MissionOffer) => fuelle(MISSIONS[m.id].ziel, m);
+/** Ziel in einer Zeile für die Missionskarte */
+export const missionKurz = (m: MissionOffer) => fuelle(MISSIONS[m.id].kurz, m);
+function fuelle(text: string, m: MissionOffer): string {
   const o = m.orte?.map((x) => x.name) ?? [];
-  return MISSIONS[m.id].ziel
+  return text
+    .replace('{l}', String(TURN_LIMIT)).replace('{h}', String(m.region?.own ?? 0)).replace('{a}', String(m.region?.gebiete.length ?? 0))
     .replace('{n}', String(m.target ?? '')).replace('{r}', m.region?.name ?? 'die Zielregion').replace('{k}', String(BLITZ_RUNDEN)).replace('{p}', String(SCHLUESSEL_PUNKTE))
     .replace('{o}', o.join(' und ') || 'das markierte Gebiet').replace('{w}', m.wer ?? 'eine Fraktion');
 }
