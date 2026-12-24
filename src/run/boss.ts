@@ -2,7 +2,7 @@ import { bus } from '../bus.ts';
 import { log, terrOf } from '../game/rules.ts';
 import { S, alive } from '../state.ts';
 import { ME, announcePlan, planSize, planTarget, takePlan } from './battle.ts';
-import { AUSFALL_MIN, BOSSES } from './data.ts';
+import { AUSFALL_MIN, BOSSES, BOSS_GOLD_BIS, ZORN_AB } from './data.ts';
 import { rollTermine } from './ereignisse.ts';
 import { distFrom } from './mapgen.ts';
 import type { Battle, BossId } from './types.ts';
@@ -60,9 +60,36 @@ export function announceBoss() {
 export function bossMove(): [number, number] | null {
   const b = B()!, plan = takePlan(b.boss);
   if (plan) return plan;
-  const mv = bossStep();
+  // Aus dem Thron rückt nur aus, wer es angekündigt hat
+  const mv = bossStapel() >= 0 ? bossStep() : null;
   return mv && S.G!.owner[mv[1]] !== ME && planSize({ p: b.boss, from: mv[0], to: mv[1], n: 0 }) >= 1 ? mv : null;
 }
+
+/* ---------- Zorn ---------- */
+
+/** So viele Armeen bekommt der Boss zu Beginn von Runde r */
+export const zorn = (r: number) => Math.max(0, r - ZORN_AB + 1);
+
+/** Nächstes Wachstum als kurzer Text, z. B. „Zorn ab Runde 6“, später „Zorn +3 in Runde 8“; '' außerhalb eines Bossgefechts */
+export function zornText(): string {
+  const r = S.G!.turn + 1;
+  return !imBossgefecht() ? '' : r <= ZORN_AB ? `Zorn ab Runde ${ZORN_AB}` : `Zorn +${zorn(r)} in Runde ${r}`;
+}
+
+/** Zu Beginn einer Runde: Der Boss wächst, unterwegs sein Stapel, sonst der Thron. */
+export function zornWaechst() {
+  const G = S.G!, k = imBossgefecht() ? zorn(G.turn) : 0;
+  if (!k) return;
+  const s = bossStapel(), t = s >= 0 ? s : throne().sort((x, y) => G.armies[x]! - G.armies[y]!)[0];
+  if (t === undefined) return;
+  G.armies[t]! += k;
+  log(`Zorn: ${s >= 0 ? 'Der Stapel des Bosses' : 'Der Thron'} wächst um ${k} ${k === 1 ? 'Armee' : 'Armeen'}`);
+  bus.pop(t);
+  bus.fx({ type: 'txt', t, tx: `Zorn +${k}`, col: '#ff8a7a', dur: 1800 });
+}
+
+/** Gibt es in Runde r noch Gold aus Beute, Land und Besatzungssold? In Bossgefechten nur am Anfang. */
+export const goldRunde = (r = S.G!.turn) => !imBossgefecht() || r <= BOSS_GOLD_BIS;
 
 /** Alter Spielstand mitten im Bossgefecht: auf die neuen Regeln umstellen. true, wenn sich etwas geändert hat. */
 export function wandleBoss(r: () => number = Math.random): boolean {

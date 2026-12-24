@@ -6,12 +6,12 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_NACHRUECKEN, BOSSES, BOSS_EREIGNIS_ALLE, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_NACHRUECKEN, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, naechsterTermin, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { TERRAIN_NAMES, battleLayout, pickRegion, terrainOf } from './mapgen.ts';
-import { announceBoss, bleibt, istThron, thronBesatzung, throne } from './boss.ts';
+import { announceBoss, bleibt, goldRunde, istThron, thronBesatzung, throne, zornText, zornWaechst } from './boss.ts';
 import { aufstellung } from './aufstellung.ts';
 import { type RollMod, dec, rep, repDice, repEnd, repIncome, repRound, repStart, repWave, who } from './report.ts';
 import { ersterHinweis, zaehleGefecht, zaehleStart } from './profil.ts';
@@ -269,6 +269,7 @@ export function infoInhalt(): { titel: string; zeilen: string[] } | null {
 export function rundenInfo(): string[] {
   const b = B()!, e = eff(run()), sg = (v: number) => (v < 0 ? `−${-v}` : `+${v}`);
   return [
+    ...(b.boss >= 0 ? [`${BOSSES[b.bossId!].ziel}. ${zornText()}: der Boss bekommt jede Runde mehr Armeen.`, goldRunde() ? `Gold aus Beute, Land und Besatzungssold gibt es nur bis Runde ${BOSS_GOLD_BIS}.` : 'Gold aus Beute, Land und Besatzungssold gibt es nicht mehr.'] : []),
     b.mission.id === 'region' ? regionInfo() : b.mission.id === 'halten' ? `${MISSIONS.halten.name}: ${missionProgress()}` : missionProgress(),
     `Dein Angriff ${sg(e.angriff)}, deine Verteidigung ${sg(e.verteidigung)}`,
     `Nachschub: ${nachschubText()}`,
@@ -705,7 +706,7 @@ export function onConquer(d: number, me: number, a = -1, from = -1) {
   }
   if (me === ME) b.uzAt = undefined;
   else raze(d);
-  if (me === ME) {
+  if (me === ME && goldRunde()) {
     const e = eff(run()), g = Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul * e.goldMul);
     if (!(b.taken ||= []).includes(d)) b.taken.push(d);
     b.earned += g;
@@ -802,7 +803,7 @@ export function onEndTurn(p: number) {
   infoZu();
   // Stand nach deinem Zug: die Rückschau braucht ihn, um Verluste danach zu erklären
   rep('zugende', `Nach deinem Zug: ${missionProgress()}, ${terrOf(ME).length} Gebiete`, ME, { besitzer: S.G!.owner.slice(), armeen: S.G!.armies.slice() });
-  const n = terrOf(ME).length;
+  const n = b.landFest ?? terrOf(ME).length;
   if (!merkmal()?.ohneLand) log(`Am Gefechtsende: +${landGold(eff(run()), n)} Gold aus ${n} Gebieten`);
 }
 
@@ -814,6 +815,11 @@ export function onRound(): boolean {
     finishBattle(evaluate());
     return true;
   }
+  if (b.boss >= 0 && !goldRunde() && b.landFest === undefined) {
+    b.landFest = terrOf(ME).length;
+    log(`Ab jetzt kein Gold mehr aus Beute, Land und Besatzungssold. ${b.landFest} Gebiete zählen am Gefechtsende.`);
+  }
+  zornWaechst();
   tickUnrest();
   for (const t of b.waves) {
     if (landWave(t, waveSize(b.n, G.turn, b.elite))) return true;
@@ -1096,7 +1102,7 @@ export function finishBattle(outcome: Outcome) {
   G.sel = G.tgt = -1;
   if (outcome !== 'niederlage') {
     payOccupation();
-    const n = terrOf(ME).length, g = landGold(eff(run()), n);
+    const n = b.landFest ?? terrOf(ME).length, g = landGold(eff(run()), n);
     b.earned += g;
     if (b.pay) Object.assign(b.pay, { land: g, landN: n });
     if (g) log(`+${g} Gold aus ${n} Gebieten`);

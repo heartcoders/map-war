@@ -427,6 +427,8 @@ export interface Battle {
   /** Throne des Bosses und ihre Startbesatzung (fehlen in alten Spielständen) */
   throne?: number[];
   besatzung?: number;
+  /** Bossgefecht: so viele Gebiete zählen fürs Gebietsgold, festgehalten nach der letzten Runde mit Gold */
+  landFest?: number;
   elite: boolean;
   /** Gegner-Boni in diesem Gefecht */
   foe: FoeModId[];

@@ -94,6 +94,10 @@ export const AI_INCOME_MIN_START = 1;
 export const THRON_DEF = 1;
 /** Ab so vielen Armeen über der Besatzung rückt der Boss aus dem Thron aus */
 export const AUSFALL_MIN = 6;
+/** Zorn: ab dieser Runde wächst der Boss, in ihr um 1 Armee, in jeder weiteren um 1 mehr */
+export const ZORN_AB = 6;
+/** Bossgefechte: nur in den ersten Runden bis hier gibt es Gold aus Beute, Land und Besatzungssold */
+export const BOSS_GOLD_BIS = 6;
 /** Bossgefechte ohne Zuglimit: alle so viele Runden droht höchstens ein Ereignis */
 export const BOSS_EREIGNIS_ALLE = 3;
 /** Verstärken: Vorrang für Gebiete neben deiner Hauptstadt */

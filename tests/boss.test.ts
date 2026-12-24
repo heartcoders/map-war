@@ -1,20 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import { attackTargets } from '../src/game/ai.ts';
-import { conquer, terrOf } from '../src/game/rules.ts';
-import { ME, announceEvent, announceWaves, defBoni, ergaenzeGefecht, lastRound, onRound, startBattle } from '../src/run/battle.ts';
-import { bleibt, bossHeer, bossStapel, bossStep, istThron, thronBesatzung, throne, wandleBoss } from '../src/run/boss.ts';
-import { BOSS_EREIGNIS_ALLE, THRON_DEF } from '../src/run/data.ts';
+import { conquer, endTurn, terrOf } from '../src/game/rules.ts';
+import { ME, announceEvent, announceWaves, defBoni, finishBattle, onBeginTurn, onConquer, ergaenzeGefecht, lastRound, onRound, startBattle } from '../src/run/battle.ts';
+import { bleibt, bossHeer, bossStapel, bossStep, istThron, thronBesatzung, throne, wandleBoss, zorn, zornText } from '../src/run/boss.ts';
+import { BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, THRON_DEF } from '../src/run/data.ts';
 import { distFrom } from '../src/run/mapgen.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
 import { chooseVolk, defaultMission, newRun } from '../src/run/run.ts';
-import type { BossId } from '../src/run/types.ts';
-import { S, alive } from '../src/state.ts';
+import type { BossId, VolkId } from '../src/run/types.ts';
+import { S, alive, opt } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
-function gefecht(boss: BossId = 'kriegsherr', n = 10, seed = 5) {
+function gefecht(boss: BossId = 'kriegsherr', n = 10, seed = 5, volk: VolkId = 'land') {
   setProfil(allesFrei());
   const run = (S.run = newRun(seed));
-  chooseVolk(run, 'land', rng(seed));
+  chooseVolk(run, volk, rng(seed));
   run.n = n;
   run.bosses = [boss, boss];
   run.missions = [];
@@ -139,4 +139,94 @@ describe('D1: Thron statt Zuglimit', () => {
     expect(wandleBoss()).toBe(false);
     expect(terrOf(ME)).toContain(b.capital);
   });
+});
+
+describe('D2: Zorn und Gold', () => {
+  test('ab Runde 6 wächst der Thron um 1, 2, 3 …, vorher nicht', () => {
+    const { G, B } = gefecht(), t = throne()[0]!;
+    G.armies[B.capital] = 500;
+    expect([4, 5, 6, 7, 8].map(zorn)).toEqual([0, 0, 1, 2, 3]);
+    const plus = [4, 5, 6, 7, 8].map((r) => {
+      B.waves = [];
+      const vor = G.armies[t]!;
+      G.turn = r;
+      onRound();
+      return G.armies[t]! - vor;
+    });
+    expect(plus).toEqual([0, 0, 1, 2, 3]);
+  });
+
+  test('ist der Stapel unterwegs, wächst er statt des Throns', () => {
+    const { G, B } = gefecht(), t = throne()[0]!;
+    raeumen();
+    const s = alive().find((x) => x !== t && x !== B.capital)!;
+    G.owner[s] = B.boss;
+    G.armies[s] = 30;
+    G.armies[t] = 8;
+    B.waves = [];
+    G.turn = 7;
+    onRound();
+    expect([G.armies[s], G.armies[t]]).toEqual([32, 8]);
+  });
+
+  test('der nächste Zorn steht von Anfang an da', () => {
+    const { G } = gefecht();
+    expect(zornText()).toBe('Zorn ab Runde 6');
+    G.turn = 6;
+    expect(zornText()).toBe('Zorn +2 in Runde 7');
+  });
+
+  test('Beute, Land und Besatzungssold gibt es nur in den ersten 6 Runden', () => {
+    const { G, B } = gefecht();
+    raeumen();
+    const L = alive().filter((x) => G.owner[x] === B.neutral);
+    const nimm = (t: number) => {
+      G.owner[t] = ME;
+      onConquer(t, ME);
+    };
+    G.turn = BOSS_GOLD_BIS;
+    nimm(L[0]!);
+    expect(B.pay!.loot).toBeGreaterThan(0);
+    const beute = B.pay!.loot;
+    // Runde 7: der Sold für die Eroberung aus Runde 6 kommt noch, danach nichts mehr
+    B.waves = [];
+    G.turn++;
+    onRound();
+    onBeginTurn(ME);
+    expect([B.pay!.hold, B.landFest]).toEqual([1, 2]);
+    for (const t of L.slice(1, 6)) nimm(t);
+    B.waves = [];
+    G.turn++;
+    onRound();
+    onBeginTurn(ME);
+    expect([B.pay!.loot, B.pay!.hold]).toEqual([beute, 1]);
+    finishBattle('sieg');
+    expect([B.pay!.landN, B.pay!.land]).toEqual([2, 1]);
+  });
+
+  test('wer nur in der Hauptstadt sitzt, verliert immer', async () => {
+    opt.dice = 'tray';
+    const real = Math.random;
+    try {
+      for (const volk of ['land', 'stein', 'asche'] as VolkId[]) for (const seed of [1, 3]) {
+        Math.random = rng(seed * 31);
+        const { G, B, run } = gefecht('kriegsherr', 10, seed, volk);
+        G.fast = true;
+        B.place = [];
+        while (!G.over && G.turn <= 60) {
+          if (G.cur === ME && !G.busy) {
+            G.armies[B.capital]! += G.left;
+            G.left = 0;
+            endTurn();
+          } else {
+            G.fast = true;
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
+        expect({ volk, seed, ende: run.result?.outcome }).toEqual({ volk, seed, ende: 'niederlage' });
+      }
+    } finally {
+      Math.random = real;
+    }
+  }, 60000);
 });
