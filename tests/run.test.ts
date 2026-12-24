@@ -758,9 +758,9 @@ describe('Kronenfeldzug: Missionen', () => {
 });
 
 describe('Kronenfeldzug: Nachschub', () => {
-  test('Landbonus: +1 je 2 Gebiete über 3, als eigene Zeile und mit nächstem Schritt', () => {
-    expect([1, 3, 4, 5, 6, 7, 9].map(landNachschub)).toEqual([0, 0, 0, 1, 1, 2, 3]);
-    expect([1, 3, 4, 5, 6].map(bisLandbonus)).toEqual([4, 2, 1, 2, 1]);
+  test('Landbonus: +1 je 3 Gebiete über 3, als eigene Zeile und mit nächstem Schritt', () => {
+    expect([1, 3, 4, 5, 6, 7, 9].map(landNachschub)).toEqual([0, 0, 0, 0, 1, 1, 2]);
+    expect([1, 3, 4, 5, 6].map(bisLandbonus)).toEqual([5, 3, 2, 1, 3]);
     const { run, G, B } = battleFor(9), ids = alive().filter((t) => t !== B.capital), halte = (n: number) => {
       alive().forEach((t) => (G.owner[t] = B.neutral));
       G.owner[B.capital] = ME;
@@ -772,10 +772,10 @@ describe('Kronenfeldzug: Nachschub', () => {
     expect(halte(3)).toBe(eff(run).nachschub);
     expect(halte(6)).toBe(eff(run).nachschub + 1);
     expect(nachschubText()).toStartWith('Basis 3, Land +1');
-    expect(nachschubText()).toEndWith('· noch 1 Gebiet bis +1 Nachschub');
+    expect(nachschubText()).toEndWith('· noch 3 Gebiete bis +1 Nachschub');
     // Aschenhorde: der Faktor des Volks gilt nicht für den Landbonus
     run.volk = 'asche';
-    expect(halte(7)).toBe(eff(run).nachschub + 2);
+    expect(halte(9)).toBe(eff(run).nachschub + 2);
   });
 });
 

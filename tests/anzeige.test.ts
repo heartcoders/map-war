@@ -86,7 +86,7 @@ describe('Info-Karte nur auf Wunsch', () => {
     const L = infoInhalt()!.zeilen;
     expect(L[0]).toBe('Landnahme 3/6');
     expect(L[1]).toMatch(/^Dein Angriff \+0, deine Verteidigung \+\d$/);
-    expect(L[2]).toMatch(/^Nachschub: Basis 3 · noch 2 Gebiete bis \+1 Nachschub$/);
+    expect(L[2]).toMatch(/^Nachschub: Basis 3 · noch 3 Gebiete bis \+1 Nachschub$/);
   });
 
   test('„i“, Tipp daneben und Zugende schließen sie', () => {

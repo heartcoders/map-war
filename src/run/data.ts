@@ -155,7 +155,7 @@ export const REBEL_ARMIES = 2;
 /** So viele Gebiete zählen nicht für den Landbonus … */
 export const NACH_LAND_AB = 3;
 /** … und je so viele weitere bringen +1 Nachschub */
-export const NACH_LAND_JE = 2;
+export const NACH_LAND_JE = 3;
 
 /** Söldner: Preis des ersten im Gefecht, Aufschlag für jeden weiteren und Höchstzahl je Runde */
 export const SOELDNER_PREIS = 3;
