@@ -62,7 +62,7 @@ h3{font-family:var(--head);margin:0 0 8px;font-size:21px;font-weight:700}
 @keyframes beat{50%{transform:scale(1.1)}}
 
 /* Kopf */
-#top{position:absolute;top:0;left:0;right:0;z-index:4;display:flex;align-items:center;gap:8px;padding:6px 8px;min-height:56px}
+#top{position:absolute;top:0;left:0;right:0;z-index:4;display:flex;align-items:center;gap:8px}
 .tname{flex:1;line-height:1.1}
 .tname b{display:block;font:700 18px var(--head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tname small{font-size:13px;color:var(--mute)}
@@ -226,7 +226,8 @@ body[data-scr=setup] #ov2{top:56px;z-index:3;padding-bottom:calc(28px + var(--sa
 :root .sat.glow i{box-shadow:0 0 0 2px #f0dca0,0 0 14px 3px #b8975a!important;animation:beat 1.2s ease-in-out infinite}
 :root .ib{width:40px;height:40px;border-radius:2px;color:#ecd9a8}
 :root .ib svg{width:20px;height:20px}
-:root #top{background:var(--pn);border-bottom:1px solid #b8975a;box-shadow:0 1px 0 #000,0 6px 14px #0009;min-height:46px;padding:3px 4px;gap:2px}
+/* Der Hintergrund reicht hinter die Statusleiste, der Inhalt beginnt darunter */
+:root #top{background:var(--pn);border-bottom:1px solid #b8975a;box-shadow:0 1px 0 #000,0 6px 14px #0009;min-height:calc(46px + var(--sat));padding:calc(3px + var(--sat)) 4px 3px;gap:2px}
 :root .tname b{font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#ecd9a8}
 :root .my{display:none}
 :root .res{display:flex;flex:1;align-items:center;justify-content:space-around}
