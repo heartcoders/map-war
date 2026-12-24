@@ -5,7 +5,7 @@ import {
   ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, ergaenzeGefecht, lastRound, nebenanText, canHire, hire, soeldnerPreis, landNachschub, bisLandbonus, nachschubText, welleChance, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { MISSIONS, SIEGE_INCOME, FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_MAX_TIER, BUILDING_SLOTS, buildingOf, HELDENLIED_CAP, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { MISSIONS, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SIEGE_INCOME, FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_MAX_TIER, BUILDING_SLOTS, buildingOf, HELDENLIED_CAP, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { vorschau } from '../src/run/aufstellung.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
@@ -994,7 +994,7 @@ describe('Kronenfeldzug: Zielregion', () => {
     return run;
   };
 
-  test('steht beim Angebot fest und ist im Gefecht dieselbe, mit den wenigsten fehlenden Gebieten', () => {
+  test('steht beim Angebot fest und ist im Gefecht dieselbe: unter den verdienten die mit den wenigsten fehlenden Gebieten', () => {
     for (const [seed, n] of [[1, 1], [2, 3], [3, 7], [4, 13]] as const) {
       const before = battleMap(5, 'Andere Karte'), run = offered(seed, n), g = run.missions[0]!.region!;
       // Die Vorschau lässt die gezeigte Karte in Ruhe
@@ -1008,7 +1008,9 @@ describe('Kronenfeldzug: Zielregion', () => {
       expect(goalTiles().map((t) => P.T[t]!.name)).toEqual(g.gebiete);
       const fehlt = (i: number) => regMembers(i).filter((t) => G.owner[t] !== ME).length;
       expect(g.own).toBe(goalTiles().filter((t) => G.owner[t] === ME).length);
-      P.R.forEach((_, i) => regMembers(i).length && expect(fehlt(g.i)).toBeLessThanOrEqual(fehlt(i)));
+      const verdient = (i: number) => regMembers(i).length > 0 && (regMembers(i).length - fehlt(i)) / regMembers(i).length <= REGION_ANTEIL_MAX && fehlt(i) >= REGION_FEHLT_MIN;
+      expect(verdient(g.i)).toBe(true);
+      P.R.forEach((_, i) => verdient(i) && expect(fehlt(g.i)).toBeLessThanOrEqual(fehlt(i)));
     }
   });
 

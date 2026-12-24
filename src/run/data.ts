@@ -421,6 +421,10 @@ export const KRONEN_AB: Record<Exclude<MissionId, 'boss'>, readonly [number, num
 /** Belagerung: Umkreis um die Hauptstadt (Schritte), in dem Fraktionsarmeen voll zählen; weiter weg zählen sie halb */
 export const KRONEN_NAH = 2;
 
+/** Region: Zu Beginn gehört dir höchstens dieser Anteil der Zielregion … */
+export const REGION_ANTEIL_MAX = 1 / 3;
+/** … und mindestens so viele Gebiete fehlen dir */
+export const REGION_FEHLT_MIN = 2;
 /** Hauptstadtsturm: Besatzung der markierten Hauptstadt STURM_BASIS + STURM_PER_N · Gefecht */
 export const STURM_BASIS = 4;
 export const STURM_PER_N = 1;

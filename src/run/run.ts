@@ -81,7 +81,7 @@ export function migrateRun(run: Run, b?: Pick<Battle, 'place' | 'razed'>) {
   if (run.stage !== 'volk') rollBosses(run);
   else run.wahl ??= rollPaare(rng(run.seed));
   // Angebote ohne feste Zielregion nachtragen
-  if (run.stage === 'mission') for (const m of run.missions) if (m.id === 'region') m.region ??= previewRegion(run);
+  if (run.stage === 'mission') for (const m of run.missions) if (m.id === 'region') m.region ??= previewRegion(run, true);
   return run;
 }
 

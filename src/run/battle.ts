@@ -63,9 +63,9 @@ export function startBattle() {
   const diff = aiDiff(n, R.length, elite);
 
   const m = R.mission ?? defaultMission(R);
-  // Dieselbe Berechnung wie beim Angebot, die Karte des Gefechts hat aber das letzte Wort
-  if (m.id === 'region') m.region = pickRegion(mine);
-  Object.assign(m, missionOrte(m.id, P, A, L));
+  // Was das Angebot nennt, gilt; nur wenn dort noch nichts feststeht, wird es hier ergänzt
+  if (m.id === 'region') m.region ??= pickRegion(mine) ?? pickRegion(mine, true);
+  if (!m.orte) Object.assign(m, missionOrte(m.id, P, A, L));
   const limit = missionRunden(m.id), rabatt = R.rabatt ?? 0;
   delete R.rabatt;
   const battle: Battle = (G.battle = {
@@ -1077,7 +1077,7 @@ export function regionInfo(): string {
 export function fixRegion() {
   const b = B();
   if (!b || b.mission.id !== 'region' || b.region >= 0) return;
-  b.mission.region = pickRegion(terrOf(ME));
+  b.mission.region = pickRegion(terrOf(ME), true);
   b.region = b.mission.region?.i ?? -1;
 }
 

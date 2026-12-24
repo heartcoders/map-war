@@ -3,13 +3,13 @@ import { aiVerteilung, attackTargets, garnison } from '../src/game/ai.ts';
 import { applyMove, conquer, endTurn, fortify, gTap, terrOf } from '../src/game/rules.ts';
 import { vorschau } from '../src/run/aufstellung.ts';
 import { ME, announceWaves, defBoni, ergaenzeGefecht, finishBattle, isFaction, markInfo, missionDone, missionProgress, onBeginTurn, onRound, rundenInfo, soeldnerPreis, startBattle, zugLimit } from '../src/run/battle.ts';
-import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, isBoss, isElite } from '../src/run/data.ts';
-import { distFrom, karten } from '../src/run/mapgen.ts';
+import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, isBoss, isElite } from '../src/run/data.ts';
+import { distFrom, karten, layoutOf, pickRegion, previewRegion } from '../src/run/mapgen.ts';
 import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison } from '../src/run/missionen.ts';
 import { reportFile, reportText } from '../src/run/report.ts';
 import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionLohn, newRun, prepareBattle, rollMissions, settle, waehleGeneral } from '../src/run/run.ts';
 import type { MissionId, Run } from '../src/run/types.ts';
-import { S, alive, opt } from '../src/state.ts';
+import { S, alive, opt, regMembers } from '../src/state.ts';
 import { rng } from '../src/util.ts';
 
 const NEU: MissionId[] = ['sturm', 'blitz', 'karawane', 'schluessel'];
@@ -551,6 +551,51 @@ describe('Auswahl der Missionen', () => {
     const L = rollMissions(alt, rng(2)).map((m) => m.id);
     expect(L[0]).toBe('schluessel');
     expect(['sturm', 'blitz']).toContain(L[1]!);
+  });
+});
+
+describe('Region muss verdient sein', () => {
+  test('höchstens ein Drittel gehört dir zu Beginn, mindestens zwei Gebiete fehlen', () => {
+    for (const n of [1, 5]) for (let seed = 1; seed <= 25; seed++) {
+      const g = missionAngebot(runFuer(n, seed), 'region')?.region;
+      if (!g) continue;
+      expect(g.own / g.gebiete.length).toBeLessThanOrEqual(REGION_ANTEIL_MAX);
+      expect(g.gebiete.length - g.own).toBeGreaterThanOrEqual(REGION_FEHLT_MIN);
+    }
+  }, 30000);
+
+  test('passt keine Region, kommt eine andere Mission', () => {
+    const { P } = gefecht('region'), alle = P.R.map((_, i) => regMembers(i)).filter((m) => m.length), halb = alle.flatMap((m) => m.slice(0, Math.ceil(m.length / 2)));
+    expect(pickRegion(halb)).toBeUndefined();
+    expect(pickRegion(halb, true)).toBeDefined();
+    // Region wäre am längsten nicht dran, geht aber auf dieser Karte nicht: alle Gebiete liegen in einer Region, die dir zur Hälfte gehört
+    const run = runFuer(2, 5), region = P.T.map((t) => t.region), eigene = layoutOf(run, (L) => L.mine);
+    run.angebote = { landnahme: 1 };
+    expect(rollMissions(run, rng(1))[1]!.id).toBe('region');
+    layoutOf(run, (L) => {
+      let k = 0;
+      L.P.T.forEach((t, i) => !t.dead && (t.region = eigene.includes(i) || k++ < 3 ? 0 : 1));
+      // Region 0 gehört dir zur Hälfte, Region 1 wird Stück für Stück mit deinem Land aufgefüllt
+      L.mine = L.ids.filter((t) => eigene.includes(t) || (L.P.T[t]!.region === 1 && t % 2 === 0));
+    });
+    const L = rollMissions(run, rng(1));
+    expect(L.map((m) => m.id)).not.toContain('region');
+    expect(L[1]!.id).toBe('landnahme');
+    P.T.forEach((t, i) => (t.region = region[i]!));
+    speicher.clear();
+  });
+
+  test('Region aus einem alten Angebot oder laufenden Gefecht bleibt', () => {
+    const run = runFuer(5, 3), alt = previewRegion(run, true)!, andere = { ...alt, i: alt.i === 0 ? 1 : 0, name: 'Altes Ziel' };
+    run.missions = [{ id: 'region', region: andere }, { id: 'halten' }];
+    const R = migrateRun(JSON.parse(JSON.stringify(run)) as Run);
+    S.run = R;
+    chooseMission(R, 0);
+    startBattle();
+    S.G!.tok++;
+    expect(S.G!.battle!.region).toBe(andere.i);
+    neuLaden();
+    expect(S.G!.battle!.mission.region!.name).toBe('Altes Ziel');
   });
 });
 
