@@ -1,4 +1,5 @@
 import { bus, redraw } from '../bus.ts';
+import { spaeherZiele } from '../game/ai.ts';
 import { DICE_STYLES, armiesOf, beginTurn, blankGame, diceHooks, log, terrOf } from '../game/rules.ts';
 import { worldCanvas } from '../core/project.ts';
 import { S, alive, flags, opt, regMembers } from '../state.ts';
@@ -236,6 +237,7 @@ export function markInfo(t: number): string | null {
   }
   if (b.waves.includes(t)) out.push(`Welle ${nextWaveSize()} der ${HORDE_NAME} landet nächste Runde und kämpft gegen den Besitzer${G.owner[t] === ME ? ', also gegen dich' : ''}.${goalTiles().includes(t) ? ' Das Gebiet liegt in deiner Zielregion.' : ''}`);
   if (u) out.push(`Unruhe: ${UNREST_NEED} Armeen hier bis Rundenbeginn, sonst −1 Armee pro Runde. Legt sich in ${u.left} ${u.left === 1 ? 'Runde' : 'Runden'}.`);
+  for (const z of spaeherZiele()) if (z.to === t) out.push(`Späher: ${G.players[z.p]!.name} greift hier wahrscheinlich als Nächstes an, aus ${S.P!.T[z.from]!.name}.`);
   b.place?.forEach((p, i) => {
     if (p !== t) return;
     const d = buildingOf(run().buildings[i]!);
@@ -315,7 +317,7 @@ export function lastRound(): string {
   const b = B(), G = S.G!;
   if (!b || G.over || G.cur !== ME || G.turn < b.limit) return '';
   const L = G.players.flatMap((pl, p) => ((isFaction(p) || p === b.boss) && pl.alive && terrOf(p).length && b.truce !== p ? [pl.name.replace(/^D(ie|er|as) /, 'd$1 ')] : []));
-  return `Letzte Runde: ${L.length ? `Nach dir ${L.length > 1 ? 'ziehen' : 'zieht'} noch ${L.join(' und ')}.` : 'Nach dir zieht niemand mehr.'}`;
+  return `Letzte Runde: ${L.length ? `Nach dir ${L.length > 1 ? 'können' : 'kann'} noch ${L.join(' und ')} angreifen.` : 'Nach dir zieht niemand mehr.'}`;
 }
 
 /** Stärke der KI in Gefecht n: wächst je Gefecht, in Akt 2 schneller, Elite obendrauf */

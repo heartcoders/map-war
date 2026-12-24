@@ -144,7 +144,7 @@ describe('Profil: Gesperrtes kommt nie vor', () => {
 
   test('jede Stufe hat auch für neue Spieler genug Angebote', () => {
     const p = profil(), k = (rar: Rarity) => shopPool(rar).length;
-    expect([k(0), k(1), k(2)]).toEqual([12, 8, 2]);
+    expect([k(0), k(1), k(2)]).toEqual([12, 9, 2]);
     // Gefecht 12 erreicht nur, wer den Elitegegner in Gefecht 5 besiegt hat
     expect(RARITY_FROM[3]).toBeGreaterThan(5);
     ende(lauf(1, 5), 'sieg');

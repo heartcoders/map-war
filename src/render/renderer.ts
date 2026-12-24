@@ -1,6 +1,7 @@
 import { render, svg } from 'lit';
 import type { FxText } from '../bus.ts';
 import { arrowList, playerColor, targetSet } from '../game/rules.ts';
+import { spaeherZiele } from '../game/ai.ts';
 import { ME, goalTiles, missing, nextWaveSize, planSize, planTarget } from '../run/battle.ts';
 import { buildingOf } from '../run/data.ts';
 import { LOOK } from '../look.ts';
@@ -370,7 +371,7 @@ function regionNames(Sx: (t: number) => [number, number], MK: number) {
   });
 }
 
-/** Kronenfeldzug: Pfeil des angekündigten Bossmarschs in seiner Farbe, unter den Armee-Abzeichen. */
+/** Kronenfeldzug: Pfeil des angekündigten Bossmarschs und dünne Pfeile des Relikts „Späher“ in der Farbe des Gegners, unter den Armee-Abzeichen. */
 function planArrows(Sx: (t: number) => [number, number]) {
   const G = S.G!;
   for (const pl of G.battle!.plans) {
@@ -378,6 +379,10 @@ function planArrows(Sx: (t: number) => [number, number]) {
     if (to < 0) continue;
     const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to);
     taper(ax, ay, bx, by, mixc(hex(playerColor(pl.p)), 0.35, 255), true, G.owner[to] === ME ? 15 : 9);
+  }
+  for (const z of spaeherZiele()) {
+    const [ax, ay] = Sx(z.from), [bx, by] = Sx(z.to);
+    taper(ax, ay, bx, by, mixc(hex(playerColor(z.p)), 0.35, 255), true, 7);
   }
 }
 
@@ -450,6 +455,7 @@ function battleMarks(Sx: (t: number) => [number, number], MK: number, tm: number
       const [ax, ay] = Sx(pl.from), [bx, by] = Sx(to), hit = G.owner[to] === ME, dx = bx - ax, dy = by - ay, bend = Math.min(0.11, 35 / Math.max(1, Math.hypot(dx, dy)));
       label(`${hit ? 'Angriff' : 'Marsch'} ${planSize(pl)}`, (ax + bx) / 2 - dy * bend, (ay + by) / 2 + dx * bend, MK, hit ? '#ffb3a6' : '#f0e6cd');
     }
+  for (const z of spaeherZiele()) label('Ziel?', Sx(z.to)[0], below(z.to, Sx(z.to)[1]), MK, '#f0e6cd');
   const goal = goalTiles();
   for (const t of B.waves) {
     const [x, y] = Sx(t), k = reduced ? 0 : Math.sin(tm * 5) * 0.5 + 0.5, mine = G.owner[t] === ME;

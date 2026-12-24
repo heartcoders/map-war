@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { aiAttackPick, aiTurn, attackTargets } from '../src/game/ai.ts';
+import { aiAttackPick, aiTurn, attackTargets, spaeherZiele } from '../src/game/ai.ts';
 import { conquer, gTap, log, reach, terrOf } from '../src/game/rules.ts';
 import {
   ME, fixRegion, goalTiles, missing, missionProgress, announcePlan, dropPlans, lastRound, nebenanText, planSize, planTarget, canUseOrder, useOrder, addAll, addTop, autoPlace, buildingAt, nextPlace, modRoll, onBeginTurn, underdog, aiDiff, logText, aiIncomeMin, announceUnrest, battleIncome, bump, finishBattle, isFaction, onRound, onConquer, markInfo, missionDone, onEndTurn, resolve, startBattle, tickUnrest, unrestMax, wavePoints, waveSize,
 } from '../src/run/battle.ts';
 import type { MissionOffer } from '../src/run/types.ts';
-import { CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
+import { FOE_MODS, relicOf, CAPITAL_GRACE_ROUNDS, LOG_KEEP, OCCUPY_GOLD, TURN_LIMIT, AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, GENERAL_SLOTS, PROMO_OPTIONS_TEIL, SOLD_BASE, SOLD_PER_N, LAND_GOLD, RARITY_FROM, BUILDING_SLOTS, HELDENLIED_CAP, MINE_GOLD, TODESMUT_HEER, RELIC_MAX_TIER, RELIC_SLOTS, actOf, relicText, actRange, isBoss, REBEL_ARMIES, SHOP_SIZE, UNREST_FROM_BATTLE, UNREST_FROM_ROUND, UNREST_NEED, UNREST_ROUNDS } from '../src/run/data.ts';
 import { MAP_MAX, MAP_MIN, battleMap, previewRegion } from '../src/run/mapgen.ts';
 import {
   afterResult, bossOf, buy, canBuy, chooseMission, resolvePending, sellRelic, swapBuy, defaultMission, chooseVolk, eff, landGold, leaveShop, migrateRun, rollFoe, maxRarity, newRun, priceOf, promoOptions, promote, soldOf, rerollCost, reroll, rollShop, settle, toggleLock,
@@ -965,6 +965,22 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
     expect(nebenanText(B.capital)).toBe('Feindliche Armeen nebenan: keine.');
   });
 
+  test('Relikt Späher zeigt je Fraktion das wahrscheinlichste Ziel, je Stufe eins mehr', () => {
+    const { run, G, B, from, other } = setup();
+    alive().forEach((t) => G.owner[t] === B.neutral && (G.armies[t] = 50));
+    G.turn = 2;
+    G.armies[B.capital] = 1;
+    G.armies[other] = 3;
+    expect(spaeherZiele()).toEqual([]);
+    run.relics = [{ id: 'kundschafter', tier: 1, paid: 14 }];
+    expect(spaeherZiele()).toEqual([{ p: 1, from, to: B.capital }]);
+    expect(markInfo(B.capital)).toContain('Späher:');
+    run.relics[0]!.tier = 2;
+    expect(spaeherZiele().map((z) => z.to)).toEqual([B.capital, other]);
+    // Kein doppelter Name mit dem Gegner-Bonus
+    expect(Object.values(FOE_MODS).some((f) => f.name === relicOf('kundschafter').name)).toBe(false);
+  });
+
   test('nur der Boss sagt seinen Marsch an, alte Ansagen der Fraktionen verfallen beim Laden', () => {
     const { G, B, from, other } = setup();
     B.boss = 2;
@@ -1009,7 +1025,7 @@ describe('Kronenfeldzug: Angriffe der Gegner', () => {
     G.players[1]!.name = 'Die Sturmmark';
     expect(lastRound()).toBe('');
     G.turn = TURN_LIMIT;
-    expect(lastRound()).toBe('Letzte Runde: Nach dir zieht noch die Sturmmark.');
+    expect(lastRound()).toBe('Letzte Runde: Nach dir kann noch die Sturmmark angreifen.');
     B.truce = 1;
     expect(lastRound()).toBe('Letzte Runde: Nach dir zieht niemand mehr.');
     B.truce = -1;

@@ -112,7 +112,7 @@ export const FOE_MODS: Record<FoeModId, { name: string; text: string }> = {
   tuerme: { name: 'Belagerungstürme', text: 'deine Verteidigungsboni zählen 1 weniger' },
   kasse: { name: 'Volle Kriegskasse', text: '+50 % Nachschub für die KI' },
   garde: { name: 'Elitegarde', text: '+1 Angriff für die KI' },
-  spaeher: { name: 'Späher', text: 'Wellen landen auch im Hinterland' },
+  spaeher: { name: 'Schleichpfade', text: 'Wellen landen auch im Hinterland' },
 };
 
 /* ---------- Randwellen ---------- */
@@ -261,6 +261,10 @@ export const RELICS: RelicDef[] = [
     id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen',
     tt: (t) => ({ text: t > 1 ? `+${LAND_GOLD * t} Gold je gehaltenem Gebiet am Gefechtsende` : `doppeltes Gebietsgold am Gefechtsende (+${LAND_GOLD} je Gebiet)`, haken: 'keine Grundbeute bei Eroberungen' }),
     mods: { landGold: LAND_GOLD, lootBase: -LOOT_GOLD },
+  },
+  {
+    id: 'kundschafter', name: 'Späher', rarity: 1, text: 'zeigt das wahrscheinlichste Ziel jeder Fraktion auf der Karte',
+    tt: (t) => ({ text: `zeigt ${t > 1 ? `die ${t} wahrscheinlichsten Ziele` : 'das wahrscheinlichste Ziel'} jeder Fraktion auf der Karte` }), mods: {},
   },
   { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit', haken: '−2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
   { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', tt: (t) => ({ text: t > 1 ? `${t} Neuwürfe pro Zug` : 'ein Neuwurf pro Zug' }), mods: { rerolls: 1 } },

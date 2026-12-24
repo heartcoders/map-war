@@ -5,6 +5,7 @@ import { sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, reach, rec, terrOf, trade } from './rules.ts';
 import { ME, announceBoss, attackable, bossMove, inGrace, isFaction, worthIt } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
+import { relicTier } from '../run/run.ts';
 import { AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_ZIEL_STREUUNG } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
@@ -74,6 +75,17 @@ export function attackTargets(p: number) {
     }
   }
   return out.sort((x, y) => y.s - x.s);
+}
+
+/** Relikt „Späher“: die k wahrscheinlichsten Ziele jeder Fraktion beim jetzigen Stand; leer ohne Relikt und während ihrer Züge. */
+export function spaeherZiele(): { p: number; from: number; to: number }[] {
+  const G = S.G, B = G?.battle, k = B && S.run ? relicTier(S.run, 'kundschafter') : 0;
+  if (!G || !B || !k || G.over || G.cur !== ME || G.turn > B.limit) return [];
+  return G.players.flatMap((_, p) => {
+    if (!isFaction(p) || B.truce === p) return [];
+    const seen = new Set<number>();
+    return attackTargets(p).filter((x) => !seen.has(x.d) && seen.size < k && seen.add(x.d)).map((x) => ({ p, from: x.a, to: x.d }));
+  });
 }
 
 /** Bester Angriff; Fraktionen im Kronenfeldzug wählen zufällig unter ähnlich guten Zielen, damit man sie nicht genau ausrechnen kann. */
@@ -159,6 +171,7 @@ export async function aiTurn() {
       return ok();
     }
     if (!attackable(mv[1])) return false;
+    if (fac && G.owner[mv[1]] === ME) log(`${pl.name} greift ${P.T[mv[1]]!.name} mit ${G.armies[mv[0]]! - 1} Armeen an`, false);
     while (G.armies[mv[0]]! > 1 && !won) {
       won = await animRoll(mv[0], mv[1], i < 3 ? Math.round(ms * 0.9) : Math.round(ms * 0.45));
       i++;
