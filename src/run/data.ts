@@ -84,6 +84,8 @@ export const NEUTRAL_STEP = 4;
 /** Startbesatzung der KI je Gebiet: AI_START + AI_START_PER_N · Gefecht (mal Schwierigkeit) */
 export const AI_START = 1;
 export const AI_START_PER_N = 0.2;
+/** Scheidet eine Fraktion aus, bekommt die stärkste übrige so viel mehr Nachschub je Zug */
+export const AI_NACHRUECKEN = 1;
 /** Mindest-Nachschub einer KI-Fraktion pro Zug (vor der Schwierigkeit) */
 export const AI_INCOME_MIN = 4;
 /** Einstieg: Mindest-Nachschub beginnt in Gefecht 1 bei AI_INCOME_MIN_START und steigt je Gefecht um 1 bis AI_INCOME_MIN */

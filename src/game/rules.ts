@@ -4,7 +4,7 @@ import { S, alive, flags, opt, regMembers, setup } from '../state.ts';
 import { clamp, reduced, shuffle, sleep } from '../util.ts';
 import type { Ev, Game, Roll } from '../types.ts';
 import { aiTurn } from './ai.ts';
-import { ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
+import { ambushed, battleIncome, defDice, keepsAlive, modRoll, moveDepth, onAusgeschieden, onBeginTurn, onConquer, onEndTurn, onRound, placeTap, preAttack, skipTurn, onArmies, onLog, infoTipp, infoZu } from '../run/battle.ts';
 import { repMove, repPlace, repRoll } from '../run/report.ts';
 
 /* ---------- Spielregeln ---------- */
@@ -319,6 +319,7 @@ export function conquer(a: number, d: number, an: number) {
     o.cards = [];
     rec({ type: 'elim', q: op });
     log(`${o.name} ist ausgeschieden`);
+    onAusgeschieden(op);
   }
   if (!G.battle && alive().every((t) => G.owner[t] === me)) {
     applyMove(G.move.max);

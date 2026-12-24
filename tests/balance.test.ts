@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { aiAttackPick, attackTargets } from '../src/game/ai.ts';
-import { ME, defBoni, modRoll, nextWaveSize, onBeginTurn, resolve, siegChance, startBattle, welleChance } from '../src/run/battle.ts';
-import { AI_ANGRIFF_AB, BEWEG_ERSATZ_HEER, DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
+import { conquer, terrOf } from '../src/game/rules.ts';
+import { ME, battleIncome, defBoni, modRoll, nextWaveSize, onAusgeschieden, onBeginTurn, resolve, siegChance, startBattle, welleChance } from '../src/run/battle.ts';
+import { AI_ANGRIFF_AB, AI_NACHRUECKEN, BEWEG_ERSATZ_HEER, DEF_MAX, DEF_MAX_WUERFEL, OCCUPY_MAX, relicText } from '../src/run/data.ts';
 import { halteChance } from '../src/run/ereignisse.ts';
 import { allesFrei, setProfil } from '../src/run/profil.ts';
 import { chooseVolk, defHinweis, eff, hakenText, landGold, newRun } from '../src/run/run.ts';
@@ -191,6 +192,33 @@ describe('C5: Fraktionen urteilen nach echter Siegchance', () => {
     const t0 = performance.now();
     attackTargets(1);
     expect(performance.now() - t0).toBeLessThan(50);
+  });
+});
+
+describe('C7: Nachrücken', () => {
+  test('scheidet eine Fraktion aus, bekommt nur die stärkste übrige +1 Nachschub, mit Log', () => {
+    const { G, B } = gefecht('land', 3), eins = terrOf(1);
+    for (const t of eins.slice(1)) G.owner[t] = B.neutral;
+    const vor = [0, 1, 2].map((p) => battleIncome(p)!), d = eins[0]!;
+    G.cur = ME;
+    conquer(B.capital, d, 1);
+    expect(G.players[1]!.alive).toBe(false);
+    expect(battleIncome(2)).toBe(vor[2]! + AI_NACHRUECKEN);
+    expect(B.log!.some((l) => l.m === `${G.players[2]!.name} rückt nach: +1 Nachschub je Zug`)).toBe(true);
+    // Die letzte Fraktion hat niemanden, der nachrückt
+    onAusgeschieden(2);
+    expect(B.nachruecken).toEqual({ 2: 1 });
+  });
+
+  test('Horde, Freie Lande und die freie Partie lösen nichts aus', () => {
+    const { G, B } = gefecht('land', 3);
+    onAusgeschieden(B.horde);
+    onAusgeschieden(B.neutral);
+    expect(B.nachruecken).toBeUndefined();
+    const L = G.log.length;
+    delete G.battle;
+    onAusgeschieden(1);
+    expect(G.log.length).toBe(L);
   });
 });
 

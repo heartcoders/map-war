@@ -456,6 +456,8 @@ export interface Battle {
   diff: number;
   /** Gebiete, die in deinem letzten Zug angegriffen haben (Verschanzt) */
   angriffe?: number[];
+  /** Mehr Nachschub je Spieler, weil andere Fraktionen ausgeschieden sind (fehlt in alten Spielständen) */
+  nachruecken?: Record<number, number>;
   /** Verbleibende Verschiebungen in diesem Zug */
   moves: number;
   /** Neuwürfe in diesem Zug übrig */

@@ -6,7 +6,7 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
+  AI_ELITE, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, AI_NACHRUECKEN, BOSSES, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR,
   FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
 } from './data.ts';
 import { halteChance, letzteAnsage, planGueltig, prozent, rollTermine } from './ereignisse.ts';
@@ -363,6 +363,7 @@ function incomeParts(p: number): [string, number][] {
     if (v !== base) out.push([`Stärke ×${dec(f)}`, v - base]);
     const s = belagert() ? Math.round(base * f * SIEGE_INCOME) - v : 0;
     if (s) out.push([MISSIONS.halten.name, s]);
+    if (b.nachruecken?.[p]) out.push(['Nachrücken', b.nachruecken[p]!]);
   }
   S.P!.R.forEach((reg, i) => {
     const m = regMembers(i);
@@ -742,6 +743,15 @@ function payOccupation() {
 /** Die Horde scheidet nie aus, sie kommt mit der nächsten Welle wieder. Die Freien Lande sind kein Gegner, der ausscheiden könnte. */
 export const keepsAlive = (p: number) => !!B() && (p === B()!.horde || p === B()!.neutral);
 
+/** Eine Fraktion ist ausgeschieden: die stärkste übrige rückt nach und bekommt mehr Nachschub. */
+export function onAusgeschieden(p: number) {
+  const b = B(), G = S.G!, L = G.players.map((_, i) => i).filter((i) => i !== p && isFaction(i) && terrOf(i).length);
+  if (!b || !isFaction(p) || !L.length) return;
+  const q = L.reduce((x, y) => (armiesOf(y) > armiesOf(x) ? y : x));
+  (b.nachruecken ??= {})[q] = (b.nachruecken[q] ?? 0) + AI_NACHRUECKEN;
+  log(`${G.players[q]!.name} rückt nach: +${AI_NACHRUECKEN} Nachschub je Zug`);
+}
+
 /** Zug überspringen (Waffenruhe, keine Gebiete, Freie Lande)? Die Horde zieht nie selbst, sie greift nur mit angekündigten Wellen an. */
 export function skipTurn(p: number) {
   const b = B();
@@ -992,7 +1002,11 @@ function landWave(t: number, size: number): boolean {
   bus.fx({ type: 'txt', t, tx: `${P.T[t]!.name} überrannt`, col: '#ff8a7a', dur: 2600 });
   bus.fx({ type: 'ring', t, col: '#ff6b5b', dur: 1600 });
   if (own === ME) raze(t);
-  if (own >= 0 && own !== ME && !terrOf(own).length && !keepsAlive(own)) G.players[own]!.alive = false;
+  if (own >= 0 && own !== ME && !terrOf(own).length && !keepsAlive(own)) {
+    G.players[own]!.alive = false;
+    log(`${G.players[own]!.name} ist ausgeschieden`);
+    onAusgeschieden(own);
+  }
   if (t === b.capital) {
     finishBattle('niederlage');
     return true;
