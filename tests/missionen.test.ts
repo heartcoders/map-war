@@ -2,8 +2,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:tes
 import { aiFortify, aiVerteilung, attackTargets, garnison } from '../src/game/ai.ts';
 import { applyMove, conquer, endTurn, fortify, gTap, terrOf } from '../src/game/rules.ts';
 import { vorschau } from '../src/run/aufstellung.ts';
-import { ME, announceWaves, battleIncome, defBoni, infoInhalt, missing, moveDepth, ergaenzeGefecht, finishBattle, isFaction, markInfo, missionDone, missionProgress, onBeginTurn, onRound, rundenInfo, soeldnerPreis, startBattle, zugLimit } from '../src/run/battle.ts';
-import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, ERNTE_NACHSCHUB, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_GARNISON, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, WINTER_WEIT, isBoss, isElite } from '../src/run/data.ts';
+import { ME, announceWaves, battleIncome, defBoni, entscheide, frageOffen, infoInhalt, missing, moveDepth, ergaenzeGefecht, finishBattle, isFaction, markInfo, missionDone, missionProgress, onBeginTurn, onRound, rundenInfo, soeldnerPreis, startBattle, zugLimit } from '../src/run/battle.ts';
+import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, ERNTE_NACHSCHUB, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, PLUENDERN_NACHSCHUB, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_GARNISON, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, WINTER_WEIT, isBoss, isElite } from '../src/run/data.ts';
 import { bekannteThrone, besitzerSicht, gesehen, landVerdeckt, moeglicheOrte, nebel } from '../src/run/boss.ts';
 import { distFrom, karten, layoutOf, pickRegion, previewRegion } from '../src/run/mapgen.ts';
 import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionKurz, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison, zielOrte } from '../src/run/missionen.ts';
@@ -758,6 +758,83 @@ describe('Missionskarten', () => {
     for (const id of Object.keys(MISSION_STIL) as MissionId[]) {
       expect(/Feldzug/.test(missionFolge(runFuer(6), { id }))).toBe(id === 'halten');
       expect(missionFolge(runFuer(5), { id })).toContain('Der Feldzug endet');
+    }
+  });
+});
+
+describe('Mission früh erfüllt: einfahren oder weiter plündern', () => {
+  /** Hauptstadt der Fraktion in Runde 2 erobert, noch nicht nachgerückt */
+  function gestuermt(n = 6) {
+    const x = gefecht('sturm', n), z = sturmZiel(), a = x.P.adj[z]!.find((v) => v !== x.B.capital)!;
+    runde(2);
+    x.G.phase = 'attack';
+    x.G.owner[a] = ME;
+    x.G.armies[a] = 9;
+    conquer(a, z, 1);
+    return { ...x, z };
+  }
+
+  test('gefragt wird erst nach dem Nachrücken und nur in deinem Zug', () => {
+    const { G } = gestuermt();
+    expect(frageOffen()).toBe(false);
+    applyMove(3);
+    expect(frageOffen()).toBe(true);
+    G.cur = 1;
+    expect(frageOffen()).toBe(false);
+  });
+
+  test('Sieg einfahren: endet sofort mit voller Belohnung, Gebietsgold und Sold', () => {
+    const { G, B, run } = gestuermt();
+    applyMove(3);
+    entscheide(false);
+    expect(B.outcome).toBe('sieg');
+    expect(G.over).toBe(true);
+    expect(run.generalWahl!.length).toBeGreaterThan(0);
+    expect(run.result!.missionDone).toBe(true);
+    expect(run.result!.sold).toBeGreaterThan(0);
+    expect(run.result!.parts!.land).toBeGreaterThan(0);
+    expect(run.result!.parts!.hold).toBeGreaterThan(0);
+  });
+
+  test('Weiter plündern: nur die Fraktionen bekommen +2 Nachschub, gefragt wird kein zweites Mal, auch nach dem Laden', () => {
+    const { G } = gestuermt();
+    applyMove(3);
+    const vorher = G.players.map((_, p) => battleIncome(p)!);
+    expect(neuLaden().G.over).toBe(false);
+    expect(frageOffen()).toBe(true);
+    entscheide(true);
+    const B = neuLaden().B;
+    expect(frageOffen()).toBe(false);
+    G.players.forEach((_, p) => expect(battleIncome(p)! - vorher[p]!).toBe(isFaction(p) ? PLUENDERN_NACHSCHUB : 0));
+    bisLimit();
+    expect(B.outcome).toBe('sieg');
+  });
+
+  test('fällt danach die Hauptstadt, endet der Run', () => {
+    const { B } = gestuermt();
+    applyMove(3);
+    entscheide(true);
+    verliere(B.capital);
+    expect(B.outcome).toBe('niederlage');
+  });
+
+  test('Schlüsselorte und Karawane fragen auch, am Ende entschiedene Missionen nie', () => {
+    const { G } = gefecht('schluessel', 6);
+    for (const t of schluessel()) G.owner[t] = ME;
+    for (const r of [2, 3]) runde(r);
+    expect(frageOffen()).toBe(false);
+    runde(4);
+    expect(frageOffen()).toBe(true);
+    const k = gefecht('karawane', 6);
+    k.B.erfuellt = 3;
+    expect(frageOffen()).toBe(true);
+    for (const id of ['halten', 'landnahme', 'region', 'blitz'] as const) {
+      const run = runFuer(6);
+      if (!missionAngebot(run, id)) continue;
+      const x = gefecht(id, 6);
+      alive().forEach((t) => (x.G.owner[t] = ME));
+      expect(missionDone()).toBe(true);
+      expect(frageOffen()).toBe(false);
     }
   });
 });

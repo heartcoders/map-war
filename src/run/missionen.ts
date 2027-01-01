@@ -123,11 +123,11 @@ export function missionStart() {
   if (b.mission.id === 'schluessel') b.punkte = 0;
 }
 
-/** Mission ist erfüllt und bleibt es; das Gefecht läuft bis zum Zuglimit weiter. */
+/** Mission ist erfüllt und bleibt es. Ob das Gefecht jetzt endet, entscheidest du (siehe frageOffen). */
 function erfuelle(m: string, t: number) {
   const b = B()!;
   b.erfuellt = S.G!.turn;
-  log(`${m}. Mission erfüllt, jetzt muss nur noch deine Hauptstadt stehen bleiben.`, false);
+  log(`${m}. Mission erfüllt`, false);
   rep('mission', `Mission erfüllt: ${m}`, ME, { t });
   bus.fx({ type: 'ring', t, col: '#ffe08a', dur: 2000 });
   bus.fx({ type: 'txt', t, tx: 'Mission erfüllt!', col: '#ffe08a', dur: 2400 });

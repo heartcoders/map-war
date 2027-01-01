@@ -12,8 +12,9 @@ import { screen } from './dock.ts';
 import { INFO_MS } from './notices.ts';
 import { icon } from './icons.ts';
 import { openOrders } from './run.ts';
-import { autoPlace, canHire, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, zeigeHinweis } from '../run/battle.ts';
-import { HINWEIS_NACH_MS, KARAWANE_SCHRITTE } from '../run/data.ts';
+import { modalOffen, openModal } from './modal.ts';
+import { autoPlace, canHire, entscheide, frageOffen, hire, soeldnerFrei, soeldnerPreis, lastRound, missionProgress, moveDepth, nextPlace, zeigeHinweis } from '../run/battle.ts';
+import { HINWEIS_NACH_MS, KARAWANE_SCHRITTE, PLUENDERN_NACHSCHUB } from '../run/data.ts';
 import { karawaneKann, karawaneMuede, missionInfo } from '../run/missionen.ts';
 import { bauName } from '../run/run.ts';
 import { type Seite, type Zeile, kampfZeile, sg } from '../run/anzeige.ts';
@@ -37,6 +38,18 @@ const seite = (s: Seite) => html`<b>${s.name}</b>${s.text ? html`<span>${s.text}
 /** Schmale Zeile: Lange Namen werden gekürzt, bevor etwas umbricht. */
 const zeile = (z: Zeile, letzte: boolean) =>
   html`<div class="hint zeile">${letzte ? html`<em>Letzte Runde</em>` : ''}${seite(z.von)}${z.nach ? html`<i aria-label="nach">→</i>${seite(z.nach)}` : ''}${z.zusatz.length ? html`<small>· ${z.zusatz.join(' · ')}</small>` : ''}</div>`;
+
+/** Mission vor dem Zuglimit erfüllt: einmal fragen, ob das Gefecht jetzt enden soll. Schließt ein anderer Dialog die Frage, kommt sie danach wieder. */
+async function frageNachErfolg() {
+  const G = S.G!, rest = G.battle!.limit - G.turn;
+  const k = await openModal(
+    html`<h3>Mission erfüllt!</h3>
+      <p><b>Sieg einfahren:</b> Das Gefecht endet jetzt, du bekommst die volle Belohnung.</p>
+      <p><b>Weiter plündern:</b> ${rest > 0 ? `Es geht weiter bis Runde ${G.battle!.limit}.` : 'Die letzte Runde läuft zu Ende.'} Jede Fraktion bekommt ab jetzt +${PLUENDERN_NACHSCHUB} Nachschub pro Runde. Fällt deine Hauptstadt, endet der Feldzug.</p>`,
+    ['Weiter plündern', 'Sieg einfahren'],
+  );
+  if (k >= 0 && S.G === G) entscheide(k === 0);
+}
 
 /** Großer Befehlsknopf unten (#cmd) mit zwei Nebenknöpfen. */
 export class KkCommand extends DockedElement {
@@ -78,6 +91,7 @@ export class KkCommand extends DockedElement {
   /** Mit jedem neuen Zug und jeder neuen Phase beginnt die Pause von vorn */
   protected override updated() {
     const G = S.G, k = G && screen() === 'game' ? `${G.cur}|${G.turn}|${G.phase}` : '';
+    if (k && !G!.anim && !modalOffen() && frageOffen()) void frageNachErfolg();
     if (k === this.key) return;
     this.key = k;
     this.eingabe();

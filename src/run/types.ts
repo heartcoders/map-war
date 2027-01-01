@@ -472,6 +472,8 @@ export interface Battle {
   region: number;
   /** Runde, in der Hauptstadtsturm, Karawane oder Schlüsselorte erfüllt waren; das bleibt so bis zum Ende */
   erfuellt?: number;
+  /** Nach erfüllter Mission hast du „Weiter plündern“ gewählt: Die Fraktionen bekommen mehr Nachschub */
+  weiter?: boolean;
   karawane?: Karawane;
   /** Runde, in der dich eine Fraktion zuletzt angegriffen hat, je Spielerindex (fehlt in alten Spielständen) */
   letzterAngriff?: Record<number, number>;

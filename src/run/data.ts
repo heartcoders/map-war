@@ -475,6 +475,9 @@ export const SCHLUESSEL_ABSTAND = 2;
 export const SCHLUESSEL_LUST = 1.5;
 export const SCHLUESSEL_GARNISON = 3;
 
+/** Weiter plündern nach erfüllter Mission: zusätzlicher Nachschub je Runde für jede Fraktion */
+export const PLUENDERN_NACHSCHUB = 2;
+
 /** Spielweise der Missionen: Jedes Angebot nennt eine ruhige und eine gewagte */
 export const MISSION_STIL: Record<Exclude<MissionId, 'boss'>, 'ruhig' | 'gewagt'> = { halten: 'ruhig', schluessel: 'ruhig', landnahme: 'gewagt', region: 'gewagt', sturm: 'gewagt', blitz: 'gewagt', karawane: 'gewagt' };
 /** Ab diesem Gefecht kann eine Mission angeboten werden */
