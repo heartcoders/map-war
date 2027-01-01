@@ -6,8 +6,8 @@ import { S, alive, flags, opt, regMembers } from '../state.ts';
 import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
-  AI_ELITE, ERNTE_NACHSCHUB, GEFECHT_MODS, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR, WINTER_WEIT,
-  BELAGERER_AB, bogenAb, FESTUNG_ARMEEN, FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
+  AI_ANGRIFF_AB, AI_ANGRIFF_AB_LETZTE, AI_ELITE, AI_RUHE_RUNDEN, ERNTE_NACHSCHUB, GEFECHT_MODS, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, PLUENDERN_NACHSCHUB, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR, WINTER_WEIT,
+  FESTUNG_ARMEEN, FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf, BELAGERER_AB, bogenAb,
 } from './data.ts';
 import { halteChance, letzteAnsage, naechsterTermin, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { TERRAIN_NAMES, battleLayout, pickRegion, terrainOf } from './mapgen.ts';
@@ -385,6 +385,7 @@ function incomeParts(p: number): [string, number][] {
     if (v !== base) out.push([`Stärke ×${dec(f)}`, v - base]);
     const s = belagert() ? Math.round(base * f * SIEGE_INCOME) - v : 0;
     if (s) out.push([MISSIONS.halten.name, s]);
+    if (b.weiter) out.push(['Plünderung', PLUENDERN_NACHSCHUB]);
   }
   // Der Landbonus gilt für dich und die Fraktionen gleich und kommt nach allen Faktoren dazu
   const land = landNachschub(terrOf(p).length);
@@ -439,6 +440,14 @@ export function isFaction(p: number) {
   const b = B();
   return !!b && p > ME && p !== b.horde && p !== b.neutral && p !== b.boss;
 }
+
+/** Ist p die letzte Fraktion und hat sie dich seit AI_RUHE_RUNDEN Runden nicht angegriffen? Dann wagt sie mehr, bis sie dich wieder angreift. */
+export function draengt(p: number) {
+  const b = B(), G = S.G!;
+  return isFaction(p) && G.turn - (b!.letzterAngriff?.[p] ?? 0) > AI_RUHE_RUNDEN && G.players.every((_, q) => q === p || !isFaction(q) || !terrOf(q).length);
+}
+/** Ab dieser echten Siegchance greift Fraktion p Gebiet t an */
+export const angriffAb = (p: number, t: number) => (S.G!.owner[t] === ME && draengt(p) ? AI_ANGRIFF_AB_LETZTE : AI_ANGRIFF_AB);
 
 /** Wie weit Spieler p verschieben darf: du nach deiner Bewegung, alle anderen beliebig weit, im Winter alle nur WINTER_WEIT. */
 export function moveDepth(p: number) {
@@ -670,7 +679,7 @@ export function modRoll(a: number, d: number, r: Roll): Roll {
   if (G.owner[a] === ME) {
     if (!(b.angriffe ||= []).includes(a)) b.angriffe.push(a);
     underdog(a, d);
-  }
+  } else if (G.owner[d] === ME && isFaction(G.owner[a]!)) (b.letzterAngriff ||= {})[G.owner[a]!] = G.turn;
   const { aB, top, all, tie, dB, mods, aus } = kampfBoni(a, d, dd.length);
   for (const x of aus) trigger(...x);
   // Neuwurf: schlechten Wurf einmal wiederholen und den besseren behalten
@@ -1119,6 +1128,27 @@ function evaluate(): Outcome {
   if (S.G!.owner[b.capital] !== ME) return 'niederlage';
   if (missionDone()) return 'sieg';
   return b.elite || b.boss >= 0 ? 'niederlage' : 'teil';
+}
+
+/** Ist die Mission vor dem Zuglimit endgültig erfüllt und noch offen, ob du weitermachst? Gefragt wird in deinem Zug, sobald nachgerückt ist. */
+export function frageOffen(): boolean {
+  const b = B(), G = S.G!;
+  return !!b && !G.over && b.erfuellt !== undefined && !b.weiter && G.cur === ME && !G.players[ME]!.ai && !G.move;
+}
+
+/** Antwort auf die Frage: weiter plündern bis zum Zuglimit, oder das Gefecht endet jetzt mit voller Belohnung. */
+export function entscheide(weiter: boolean) {
+  if (!frageOffen()) return;
+  if (!weiter) {
+    rep('wahl', 'Du fährst den Sieg ein', ME, { weiter });
+    return finishBattle('sieg');
+  }
+  B()!.weiter = true;
+  log(`Du plünderst weiter: Jede Fraktion bekommt ab jetzt +${PLUENDERN_NACHSCHUB} Nachschub pro Runde`);
+  rep('wahl', 'Du plünderst weiter', ME, { weiter });
+  redraw();
+  bus.dock();
+  bus.save();
 }
 
 export function finishBattle(outcome: Outcome) {

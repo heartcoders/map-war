@@ -55,6 +55,7 @@ customElements.define('kk-modal', KkModal);
 let modalEl: KkModal | null = null;
 export const setModal = (m: KkModal) => (modalEl = m);
 export const openModal = (body: TemplateResult, btns: string[] = [], tasten = false) => modalEl!.open(body, btns, tasten);
+export const modalOffen = () => !!modalEl && !modalEl.hidden;
 export const closeModal = () => modalEl?.close();
 /** Klick-Handler für Schaltflächen im Dialog: erst schließen, dann ausführen. */
 export const act = (fn: () => unknown) => () => {

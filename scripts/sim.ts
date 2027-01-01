@@ -8,6 +8,7 @@
  *   bun scripts/sim.ts [--seeds 200] [--n 1,3,5,10] [--volk land] [--bot halter|region|ki] [--mission region] [--mod winter] [--ohne-befoerderung]
  *   bun scripts/sim.ts --run [--seeds 200] [--volk land] [--profil alles|neu] [--merkmal beritten]
  *   --boss kriegsherr|nebelkoenig|zwillinge: immer dieser Boss; ohne Angabe wie im Spiel ausgelost
+ *   --pluendern: Ist die Mission vor dem Zuglimit erfüllt, machen die Bots bis zum Zuglimit weiter; ohne Angabe fahren sie den Sieg sofort ein
  *   --alt: der Bot spielt wie vor dem Umbau und nutzt neue Regeln nicht (Vergleich)
  *   bun scripts/sim.ts --paare [--seeds 200]
  *   bun scripts/sim.ts --missionen [--seeds 200] [--bot region]
@@ -47,7 +48,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { aiTurn } from '../src/game/ai.ts';
 import { animRoll, applyMove, endTurn, reach } from '../src/game/rules.ts';
-import { ME, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, siegChance, startBattle, welleChance, zugLimit } from '../src/run/battle.ts';
+import { ME, entscheide, frageOffen, attackable, canHire, hire, kriegsgold, missionDone, soeldnerPreis, autoPlace, feindeNebenan, goalTiles, missing, moveDepth, planSize, planTarget, siegChance, startBattle, welleChance, zugLimit } from '../src/run/battle.ts';
 import { bekannteThrone, moeglicheOrte, throne } from '../src/run/boss.ts';
 import { BOSSES, BUILDINGS, MERKMALE, GEFECHT_MODS, MISSION_AB, RUN_LENGTH, UNREST_NEED, VOELKER, MISSIONS, actRange, buildingOf, generalOf, isPflicht, merkmalOf, orderOf, relicOf, paarErlaubt, paarName } from '../src/run/data.ts';
 import { kronen, missionLast } from '../src/run/kronen.ts';
@@ -78,6 +79,13 @@ function start(run: Run, r: () => number) {
 }
 
 opt.dice = 'tray';
+
+/** Mission vor dem Zuglimit erfüllt: Die Bots fahren den Sieg ein, mit --pluendern machen sie immer weiter. true, wenn das Gefecht damit vorbei ist. */
+const PLUENDERN = process.argv.includes('--pluendern');
+function erfolg() {
+  if (frageOffen()) entscheide(PLUENDERN);
+  return S.G!.over;
+}
 
 /* ---------- Kartenspeicher: Kartenbau kostet sonst über 80 % der Zeit ---------- */
 
@@ -328,6 +336,7 @@ async function zielZug() {
     while (!won && !G.over && G.armies[a]! - 1 > rest && siegChance(a, d) > 0.25) won = await animRoll(a, d, 0);
     if (G.over) return;
     if (won && G.move) applyMove(Math.max(G.move.min, G.move.max - (wagen ? reserve(a) : bleibtDa(a))));
+    if (erfolg()) return;
   }
   G.phase = 'fortify';
   // Die Karawane zieht über eigenes Land weiter, danach rücken Stapel ohne Feind nebenan auf
@@ -345,6 +354,7 @@ async function zielZug() {
     G.armies[to!]! += v;
     waehleKarawane(a, to!);
     karawaneZieht(a, to!, v);
+    if (erfolg()) return;
     B.moves--;
   }
   endTurn();
@@ -354,6 +364,7 @@ async function zielZug() {
 const WEHR_AB = 0.5, WEHR_MAX = 4;
 
 async function botTurn() {
+  if (erfolg()) return;
   if (S.G!.battle!.boss >= 0) return bossZug();
   if (missionZiele().length) return zielZug();
   const G = S.G!, B = G.battle!, P = S.P!, cap = B.capital, own = () => alive().filter((t) => G.owner[t] === ME);
@@ -481,6 +492,7 @@ function fair() {
     welle: meine.filter((e) => /überrannt/.test(e.m)).length, wehr: meine.filter((e) => /zurückgeschlagen/.test(e.m)).length,
     unruhe: ev.filter((e) => e.k === 'unruhe' && e.d!.armeen === 0).length, fraktion: ev.filter((e) => e.k === 'erobert' && e.p !== ME && e.d!.von === ME).length,
     soeldner: ev.filter((e) => e.k === 'soeldner').length,
+    raus1: ev.filter((e) => e.r === 1 && e.k === 'meldung' && / ist ausgeschieden$/.test(e.m)).length,
     angriffe: new Set(ev.filter((e) => e.k === 'angriff' && e.p !== ME && e.d!.ziel === ME).map((e) => `${e.r}:${e.p}:${e.d!.a}-${e.d!.d}`)).size,
   };
 }
@@ -613,6 +625,7 @@ function details(F: Fair[]) {
     ['Gebiete verloren an Wellen / Unruhe / Gegner', `${z(mw((x) => x.welle))} / ${z(mw((x) => x.unruhe))} / ${z(mw((x) => x.fraktion))}`],
     ['Wellen auf dich abgewehrt', z(mw((x) => x.wehr))],
     ['Angriffe der Gegner auf dich', z(mw((x) => x.angriffe))],
+    ['Fraktionen in Runde 1 ausgeschieden', `${F.reduce((a, x) => a + x.raus1, 0)} in ${F.filter((x) => x.raus1).length} Gefechten (${pct1(F.filter((x) => x.raus1).length, F.length).trim()})`],
     [`Hauptstadt fällt in Runde ${rd.join(' / ')}`, rd.map((r) => pct1(F.filter((x) => x.cap === r).length, F.length).trim()).join(' / ')],
     [`Nachschub in Runde ${rd.join(' / ')}`, rd.map((r) => { const da = F.filter((x) => x.nach[r - 1]! > 0); return mw((x) => x.nach[r - 1]!, da).toFixed(1); }).join(' / ')],
     ['Söldner angeheuert', z(mw((x) => x.soeldner))],
@@ -809,7 +822,7 @@ if (process.argv.includes('--run')) {
   const at5 = ok.filter((x) => x.reached >= 5);
   if (JSON_AUS) {
     const boss = Object.fromEntries((Object.keys(BOSSES) as BossId[]).map((id) => [id, [10, 20].map((n) => fairs.filter((x) => x.boss === id && x.n === n)).map((L) => [L.filter((x) => !x.an).length, L.length])]));
-    console.log(JSON.stringify({ N, g5: reach(5) / N, elite5: survive(5) / N, boss10: survive(10) / N, sieg: ok.filter((x) => x.won).length / N, gold: avg(gAct1), abbruch: runs.length - N, zuLang, boss, angebote: angebote(fairs), alle: vergleich(fairs.filter((x) => !x.boss)), elite: vergleich(fairs.filter((x) => x.n === 5)) }));
+    console.log(JSON.stringify({ N, g5: reach(5) / N, elite5: survive(5) / N, boss10: survive(10) / N, sieg: ok.filter((x) => x.won).length / N, gold: avg(gAct1), abbruch: runs.length - N, angriffe: fairs.reduce((a, x) => a + x.angriffe, 0) / Math.max(1, fairs.length), raus1: [fairs.filter((x) => x.raus1).length, fairs.length], zuLang, boss, angebote: angebote(fairs), alle: vergleich(fairs.filter((x) => !x.boss)), elite: vergleich(fairs.filter((x) => x.n === 5)) }));
     process.exit(0);
   }
   const rows: [string, string][] = [
