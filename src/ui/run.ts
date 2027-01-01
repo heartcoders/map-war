@@ -28,6 +28,8 @@ import { icon } from './icons.ts';
 import { openKodex } from './kodex.ts';
 import { act, openModal } from './modal.ts';
 import { zielBalken } from './ziel.ts';
+import { STAT_ZEICHEN } from '../run/wirkung.ts';
+import { SYMBOL } from './wirkung.ts';
 
 /* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
 
@@ -273,11 +275,11 @@ export function openArmy() {
     html`<h3>Dein Heer: ${paarName(run.volk, run.merkmal)}</h3>
       <div class="army2">${wirkung(volkOf(run.volk).name, volkOf(run.volk))}${mm ? wirkung(mm.name, mm) : ''}</div>
       <div class="stats">
-        ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
-        ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
-        ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
-        <div><span>Gebietsgold am Gefechtsende</span><b>${landRate(e.landGold)}</b></div>
-        <div><span>Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
+        ${keys.map((k) => html`<div><span>${icon(SYMBOL[STAT_ZEICHEN[k]])}${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
+        ${e.goldMul !== 1 ? html`<div><span>${icon('coin')}Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
+        ${e.rerolls ? html`<div><span>${icon('neuwurf')}Neuwürfe je Zug</span><b>${e.rerolls}</b></div>` : ''}
+        <div><span>${icon('coin')}Gebietsgold</span><b>${landRate(e.landGold)}</b></div>
+        <div><span>${icon('coin')}Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
       </div>
       <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
       ${run.generals.length

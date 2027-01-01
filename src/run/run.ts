@@ -1,6 +1,6 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
+  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, HEER_MIN, QUARTIER_NACH, sturmZahl, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
@@ -251,8 +251,8 @@ export function eff(run: Run): Eff {
     const c = generalOf(g.id).cls;
     cnt[c] = (cnt[c] || 0) + 1;
   }
-  e.nachschub += 2 * (e.tiers.quartier || 0);
-  if (e.top.sturm) e.storms += e.top.sturm >= 3 ? 2 : 1;
+  e.nachschub += QUARTIER_NACH * (e.tiers.quartier || 0);
+  if (e.top.sturm) e.storms += sturmZahl(e.top.sturm);
   for (const [c, n] of Object.entries(cnt) as [GenClass, number][]) {
     const lv = Math.min(3, Math.floor(n / 2));
     if (lv) {
@@ -262,9 +262,9 @@ export function eff(run: Run): Eff {
   }
   e.rerolls += Math.floor(Math.max(0, e.glueck) / 3);
   e.nachschub = Math.max(1, Math.round(e.nachschub * mul.nach * (volkOf(run.volk).nachMul ?? 1)));
-  // Schwere Rüstung kostet immer etwas: Was die Beweglichkeit nicht mehr hergibt, geht von der Heeresgröße ab
+  // Schwere Rüstung kostet immer etwas: Was die Bewegung nicht mehr hergibt, geht vom Heer ab
   const ersatz = Math.min(relicTier(run, 'ruestung'), Math.max(0, 1 - e.beweglichkeit));
-  e.heer = Math.max(3, Math.round(e.heer * mul.heer) - BEWEG_ERSATZ_HEER * ersatz);
+  e.heer = Math.max(HEER_MIN, Math.round(e.heer * mul.heer) - BEWEG_ERSATZ_HEER * ersatz);
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
   e.lootBase = Math.max(0, e.lootBase);
@@ -280,7 +280,7 @@ export function statParts(run: Run, key: 'angriff' | 'verteidigung' | 'nachschub
   if (mm) out.push([mm.name, mm.mods?.stats?.[key] || 0]);
   for (const o of run.relics) out.push([relicOf(o.id).name, (relicOf(o.id).mods.stats?.[key] || 0) * (relicOf(o.id).fix ? 1 : o.tier)]);
   for (const [c, lv] of Object.entries(e.sets) as [GenClass, number][]) out.push([`Set ${CLASS_NAMES[c]}`, SET_BONUS[c].mods(lv).stats?.[key] || 0]);
-  if (key === 'nachschub') out.push(['Quartiermeister', 2 * (e.tiers.quartier || 0)]);
+  if (key === 'nachschub') out.push(['Quartiermeister', QUARTIER_NACH * (e.tiers.quartier || 0)]);
   const v = volkOf(run.volk), mal = key === 'nachschub' ? v.nachMul : undefined, vor = mal ? Math.round(e.nachschub / mal) : e[key];
   // Faktoren und Untergrenzen (z. B. Blutpakt), zuletzt der Faktor des Volks
   out.push(['Faktoren', vor - out.reduce((s, x) => s + x[1], 0)]);
@@ -317,7 +317,7 @@ export function defHinweis(run: Run, o: { kind: OfferKind | 'promo'; id: string 
 export function hakenText(run: Run, id: string, t: number): string | undefined {
   if (id !== 'ruestung') return relicText(id, t).haken;
   const ohne = run.relics.filter((x) => x.id !== id), a = eff({ ...run, relics: ohne }), b = eff({ ...run, relics: [...ohne, { id, tier: t, paid: 0 }] }), bew = a.beweglichkeit - b.beweglichkeit, heer = a.heer - b.heer;
-  return [bew ? `−${bew} Beweglichkeit` : '', heer ? `−${heer} Heeresgröße, weil deine Beweglichkeit nicht unter 1 fällt` : ''].filter(Boolean).join(', ');
+  return [bew ? `−${bew} Bewegung` : '', heer ? `−${heer} Heer, weil deine Bewegung nicht unter 1 fällt` : ''].filter(Boolean).join(', ');
 }
 
 /** Gold für gehaltene Gebiete am Gefechtsende. */

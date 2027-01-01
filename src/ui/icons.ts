@@ -45,6 +45,17 @@ const I = {
   shield: '<path d="M8 1.8l5 1.9v3.8c0 3.2-2 5.4-5 6.7-3-1.3-5-3.5-5-6.7V3.7z"/>',
   wagen: '<path d="M2 11V7c0-3 2-4.5 5-4.5S12 4 12 7v4zM12 8.5h2.5"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="9.5" cy="12" r="1.6"/>',
   storm: '<path d="M4 9a3 3 0 01.5-6 4 4 0 017.5 1.5A2.5 2.5 0 0111.5 9M8 9l-1.5 3h3L8 15"/>',
+  // Kronenfeldzug: feste Zeichen für Werte und Wirkungen
+  heer: '<path d="M3 13.5V8a5 5 0 0110 0v5.5H9.8V9.2H6.2v4.3zM8 3V1.2"/>',
+  nachschub: '<circle cx="6" cy="5" r="2.4"/><path d="M1.6 13.8c0-3.2 1.9-4.8 4.4-4.8s4.4 1.6 4.4 4.8M12.6 2.6v4.8M10.2 5H15"/>',
+  bewegung: '<path d="M4.5 2H9v5.8l4.6 2.4v3.3H4.5zM4.5 11.2h9.1M4.5 4.6H7"/>',
+  glueck: '<circle cx="5.6" cy="4.4" r="2.1"/><circle cx="10.4" cy="4.4" r="2.1"/><circle cx="5.6" cy="9" r="2.1"/><circle cx="10.4" cy="9" r="2.1"/><path d="M8 6.7c0 3.4.5 5.6 2.2 7.8"/>',
+  steuern: '<path d="M6 4.6L4.7 1.8h6.6L10 4.6zM6 4.6C3.5 6.5 2.2 8.9 2.2 10.9c0 2.3 1.8 3.4 5.8 3.4s5.8-1.1 5.8-3.4c0-2-1.3-4.4-3.8-6.3M6 9.8h4"/>',
+  neuwurf: '<rect x="1.8" y="6.2" width="8" height="8" rx="1.6"/><circle cx="4.4" cy="8.8" r=".7"/><circle cx="7.2" cy="11.6" r=".7"/><path d="M7.5 2.5H10A3.4 3.4 0 0113.4 6v2.8M11.4 7l2 2 2-2"/>',
+  unterzahl: '<circle cx="3.6" cy="9" r="1.4"/><path d="M1.3 14.2c0-1.9.9-2.9 2.3-2.9s2.3 1 2.3 2.9"/><circle cx="11" cy="4.2" r="2.5"/><path d="M7.3 14.2c0-4 1.4-5.9 3.7-5.9s3.7 1.9 3.7 5.9"/>',
+  auge: '<path d="M1.4 8C3.2 5 5.4 3.7 8 3.7S12.8 5 14.6 8c-1.8 3-4 4.3-6.6 4.3S3.2 11 1.4 8z"/><circle cx="8" cy="8" r="2"/>',
+  welle: '<path d="M1.4 6.2c1.8-2.6 3.4-2.6 4.9 0s3.1 2.6 4.3 0 2.6-2.4 4 0M1.4 11.4c1.8-2.6 3.4-2.6 4.9 0s3.1 2.6 4.3 0 2.6-2.4 4 0"/>',
+  bau: '<path d="M4 14V6.2L3 5V2h2v1.6h2V2h2v1.6h2V2h2v3l-1 1.2V14zM6.7 14v-3.4h2.6V14"/>',
 } as const;
 export type IconName = keyof typeof I;
 export const icon = (k: IconName) => html`<svg viewBox="0 0 16 16" aria-hidden="true">${unsafeSVG(I[k])}</svg>`;

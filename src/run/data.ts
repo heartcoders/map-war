@@ -16,11 +16,11 @@ export const RELIC_SLOTS = 5;
 export const RELIC_MAX_TIER = 3;
 
 export const STAT_NAMES: Record<StatKey, string> = {
-  heer: 'Heeresgröße',
+  heer: 'Heer',
   nachschub: 'Nachschub',
   angriff: 'Angriff',
   verteidigung: 'Verteidigung',
-  beweglichkeit: 'Beweglichkeit',
+  beweglichkeit: 'Bewegung',
   glueck: 'Glück',
   steuern: 'Steuern',
 };
@@ -222,7 +222,8 @@ export const BRAND_GOLD = 3;
 /** Gebietsgold in Worten: „1 Gold je Gebiet“ oder „3 Gold je 2 Gebiete“ */
 export const landRate = (g: number) => (g % 1 ? `${+(g * LAND_JE_GOLD).toFixed(2)} Gold je ${LAND_JE_GOLD} Gebiete` : `${g} Gold je Gebiet`);
 
-const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angriff: 0, verteidigung: 0, beweglichkeit: 2, glueck: 0, steuern: 1, ...o });
+/** Werte eines Volks ohne Besonderheiten */
+export const base = (o: Partial<Stats> = {}): Stats => ({ heer: 9, nachschub: 3, angriff: 0, verteidigung: 0, beweglichkeit: 2, glueck: 0, steuern: 1, ...o });
 
 export const VOELKER: Volk[] = [
   {
@@ -246,7 +247,7 @@ export const volkOf = (id: VolkId) => VOELKER.find((v) => v.id === id)!;
 
 /** So viele Paare stehen vor einem Run zur Wahl */
 export const PAARE = 3;
-/** Beritten: zusätzliche Verschiebungen je Zug und Nachteil Heeresgröße */
+/** Beritten: zusätzliche Verschiebungen je Zug und Nachteil Heer */
 export const BERITTEN_MOVES = 1;
 export const BERITTEN_HEER = -2;
 /** Plündernd: Faktor auf die Beute je Eroberung */
@@ -256,7 +257,7 @@ export const TOLLKUEHN_TOP = 1;
 export const TOLLKUEHN_DEF = -1;
 /** Wachsam: Nachteil Nachschub */
 export const WACHSAM_NACH = -1;
-/** Verschanzt: Verteidigung für Gebiete, die nicht angegriffen haben, und Nachteil Beweglichkeit */
+/** Verschanzt: Verteidigung für Gebiete, die nicht angegriffen haben, und Nachteil Bewegung */
 export const VERSCHANZT_DEF = 1;
 export const VERSCHANZT_BEWEG = -1;
 /** Baumeisterlich: zusätzliche Plätze für Bauten und Relikte */
@@ -264,16 +265,16 @@ export const BAUMEISTER_BAU = 1;
 export const BAUMEISTER_RELIKT = -1;
 
 export const MERKMALE: Merkmal[] = [
-  { id: 'beritten', name: 'Beritten', staerke: 'eine Verschiebung mehr pro Zug', schwaeche: '−2 Heeresgröße', stil: 'schnell umgruppieren', moves: BERITTEN_MOVES, mods: { stats: { heer: BERITTEN_HEER } } },
+  { id: 'beritten', name: 'Beritten', staerke: 'eine Verschiebung mehr pro Zug', schwaeche: '−2 Heer', stil: 'schnell umgruppieren', moves: BERITTEN_MOVES, mods: { stats: { heer: BERITTEN_HEER } } },
   { id: 'pluendernd', name: 'Plündernd', staerke: 'doppelte Beute je Eroberung', schwaeche: 'kein Gold für gehaltene Gebiete am Gefechtsende', stil: 'viel erobern, wenig halten', beute: PLUENDERND_BEUTE, ohneLand: true },
   { id: 'tollkuehn', name: 'Tollkühn', staerke: 'in Unterzahl +1 auf den höchsten Würfel', schwaeche: '−1 Verteidigung', stil: 'starke Gegner angreifen', uzTop: TOLLKUEHN_TOP, mods: { stats: { verteidigung: TOLLKUEHN_DEF } } },
   { id: 'wachsam', name: 'Wachsam', staerke: 'Unruhe bricht nie aus', schwaeche: '−1 Nachschub', stil: 'Hinterland dünn besetzen', ruhig: true, mods: { stats: { nachschub: WACHSAM_NACH } } },
-  { id: 'verschanzt', name: 'Verschanzt', staerke: '+1 Verteidigung bis zu deinem nächsten Zug für Gebiete, die nicht angegriffen haben', schwaeche: '−1 Beweglichkeit', stil: 'Grenzen halten', standDef: VERSCHANZT_DEF, mods: { stats: { beweglichkeit: VERSCHANZT_BEWEG } } },
+  { id: 'verschanzt', name: 'Verschanzt', staerke: '+1 Verteidigung bis zu deinem nächsten Zug für Gebiete, die nicht angegriffen haben', schwaeche: '−1 Bewegung', stil: 'Grenzen halten', standDef: VERSCHANZT_DEF, mods: { stats: { beweglichkeit: VERSCHANZT_BEWEG } } },
   { id: 'baumeisterlich', name: 'Baumeisterlich', staerke: 'beginnt mit einem zufälligen Bau, +1 Platz für Bauten', schwaeche: '1 Platz weniger für Relikte', stil: 'auf Bauten setzen', startBau: true, bauPlatz: BAUMEISTER_BAU, reliktPlatz: BAUMEISTER_RELIKT },
 ];
 export const merkmalOf = (id?: MerkmalId) => MERKMALE.find((m) => m.id === id);
 
-/** Nie im Angebot: Das Steinvolk hat schon Beweglichkeit 1, der Nachteil von „Verschanzt“ bliebe wirkungslos. */
+/** Nie im Angebot: Das Steinvolk hat schon Bewegung 1, der Nachteil von „Verschanzt“ bliebe wirkungslos. */
 export const PAAR_NIE: Pick<Paar, 'volk' | 'merkmal'>[] = [{ volk: 'stein', merkmal: 'verschanzt' }];
 export const paarErlaubt = (volk: VolkId, merkmal: MerkmalId) => !PAAR_NIE.some((p) => p.volk === volk && p.merkmal === merkmal);
 
@@ -295,33 +296,44 @@ export const SET_BONUS: Record<GenClass, { text: string; mods: (lv: number) => M
   magier: { text: '+1 Sturm je Stufe', mods: (lv) => ({ storms: lv }) },
 };
 
+/** Belagerungsmeister: Bonus gegen Gebiete ab so vielen Armeen */
+export const BELAGERER_AB = 5;
+/** Quartiermeister: Nachschub je Stufe */
+export const QUARTIER_NACH = 2;
+/** Bogenhauptmann: Ab dieser Augenzahl verliert der Verteidiger 1 Armee, nach Stufe */
+export const bogenAb = (t: number) => 7 - t;
+/** Sturmrufer: Einsätze je Gefecht nach Stufe */
+export const sturmZahl = (t: number) => (t >= 3 ? 2 : 1);
+
 export const GENERALS: GeneralDef[] = [
-  { id: 'belagerer', name: 'Belagerungsmeister', cls: 'ritter', rarity: 0, text: (t) => `+${t} auf den höchsten Würfel gegen Gebiete mit 5 oder mehr Armeen` },
-  { id: 'bogen', name: 'Bogenhauptmann', cls: 'schuetzen', rarity: 0, text: (t) => `vor jedem Angriff verliert der Verteidiger 1 Armee bei ${t > 1 ? `${7 - t} oder mehr` : 'einer 6'}` },
-  { id: 'quartier', name: 'Quartiermeister', cls: 'taktiker', rarity: 0, text: (t) => `+${2 * t} Nachschub pro Zug` },
-  { id: 'brand', name: 'Brandschatzer', cls: 'pluenderer', rarity: 1, text: (t) => `+${3 * t} Gold pro Eroberung` },
-  { id: 'sturm', name: 'Sturmrufer', cls: 'magier', rarity: 1, text: (t) => `${t >= 3 ? 'zweimal' : 'einmal'} pro Gefecht: ein Gebiet für 1 Zug unangreifbar` },
+  { id: 'belagerer', name: 'Belagerungsmeister', cls: 'ritter', rarity: 0, text: (t) => `+${t} auf den höchsten Würfel gegen Gebiete mit ${BELAGERER_AB} oder mehr Armeen` },
+  { id: 'bogen', name: 'Bogenhauptmann', cls: 'schuetzen', rarity: 0, text: (t) => `vor jedem Angriff verliert der Verteidiger 1 Armee bei ${t > 1 ? `${bogenAb(t)} oder mehr` : 'einer 6'}` },
+  { id: 'quartier', name: 'Quartiermeister', cls: 'taktiker', rarity: 0, text: (t) => `+${QUARTIER_NACH * t} Nachschub pro Zug` },
+  { id: 'brand', name: 'Brandschatzer', cls: 'pluenderer', rarity: 1, text: (t) => `+${BRAND_GOLD * t} Gold pro Eroberung` },
+  { id: 'sturm', name: 'Sturmrufer', cls: 'magier', rarity: 1, text: (t) => `${sturmZahl(t) > 1 ? 'zweimal' : 'einmal'} pro Gefecht: ein Gebiet für 1 Zug unangreifbar` },
 ];
 export const generalOf = (id: string) => GENERALS.find((g) => g.id === id)!;
 
 /* ---------- Unterzahl: Angriffe mit weniger Armeen als der Verteidiger ---------- */
 
+/** So klein kann dein Heer höchstens werden */
+export const HEER_MIN = 3;
 /** Heldenlied: höchstes Gold je Gefecht nach Stufe I/II/III */
 export const HELDENLIED_CAP = [5, 8, 12] as const;
-/** Todesmut: Nachteil Heeresgröße */
+/** Todesmut: Nachteil Heer */
 export const TODESMUT_HEER = -2;
 
-/** Schwere Rüstung: Jeder Punkt Beweglichkeit, der sich nicht mehr abziehen lässt, kostet stattdessen so viel Heeresgröße */
+/** Schwere Rüstung: Jeder Punkt Bewegung, der sich nicht mehr abziehen lässt, kostet stattdessen so viel Heer */
 export const BEWEG_ERSATZ_HEER = 2;
 
 export const RELICS: RelicDef[] = [
   { id: 'trommel', name: 'Kriegstrommel', rarity: 0, text: '+1 Nachschub', mods: { stats: { nachschub: 1 } } },
-  { id: 'rekruten', name: 'Rekrutenliste', rarity: 0, text: '+3 Heeresgröße', mods: { stats: { heer: 3 } } },
+  { id: 'rekruten', name: 'Rekrutenliste', rarity: 0, text: '+3 Heer', mods: { stats: { heer: 3 } } },
   { id: 'steuerbuch', name: 'Steuerbuch', rarity: 0, text: '+2 Steuern', mods: { stats: { steuern: 2 } } },
   { id: 'muenze', name: 'Glücksmünze', rarity: 0, text: '+2 Glück', mods: { stats: { glueck: 2 } } },
   { id: 'blutbanner', name: 'Blutbanner', rarity: 1, text: '+1 Angriff', haken: '−1 Verteidigung', mods: { stats: { angriff: 1, verteidigung: -1 } } },
   { id: 'waage', name: 'Goldene Waage', rarity: 1, text: '+20 % Gold', haken: '−1 Nachschub', mods: { gold: 0.2, stats: { nachschub: -1 } } },
-  { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung', haken: '−1 Beweglichkeit', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
+  { id: 'ruestung', name: 'Schwere Rüstung', rarity: 1, text: '+1 Verteidigung', haken: '−1 Bewegung', mods: { stats: { verteidigung: 1, beweglichkeit: -1 } } },
   {
     id: 'grundbuch', name: 'Grundbuch', rarity: 1, text: `${landRate(2 * LAND_GOLD)} am Gefechtsende statt ${landRate(LAND_GOLD)}`, haken: 'keine Grundbeute bei Eroberungen',
     tt: (t) => ({ text: `${landRate((1 + t) * LAND_GOLD)} am Gefechtsende statt ${landRate(LAND_GOLD)}`, haken: 'keine Grundbeute bei Eroberungen' }),
@@ -331,12 +343,12 @@ export const RELICS: RelicDef[] = [
     id: 'kundschafter', name: 'Späher', rarity: 1, text: 'zeigt das wahrscheinlichste Ziel jeder Fraktion auf der Karte',
     tt: (t) => ({ text: `zeigt ${t > 1 ? `die ${t} wahrscheinlichsten Ziele` : 'das wahrscheinlichste Ziel'} jeder Fraktion auf der Karte` }), mods: {},
   },
-  { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Beweglichkeit', haken: '−2 Heeresgröße', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
+  { id: 'stiefel', name: 'Siebenmeilenstiefel', rarity: 1, text: '+2 Bewegung', haken: '−2 Heer', mods: { stats: { beweglichkeit: 2, heer: -2 } } },
   { id: 'altekarte', name: 'Alte Karte', rarity: 2, text: 'ein Neuwurf pro Zug', tt: (t) => ({ text: t > 1 ? `${t} Neuwürfe pro Zug` : 'ein Neuwurf pro Zug' }), mods: { rerolls: 1 } },
   { id: 'kriegskasse', name: 'Kriegskasse', rarity: 2, text: '+50 % Beute', haken: '−1 Steuern', mods: { loot: 0.5, stats: { steuern: -1 } } },
   { id: 'kronbanner', name: 'Banner der Krone', rarity: 2, text: '+1 Angriff, +1 Verteidigung', haken: '−2 Nachschub', mods: { stats: { angriff: 1, verteidigung: 1, nachschub: -2 } } },
-  { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub', haken: 'halbe Heeresgröße',
-    tt: (t) => ({ text: t > 1 ? `${t + 1}-facher Nachschub` : 'doppelter Nachschub', haken: t > 1 ? 'Heeresgröße nur noch 3' : 'halbe Heeresgröße' }),
+  { id: 'blutpakt', name: 'Blutpakt', rarity: 3, text: 'doppelter Nachschub', haken: 'halbes Heer',
+    tt: (t) => ({ text: t > 1 ? `${t + 1}-facher Nachschub` : 'doppelter Nachschub', haken: t > 1 ? `Heer nur noch ${HEER_MIN}` : 'halbes Heer' }),
     mods: { nachMul: 1, heerMul: -0.5 } },
   // Unterzahl
   {
@@ -348,8 +360,8 @@ export const RELICS: RelicDef[] = [
     tt: (t) => ({ text: `jede Eroberung in Unterzahl bringt dauerhaft +1 Gold je Gefecht (höchstens ${HELDENLIED_CAP[t - 1]})`, haken: '−1 Nachschub' }), mods: { stats: { nachschub: -1 } },
   },
   {
-    id: 'todesmut', name: 'Todesmut', rarity: 2, text: 'nach einer Eroberung in Unterzahl zählt der nächste Angriff in diesem Zug auch als Unterzahl', haken: `${TODESMUT_HEER} Heeresgröße`, fix: true,
-    tt: (t) => ({ text: `nach einer Eroberung in Unterzahl zählen ${t === 1 ? 'der nächste Angriff' : `die nächsten ${t} Angriffe`} in diesem Zug auch als Unterzahl`, haken: `${TODESMUT_HEER} Heeresgröße` }),
+    id: 'todesmut', name: 'Todesmut', rarity: 2, text: 'nach einer Eroberung in Unterzahl zählt der nächste Angriff in diesem Zug auch als Unterzahl', haken: `${TODESMUT_HEER} Heer`, fix: true,
+    tt: (t) => ({ text: `nach einer Eroberung in Unterzahl zählen ${t === 1 ? 'der nächste Angriff' : `die nächsten ${t} Angriffe`} in diesem Zug auch als Unterzahl`, haken: `${TODESMUT_HEER} Heer` }),
     mods: { stats: { heer: TODESMUT_HEER } },
   },
   {
@@ -475,7 +487,7 @@ export const MOD_CHANCE: readonly (readonly [ab: number, chance: number])[] = [[
 /** Gefechts-Modifikatoren: text für die Karte, genau für die Einzelheiten */
 export const GEFECHT_MODS: Record<GefechtModId, { name: string; text: string; genau: string }> = {
   nebel: { name: 'Nebel', text: 'gegnerische Armeen siehst du nur neben deinem Land', genau: 'Wem ein Gebiet gehört, siehst du immer. Wie viele Armeen dort stehen, siehst du nur, wenn es an dein Land grenzt.' },
-  winter: { name: 'Winter', text: `Armeen ziehen nur ${WINTER_WEIT} Gebiet weit`, genau: `Beim Verschieben geht es für dich und alle Fraktionen nur ${WINTER_WEIT} Gebiet weit, egal wie hoch deine Beweglichkeit ist. Nachrücken nach einer Eroberung bleibt gleich.` },
+  winter: { name: 'Winter', text: `Armeen ziehen nur ${WINTER_WEIT} Gebiet weit`, genau: `Beim Verschieben geht es für dich und alle Fraktionen nur ${WINTER_WEIT} Gebiet weit, egal wie hoch deine Bewegung ist. Nachrücken nach einer Eroberung bleibt gleich.` },
   ernte: { name: 'Reiche Ernte', text: `+${ERNTE_NACHSCHUB} Nachschub für alle`, genau: `Du und jede Fraktion bekommt jeden Zug ${ERNTE_NACHSCHUB} Armeen mehr. Grenzhorden und Freie Lande bekommen nichts.` },
 };
 
