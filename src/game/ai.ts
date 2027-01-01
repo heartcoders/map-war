@@ -4,12 +4,12 @@ import { S, opt, regMembers } from '../state.ts';
 import { clamp, sleep } from '../util.ts';
 import { animRoll, applyMove, endTurn, findSet, log, logOrt, reach, rec, terrOf, trade } from './rules.ts';
 import { announceBoss, bleibt, bossMove, gesehen, istThron } from '../run/boss.ts';
-import { ME, attackable, belagert, inGrace, isFaction, moveDepth, siegChance, worthIt, zugLimit } from '../run/battle.ts';
+import { ME, angriffAb, attackable, belagert, draengt, inGrace, isFaction, moveDepth, siegChance, worthIt, zugLimit } from '../run/battle.ts';
 import { dec, rep, repMove, repPlace, who } from '../run/report.ts';
 import { sturmZiel, zielGarnison, zielLust } from '../run/missionen.ts';
 import { prozent } from '../run/ereignisse.ts';
 import { relicTier } from '../run/run.ts';
-import { AI_ABBRUCH_UNTER, AI_ANGRIFF_AB, AI_BLOCK_AB, AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_GARNISON, AI_HAUPT_ANTEIL, AI_STAPEL_AB, AI_UEBERMACHT, AI_ZIEL_STREUUNG, SIEGE_LUST } from '../run/data.ts';
+import { AI_ABBRUCH_UNTER, AI_BLOCK_AB, AI_CAPITAL_BIAS, AI_CAPITAL_LUST, AI_GARNISON, AI_HAUPT_ANTEIL, AI_STAPEL_AB, AI_UEBERMACHT, AI_ZIEL_STREUUNG, SIEGE_LUST } from '../run/data.ts';
 
 /* ---------- Computer-Gegner ---------- */
 
@@ -48,7 +48,7 @@ const verloren = (t: number, p: number, k = 0) => gefahr(t, p, k, true) >= AI_BL
 /** Lohnt sich von t aus mit k Armeen mehr ein Angriff auf deine Hauptstadt? Dann bleibt der Stapel dafür stehen. */
 const willHauptstadt = (t: number, k = 0) => {
   const c = S.G!.battle!.capital;
-  return S.G!.owner[c] === ME && S.P!.adj[t]!.includes(c) && attackable(c) && mitArmeen(t, k, () => siegChance(t, c)) >= AI_ANGRIFF_AB;
+  return S.G!.owner[c] === ME && S.P!.adj[t]!.includes(c) && attackable(c) && mitArmeen(t, k, () => siegChance(t, c)) >= angriffAb(S.G!.owner[t]!, c);
 };
 
 /** Wenigste Armeen (1 bis max), mit denen t den Stapeln nebenan eher standhält als nicht, 0, wenn auch max nicht reicht. Halbiert die Spanne, weil die Chance bei Riesenstapeln teuer zu berechnen ist. */
@@ -179,7 +179,7 @@ export function aiReinforceTarget(p: number, k = 0) {
   return best;
 }
 
-/** Lohnende Angriffe von p, der beste zuerst. Fraktionen urteilen nach der echten Siegchance; lohnt sich nichts, sammeln sie Armeen. Der Thron eines Bosses gehört dir: ihn greifen sie nie an. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
+/** Lohnende Angriffe von p, der beste zuerst. Fraktionen urteilen nach der echten Siegchance, die letzte wagt nach ruhigen Runden mehr; lohnt sich nichts, sammeln sie Armeen. Der Thron eines Bosses gehört dir: ihn greifen sie nie an. Im Kronenfeldzug zieht deine Hauptstadt Fraktionen an, in der Schonrunde lassen sie dich in Ruhe. */
 export function attackTargets(p: number) {
   const G = S.G!, P = S.P!, fac = isFaction(p), out: { a: number; d: number; s: number }[] = [];
   const own = terrOf(p), k0 = kern(p);
@@ -190,11 +190,13 @@ export function attackTargets(p: number) {
       const a = G.armies[t]! - 1, d = G.armies[e]!;
       // Letztes Gebiet ist die markierte Hauptstadt: nur mit dem, was über der Besatzung steht
       if (t === k0 && G.armies[t]! - garnison(t, p) <= d) continue;
-      if (fac ? siegChance(t, e) < AI_ANGRIFF_AB : !worthIt(a, d)) continue;
+      if (fac ? siegChance(t, e) < angriffAb(p, e) : !worthIt(a, d)) continue;
       out.push({ a: t, d: e, s: a / d + regWant(e, p) * 2 + (terrOf(G.owner[e]!).length <= 2 ? 1.5 : 0) + (fac && e === G.battle!.capital && G.owner[e] === ME ? AI_CAPITAL_LUST + siegeLust() : 0) + zielLust(e, p) });
     }
   }
-  return out.sort((x, y) => y.s - x.s);
+  // Die letzte Fraktion drängt: Kann sie dich angreifen, lässt sie Freie Lande liegen
+  const dich = out.some((x) => G.owner[x.d] === ME) && draengt(p);
+  return (dich ? out.filter((x) => G.owner[x.d] !== G.battle!.neutral) : out).sort((x, y) => y.s - x.s);
 }
 
 /** Relikt „Späher“: die k wahrscheinlichsten Ziele jeder Fraktion beim jetzigen Stand; leer ohne Relikt und während ihrer Züge. */

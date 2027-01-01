@@ -128,7 +128,11 @@ export const AI_CAPITAL_LUST = 2;
 export const AI_ZIEL_STREUUNG = 0.25;
 /** Fraktionen greifen erst ab dieser echten Siegchance an … */
 export const AI_ANGRIFF_AB = 0.55;
-/** … und brechen einen laufenden Angriff darunter ab */
+/** Ist nur noch eine Fraktion übrig und hat dich so viele Runden nicht angegriffen … */
+export const AI_RUHE_RUNDEN = 2;
+/** … greift sie dich schon ab dieser echten Siegchance an und lässt Freie Lande dafür liegen */
+export const AI_ANGRIFF_AB_LETZTE = 0.45;
+/** Fraktionen brechen einen laufenden Angriff unter dieser Siegchance ab */
 export const AI_ABBRUCH_UNTER = 0.3;
 /** Fraktionen lassen neben einem gegnerischen Stapel möglichst so viele Armeen im Gebiet … */
 export const AI_GARNISON = 2;
