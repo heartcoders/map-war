@@ -41,10 +41,10 @@ Missionswahl → Gefecht → Beförderung → Shop → nächstes Gefecht
 
 Nach jedem Gefecht wählst du 1 von 4 zufälligen Werte-Verbesserungen. Die Werte sind:
 
-- **Heeresgröße:** Armeen beim Start eines Gefechts
+- **Heer:** Armeen beim Start eines Gefechts
 - **Nachschub:** Armeen pro Zug
 - **Angriff und Verteidigung:** Bonus auf die Würfel
-- **Beweglichkeit:** wie weit du verschieben darfst
+- **Bewegung:** wie weit du verschieben darfst
 - **Glück:** bessere Shop-Angebote und Neuwürfe
 - **Steuern:** Gold zu Beginn jedes Gefechts
 
@@ -55,7 +55,7 @@ Ein Gefecht ist ein Risiko-Spiel im Kleinformat mit Zuglimit: Du musst deine Hau
 ### Karte
 
 - 12–20 Gebiete, zufällig erzeugt, in 2–3 Regionen mit kleinem Bonus.
-- Du startest mit deiner Hauptstadt und 2–3 Gebieten. Die Startarmee hängt vom Wert Heeresgröße ab.
+- Du startest mit deiner Hauptstadt und 2–3 Gebieten. Die Startarmee hängt vom Wert Heer ab.
 - Gegner sind 1–2 KI-Fraktionen. Zusätzlich tauchen jeden Zug neue Feinde an den Kartenrändern auf, wie die Monsterwellen in Brotato.
 
 ### Ablauf eines Zuges (wie im klassischen Risiko)
@@ -147,7 +147,7 @@ Jeder Boss bricht eine Grundregel von Risiko, sodass ein Build, der bis dahin gu
 | Die Brutmutter | jedes ihrer Gebiete setzt jeden Zug +1 Armee in leere Nachbargebiete | Brutkammern früh zerstören, Angriff |
 | Der Kriegsherr | ein einzelner Stapel von 40 Armeen zieht auf deine Hauptstadt zu, sein Thron ist schwach besetzt | ausweichen, den Thron nehmen |
 | Der Nebelkönig | du siehst nur Gebiete neben deinen eigenen, sein Thron steht an einem von drei Orten | früh ausbreiten, das lichtet den Nebel |
-| Der Drache | kündigt jeden Zug ein Gebiet an und zerstört es im nächsten | Armeen rechtzeitig abziehen, Beweglichkeit |
+| Der Drache | kündigt jeden Zug ein Gebiet an und zerstört es im nächsten | Armeen rechtzeitig abziehen, Bewegung |
 | Der Usurpator | spiegelt dein Volk und deine Generäle | Schwächen des eigenen Builds kennen |
 | Die Zwillingskönige | zwei Throne, die kurz nacheinander fallen müssen | vor beiden Armeen bereitstellen, dann zuschlagen |
 
@@ -227,7 +227,7 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 | --- | --- |
 | Run-Länge | 20 Gefechte, als Konstante `RUN_LENGTH` in `src/run/data.ts` einstellbar; Elite und Boss wandern mit |
 | Würfel | bleiben; Werte verändern die Augen (höchstens 6, mindestens 1) |
-| Armeen zwischen Gefechten | jedes Gefecht beginnt frisch mit der Heeresgröße |
+| Armeen zwischen Gefechten | jedes Gefecht beginnt frisch mit dem Wert Heer |
 | Zugreihenfolge | nacheinander, du ziehst in jeder Runde zuerst |
 | Gebietsgold | einmal am Gefechtsende statt nach jedem Zug |
 | Bezahlmodell | offen |
@@ -246,7 +246,7 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Unruhe im Hinterland:** in eigenen Gebieten mit höchstens 2 Armeen, nie in der Hauptstadt und nie neben Fraktionen, Boss oder Grenzhorden (Freie Lande zählen nicht, sie ziehen nie). Mit 3 Armeen endet sie sofort („Es fehlen noch 2“), sonst −1 Armee pro Runde, bei 0 fällt das Gebiet an Aufständische; nach 3 Runden legt sie sich. Passt kein Gebiet, kommt eine Welle, wenn der Plan sie zulässt, sonst nichts. Gelbe Markierung mit Fackel.
 - **Gefecht:** 5 Züge (Bossgefechte ohne Limit), Sieg / Teilerfolg / Niederlage. Gold: 1 je 2 gehaltene Gebiete einmal am Gefechtsende, 1 Beute je Eroberung, 1 Besatzungssold je Eroberung, die zu Beginn deines nächsten Zuges (oder am Gefechtsende) noch dir gehört (`OCCUPY_GOLD`, höchstens `OCCUPY_MAX` = 4 je Gefecht), 1 je Punkt Steuern zu Beginn, dazu Sold für jedes überstandene Gefecht (1 + n/5).
 - **Verteidigung mit Obergrenze:** Volk, Beförderungen, Relikte, Berge, Hauptstadt, Festung und Verschanzt zählen zusammen, aber je Wurf wirken höchstens 3 Punkte (`DEF_MAX`) und höchstens 2 auf einem Würfel (`DEF_MAX_WUERFEL`), der Rest verfällt. Das gilt auch gegen Wellen und für ihre angezeigte Chance. Eine einzelne Armee hat nur einen Würfel, bei ihr wirken also höchstens 2. Belagerungstürme ziehen 1 von dem ab, was wirkt. Shop, Beförderung und „Heer ansehen“ sagen, wenn mehr Verteidigung nichts bringt.
-- **Schwere Rüstung ohne Schlupfloch:** Fehlt die Beweglichkeit, die sie kosten soll (Minimum 1), zahlst du stattdessen je fehlendem Punkt 2 Heeresgröße (`BEWEG_ERSATZ_HEER`). Das Angebot nennt den Haken, der wirklich gilt.
+- **Schwere Rüstung ohne Schlupfloch:** Fehlt die Bewegung, die sie kosten soll (Minimum 1), zahlst du stattdessen je fehlendem Punkt 2 Heer (`BEWEG_ERSATZ_HEER`). Das Angebot nennt den Haken, der wirklich gilt.
 - **Fraktionen halten ihr Land** (`src/game/ai.ts`): Neben einem feindlichen Stapel ab 3 Armeen (`AI_STAPEL_AB`) lassen sie 2 stehen (`AI_GARNISON`), auch nach einer Eroberung. Höchstens 70 % des Nachschubs gehen auf den Hauptstapel (`AI_HAUPT_ANTEIL`), der Rest an bedrohte Grenzen. Ist dein Stapel nebenan mindestens doppelt so groß (`AI_UEBERMACHT`), versperren sie ihm den Weg, wenn deine Siegchance dadurch unter 50 % fällt (`AI_BLOCK_AB`), sonst geben sie das Gebiet auf. Der Boss zählt nicht als Bedrohung.
 - **Nachschub durch Land:** +1 je 3 Gebiete über 3 (`NACH_LAND_AB`, `NACH_LAND_JE`), nach allen Faktoren dazugezählt, für dich und die Fraktionen gleich. Im Log steht der Posten als „Land“. Eigene Zeile mit dem nächsten Schritt: „Basis 3, Land +1 · noch 1 Gebiet bis +1 Nachschub“.
 - **Söldner:** beim Verstärken Armeen für Gold anheuern, die erste im Gefecht für 3, jede weitere +1, höchstens 3 je Runde (`SOELDNER_…`). Du setzt sie wie normale Armeen, das Log nennt sie.
@@ -264,9 +264,12 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Run-Übersicht:** zwei Akte (1–10, 11–20), jeder endet mit seinem Boss, der beim Start des Akts ausgelost wird, in Akt 2 immer ein anderer als in Akt 1. Fortschrittsleiste auf Missionswahl, Ergebnis, Beförderung und Shop mit Elite und Boss („Pflicht“), „Boss in X Gefechten“ und Bossvorschau zum Antippen.
 - **Beförderung:** 1 aus 4 Werten nach einem Sieg, 1 aus 2 nach einem Teilerfolg (Landvolk je 1 mehr).
 - **Shop:** 4 Angebote aus einem Pool von 29 (5 Generäle, 18 Relikte, 3 Befehlskarten, 3 Bauten), Seltenheit ab Gefecht 1/3/8/12 mit Glück als Gewicht, Preise +18 % je Gefecht, Neuwürfeln mit steigenden Kosten, Sperren, automatisches Zusammenlegen, General, Relikt und Bau verkaufen in „Heer ansehen“.
+- **Nützliche Angebote:** Nichts liegt doppelt im Shop, auch nicht neben einem gesperrten Angebot. Was dir nichts bringt (`bringtNichts`), kommt nur, wenn die ausgeloste Seltenheit sonst nichts hergibt: höchste Stufe, kein Platz für General oder Bau, voller Schild oder kein Wert, der steigt. Die Seltenheit wird wie vorher ausgelost. Erst wenn in ihr alles schon daliegt, rückt die nächstniedrigere nach. Eine volle Reliktleiste zählt nicht als nutzlos, du kannst tauschen. Dieselbe Prüfung gilt für Beförderungen und Belohnungen.
+- **Kurze Karten:** Jede Wirkung steht als Zeile aus Symbol, Wert und kurzer Bedingung da, höchstens 3 Zeilen mit 28 Zeichen. Die Daten kommen aus `src/run/wirkung.ts` und rechnen mit denselben Konstanten und `eff()` wie das Gefecht, `src/ui/wirkung.ts` zeichnet sie. Jeder Wert hat überall dasselbe Symbol, Vorleseprogramme hören ganze Wörter („Verteidigung von plus 1 auf plus 2“). Verbesserungen zeigen „I → II“ und „+1 → +2“, Nachteile nur, was du wirklich zahlst, und an der Obergrenze steht „Schild voll (3/3)“. Die langen Erklärungen stehen in der Detailansicht (Karte antippen oder „Mehr“), bei Bedarf mit „Bei dir: …“.
+- **Shop auf dem Handy:** vier gleich hohe Karten 2×2, auf 390×844 ohne Scrollen. Die Reliktleiste zeigt dort nur Symbol und Stufe, die Hinweise stehen hinter „i“, und was zu teuer ist, lässt sich nicht kaufen.
 - **Reliktleiste:** 5 Plätze (`RELIC_SLOTS`), Stufen I–III (`RELIC_MAX_TIER`). Ein zweites Exemplar hebt die Stufe statt einen Platz zu belegen; einfache Relikte wirken mal Stufe, samt Nachteil. Verkaufen bringt die Hälfte dessen, was das Relikt gekostet hat (Belohnungen zählen mit ihrem Shoppreis). Bei voller Leiste fragt der Shop, welches Relikt du dafür verkaufst; ein Belohnungs-Relikt wartet auf dem Ergebnis, bis du eins verkaufst oder es auslässt. Im Gefecht zeigt der Knopf „Relikte“ in der Kopfleiste die Leiste. Alte Spielstände legen doppelte Relikte zu Stufen zusammen.
 - **Relikt Grundbuch (selten):** doppeltes Gebietsgold (1 je Gebiet), dafür keine Grundbeute bei Eroberungen.
-- **Unterzahl:** greifst du mit weniger Armeen an, als der Verteidiger hat, gilt der ganze Angriff bis zur Eroberung als Unterzahl (einmal zu Beginn festgestellt, die Zeile über dem Hauptknopf zeigt „Unterzahl“). Relikte dafür: Schleuder (gewöhnlich, +1 auf den höchsten Würfel, ab Stufe II +1/+2 auf alle), Heldenlied (selten, jede Eroberung in Unterzahl bringt dauerhaft +1 Gold je Gefecht bis 5/8/12, −1 Nachschub), Todesmut (episch, nach einer Eroberung in Unterzahl zählt der nächste Angriff im Zug auch als Unterzahl, −2 Heeresgröße), Davids Krone (legendär, in Unterzahl gewinnst du Gleichstände, sonst −1 Angriff). Jeder Auslöser zeigt einen schwebenden Text.
+- **Unterzahl:** greifst du mit weniger Armeen an, als der Verteidiger hat, gilt der ganze Angriff bis zur Eroberung als Unterzahl (einmal zu Beginn festgestellt, die Zeile über dem Hauptknopf zeigt „Unterzahl“). Relikte dafür: Schleuder (gewöhnlich, +1 auf den höchsten Würfel, ab Stufe II +1/+2 auf alle), Heldenlied (selten, jede Eroberung in Unterzahl bringt dauerhaft +1 Gold je Gefecht bis 5/8/12, −1 Nachschub), Todesmut (episch, nach einer Eroberung in Unterzahl zählt der nächste Angriff im Zug auch als Unterzahl, −2 Heer), Davids Krone (legendär, in Unterzahl gewinnst du Gleichstände, sonst −1 Angriff). Jeder Auslöser zeigt einen schwebenden Text.
 - **Bauten:** 2 Plätze (`BUILDING_SLOTS`), jeder Bau nur einmal. Ein zweiter Kauf hebt die Stufe bis III (`BUILDING_MAX_TIER`) und braucht keinen Platz, Verkaufen bringt die Hälfte dessen, was er gekostet hat. Heldenmal (gewöhnlich, +1 / +2 / +3 Angriff bei Angriffen in Unterzahl von dort), Mine (gewöhnlich, +3 / +5 / +6 Gold am Gefechtsende, wenn das Gebiet noch dir gehört), Festung (selten, +2 Verteidigung dort, auch gegen Wellen, ab Stufe II dazu 2 und ab III 3 Armeen beim Setzen). Alte Spielstände legen doppelte Bauten zu Stufen zusammen, auch im laufenden Gefecht; ein viertes Exemplar bringt den halben Preis, drei verschiedene Bauten bleiben. Zu Beginn jedes Gefechts setzt du sie auf eigene Gebiete (Tipp oder „Automatisch“: Festung in die Hauptstadt, sonst an die bedrohtesten Grenzen). Fällt das Gebiet, ist der Bau für den Rest des Gefechts verloren und steht im nächsten wieder. Kürzel H/M/F am Abzeichen, ab Stufe II mit Ziffer („M2“), Antippen erklärt die Wirkung.
 - **Anzeige im Gefecht:** Die Karte bekommt den Platz, dauerhaft steht nur da, was für den nächsten Tipp nötig ist.
   - **Seitenleiste** rechts (`src/ui/side.ts`): gleich große Symbole (44 px) ohne Text für Info, Rückblick (mit Zahl der verlorenen Gebiete), Pfeile, Regionen und Karte einpassen. Schalter zeigen „aus“ durchgestrichen, „an“ mit Balken. Langes Drücken nennt den Namen, am Rechner ein Tooltip. + und − gibt es nur mit Maus, auf Touch zoomen zwei Finger. Die freie Partie hat dieselbe Leiste ohne Info und Regionen.
@@ -284,11 +287,11 @@ Der Kronenfeldzug ist als eigener Modus neben der freien Partie eingebaut („Kr
 - **Generäle:** alle 5 aus der Tabelle mit Stufen I–IV und Set-Boni (Ritter +Angriff, Schützen +Verteidigung, Taktiker +Nachschub, Plünderer +Gold, Magier +Sturm).
 - **Völker:** Landvolk und Steinvolk von Anfang an, Aschenhorde nach dem ersten besiegten Boss (Nachschub ×1,5, verteidigt überall mit nur einem Würfel, auch gegen Wellen und in der Hauptstadt). Die übrigen 5 stehen im Kodex als „noch nicht verfügbar“.
 - **Merkmale:** Vor dem Run wählst du eins von drei Paaren aus Volk und Merkmal, z. B. „Berittenes Steinvolk“ oder „Tollkühne Aschenhorde“ (`MERKMALE`, `paarName` in `data.ts`). Es gilt für den ganzen Run. Die drei Paare haben drei verschiedene Merkmale und mindestens zwei Völker, bestehen nur aus Freigeschaltetem und liegen im Run, Neuladen würfelt sie also nicht neu (`rollPaare`). Steinvolk + Verschanzt gibt es nicht, weil der Nachteil dort wirkungslos wäre (`PAAR_NIE`).
-  - Beritten: eine Verschiebung mehr pro Zug, −2 Heeresgröße
+  - Beritten: eine Verschiebung mehr pro Zug, −2 Heer
   - Plündernd: doppelte Beute je Eroberung, dafür kein Gebietsgold am Gefechtsende, auch nicht mit Grundbuch; der Besatzungssold bleibt
   - Tollkühn: in Unterzahl +1 auf den höchsten Würfel, −1 Verteidigung
   - Wachsam: Unruhe bricht nie aus, −1 Nachschub
-  - Verschanzt: Gebiete, die in deinem Zug nicht angegriffen haben, bekommen +1 Verteidigung bis zu deinem nächsten Zug, auch gegen Wellen; −1 Beweglichkeit
+  - Verschanzt: Gebiete, die in deinem Zug nicht angegriffen haben, bekommen +1 Verteidigung bis zu deinem nächsten Zug, auch gegen Wellen; −1 Bewegung
   - Baumeisterlich: beginnt mit einem zufälligen Bau (steht schon auf der Karte bei der Wahl), +1 Platz für Bauten, 1 Platz weniger für Relikte
 - **Freischaltungen:** Ein Profil neben dem Run (`src/run/profil.ts`, eigener Speicherplatz `kk-profil`) zählt Lebenszeit-Werte und schaltet Inhalte frei, nie dauerhafte Stärke. Ein beschädigtes Profil wird beiseitegelegt, dann beginnt ein neues. Alle Bedingungen stehen in `UNLOCKS` in `data.ts`:
 
@@ -454,6 +457,8 @@ Die Ziele gelten für `halter`; `ki` schützt seine Hauptstadt nicht und lag sch
 **Gegner halten mit** (Dezember 2026): Landbonus, Verteidigung der Fraktionen, Bauten mit Stufen und der Vorschlag für die Gegnerstärke stehen in [balancing.md](balancing.md#messung-gegner-halten-mit-schritte-1-bis-5).
 
 **Mehr Missionen** (Dezember 2026): Wie oft jede Mission angeboten wird, Erfolg, Wert der Belohnung, Wirkung auf die Run-Ziele und Vorschläge stehen in [balancing.md](balancing.md#messung-mehr-missionen-schritte-1-bis-6). `--missionen` vergleicht alle sieben, `--mission sturm --mod winter` spielt eine feste Mission mit Modifikator.
+
+**Nützliche Angebote** (Januar 2027): Die Wirkung auf die Run-Ziele steht in [balancing.md](balancing.md#messung-nützliche-angebote).
 
 ### Noch nicht umgesetzt
 

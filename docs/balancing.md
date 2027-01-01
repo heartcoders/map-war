@@ -406,7 +406,7 @@ Dezember 2026. `bun scripts/sim.ts --run`, je 200 Seeds, alles freigeschaltet, k
 | C1 | Verteidigung wirkt höchstens mit 3 je Wurf und 2 je Würfel | `DEF_MAX`, `DEF_MAX_WUERFEL` |
 | C2 | Steinvolk beginnt mit Verteidigung 1 statt 2 | `VOELKER` |
 | C3 | Besatzungssold höchstens 4 Gold je Gefecht, Gebiete 1 Gold je 2 | `OCCUPY_MAX`, `LAND_JE_GOLD` |
-| C4 | Schwere Rüstung kostet 2 Heeresgröße je fehlendem Punkt Beweglichkeit | `BEWEG_ERSATZ_HEER` |
+| C4 | Schwere Rüstung kostet 2 Heer je fehlendem Punkt Bewegung | `BEWEG_ERSATZ_HEER` |
 | C5 | Fraktionen greifen ab 55 % echter Siegchance an und brechen unter 30 % ab | `AI_ANGRIFF_AB`, `AI_ABBRUCH_UNTER` |
 | C6 | Landbonus auf den Nachschub +1 je 3 statt je 2 Gebiete über 3 | `NACH_LAND_JE` |
 | C7 | Scheidet eine Fraktion aus, bekommt die stärkste übrige +1 Nachschub | `AI_NACHRUECKEN` |
@@ -447,7 +447,7 @@ Beim Durchrechnen aller Relikte, Merkmale und Karten gefunden. Geändert ist nur
 - **Goldene Waage** Stufe III: −2 statt −3 für Landvolk und Steinvolk.
 - **Grundbuch** Stufe II und III: kein weiterer Verlust, die Grundbeute ist schon 0.
 - **Siebenmeilenstiefel** Stufe III: −5 statt −6 für das Landvolk.
-- **Blutpakt** Stufe II und III enden beide bei Heeresgröße 3.
+- **Blutpakt** Stufe II und III enden beide bei Heer 3.
 - **Tollkühn** und **Blutbanner** (−1 Verteidigung): kostenlos, solange die Verteidigung über der Obergrenze liegt.
 - **Belagerungsmeister:** Der Text sagt „auf den höchsten Würfel“, die Regel verteilt den Bonus auf alle Würfel. Text oder Regel sollte angepasst werden.
 
@@ -612,7 +612,7 @@ Mit 0,09 liegt das Landvolk bei Elite 5, Boss 10 und Siegen im Ziel. Zwei Lücke
 
 **Steinvolk**, Vorschlag: Grundwert Verteidigung 0 statt 1, der Bergbonus bleibt. Boss 10 und Siege liegen dann im Ziel, Elite 5 bleibt 5 Punkte darüber.
 
-| Volk | | Ziel | nur 0,09 | **Grundwert Verteidigung 0** | Heeresgröße 7 | Nachschub 2 | ohne Bergbonus |
+| Volk | | Ziel | nur 0,09 | **Grundwert Verteidigung 0** | Heer 7 | Nachschub 2 | ohne Bergbonus |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Steinvolk** | Gefecht 5 erreicht | 60–85 % | 98 / 96 % | 94 / 95 % | 99 / 99 % | 99 / 99 % | 98 / 97 % |
 |  | Elite 5 überstanden | 35–60 % | 69 / 67 % | 65 / 65 % | 68 / 70 % | 68 / 69 % | 68 / 67 % |
@@ -720,6 +720,22 @@ Die Schwellen der vier neuen Missionen (`KRONEN_AB`) sind nach den Erfolgsquoten
    Offen und nicht gemessen: in Elitegefechten 4 statt 5 Punkte für die Schlüsselorte, und eine Belagerung, bei der auch die Nachbargebiete der Hauptstadt zählen.
 4. **Hauptstadtsturm so lassen:** `STURM_PER_N` 1 → 1,5 bremst die Aschenhorde kaum (79 / 82 → 71 / 72 %), trifft aber Landvolk (34 / 37 → 26 / 24 %) und Steinvolk (48 / 51 → 29 / 33 %) hart.
 
+## Messung: Nützliche Angebote
+
+Januar 2027. `bun scripts/sim.ts --run`, je 200 Seeds, alles freigeschaltet, kein Merkmal, Bot `halter` / Bot `region`. „Vorher“ ist der Stand nach „Mehr Missionen“ mit denselben Seeds. Shop, Beförderung und Belohnungen bieten nichts doppelt und nichts Nutzloses mehr an. Faire Starts und früher Sieg sind hier nicht enthalten, sie sind getrennt gemessen.
+
+| | Ziel | Landvolk vorher → jetzt | Steinvolk vorher → jetzt | Aschenhorde vorher → jetzt |
+| --- | --- | --- | --- | --- |
+| Gefecht 5 erreicht | 60–85 % | 93 / 91 → 93 / 90 % | 99 / 98 → 100 / 98 % | 98 / 95 → 98 / 96 % |
+| Elite 5 überstanden | 35–60 % | 52 / 50 → 49 / 47 % | 63 / 66 → 62 / 65 % | 72 / 70 → 73 / 68 % |
+| Boss 10 überstanden | 10–30 % | 30 / 26 → 31 / 27 % | 40 / 46 → 40 / 44 % | 53 / 49 → 53 / 47 % |
+| Run gewonnen | < 10 % | 4 / 5 → 5 / 3 % | 5 / 6 → 5 / 7 % | 8 / 6 → 12 / 6 % |
+| Gold Akt 1 | 12–18 | 14,3 / 14,6 → 14,9 / 15,0 | 17,5 / 18,9 → 17,8 / 19,3 | 23,6 / 23,1 → 24,2 / 24,4 |
+| Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,18 / 1,22 → 1,19 / 1,22 | 1,24 / 1,26 → 1,26 / 1,27 | 2,18 / 2,15 → 2,21 / 2,18 |
+
+- **Die Run-Ziele ändern sich nicht messbar.** Alle Unterschiede liegen in der Schwankung. Der Filter greift selten: In ausgelosten Ständen wären sonst etwa 2 % der Angebote nutzlos gewesen.
+- **Ausnahmen:** In 2.000 ausgelosten Shops kam mit allem freigeschaltet kein nutzloses Angebot mehr, mit neuem Profil in 0,1 % der Angebote. Dass in einer Seltenheit alles schon daliegt und die nächste nachrückt, kann mit allem freigeschaltet in höchstens 0,2 % der Shops vorkommen, mit neuem Profil in höchstens 3 %. Dort gibt es nur zwei epische Relikte.
+
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
 Reihenfolge: Erst Paket 1 umsetzen und einige Runs testen, bis es sich wirklich schwer anfühlt. Danach kommen die Missionen (Paket 2), weil sie das Spiel schwerer machen. Neue Relikte (Paket 3) kommen zuletzt, sonst wird das Spiel nur noch leichter.
@@ -776,14 +792,14 @@ Vierzehn Relikte in vier Spielstilen. Jedes hat eine Bedingung oder wächst; ab 
 | Kriegsrausch | Angriff | Legendär | Angreifen auch nach dem Verschieben erlaubt; Stufe 2/3: zweimal verschieben | Unruhe bricht doppelt so oft aus |
 | Wehrturm | Verteidigung | Gewöhnlich | Gebiete mit mindestens 5 / 4 / 3 Armeen: +1 Verteidigung | – |
 | Bergfeste | Verteidigung | Selten | Berggebiete +1 / +2 / +3 Verteidigung | Flachland −1 Verteidigung |
-| Eiserne Krone | Verteidigung | Episch | Hauptstadt +2 / +3 / +4 Verteidigung, +1 Nachschub direkt in die Hauptstadt | Beweglichkeit −1 |
+| Eiserne Krone | Verteidigung | Episch | Hauptstadt +2 / +3 / +4 Verteidigung, +1 Nachschub direkt in die Hauptstadt | Bewegung −1 |
 | Landvogt | Land | Gewöhnlich | Unruhe braucht 1 / 1 / 2 Armeen weniger zum Niederschlagen; Stufe 2: dauert 1 Runde kürzer | – |
 | Grundbuch | Land | Selten | am Gefechtsende +1 / +2 / +3 Gold pro gehaltenem Gebiet | Beute pro Eroberung −1 |
-| Banner der Regionen | Land | Episch | +1 Angriff pro komplett gehaltener Region; Regionsbonus +0 / +1 / +2 | Heeresgröße −2 |
+| Banner der Regionen | Land | Episch | +1 Angriff pro komplett gehaltener Region; Regionsbonus +0 / +1 / +2 | Heer −2 |
 | Kopfgeld | Wirtschaft | Gewöhnlich | +2 / +3 / +4 Gold pro zurückgeschlagener Welle oder erobertem Hordengebiet | – |
 | Schatzkammer | Wirtschaft | Selten | wächst mit Sparen: +1 Angriff je 15 / 12 / 10 Gold, die du ins Gefecht mitnimmst | Nachschub −1 |
 | Söldnervertrag | Wirtschaft | Episch | einmal pro Zug Gold in Armeen tauschen: 3 / 2 / 2 Gold je Armee, höchstens 3 / 4 / 5 | Steuern −2 |
-| Blutpakt (gibt es schon) | Masse | Legendär | doppelter / 2,5-facher / dreifacher Nachschub | halbe Heeresgröße, Hauptstadt ohne Befestigung |
+| Blutpakt (gibt es schon) | Masse | Legendär | doppelter / 2,5-facher / dreifacher Nachschub | halbes Heer, Hauptstadt ohne Befestigung |
 
 Passt zu den Völkern: Steinvolk zu Bergfeste, Wehrturm und Eiserne Krone. Landvolk zu Grundbuch, Landvogt und Banner der Regionen. Steppenreiter (später) zu Kriegsrausch und Blutrausch.
 
