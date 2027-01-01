@@ -4,13 +4,13 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_MAX_TIER, CLASS_NAMES, ELITE_INFO, ENDE_TEXT, FOE_MODS, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, RELIC_MAX_TIER, SET_BONUS, STAT_INFO, STAT_NAMES,
-  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, relicText, volkOf, ZORN_AB,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_RULE, CLASS_NAMES, ELITE_INFO, ENDE_TEXT, FOE_MODS, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES,
+  actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
 import { liste } from '../run/rueckschau.ts';
 import { eventBudget, letzteAnsage } from '../run/ereignisse.ts';
-import { afterResult, bossOf, buy, canBuy, buildingSlots, buildingTier, chooseMission, choosePaar, defHinweis, defMax, hakenText, eff, leaveShop, missionFolge, missionLohn, promoZahl, generalPasst, waehleGeneral, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
+import { afterResult, bossOf, buy, canBuy, buildingSlots, chooseMission, choosePaar, defHinweis, defMax, eff, leaveShop, missionFolge, missionLohn, promoZahl, generalPasst, waehleGeneral, newRun, promote, relicSlots, reroll, rerollCost, resolvePending, sellBuilding, sellGeneral, sellRelic, swapBuy, toggleLock } from '../run/run.ts';
 import { ART_NAMES, detailInfo } from '../run/info.ts';
 import { istFrei, lohnVon, naechste } from '../run/profil.ts';
 import { dec, repArchive } from '../run/report.ts';
@@ -28,6 +28,8 @@ import { icon } from './icons.ts';
 import { openKodex } from './kodex.ts';
 import { act, openModal } from './modal.ts';
 import { zielBalken } from './ziel.ts';
+import { STAT_ZEICHEN, angebotStufen, angebotZeilen, bauZeilen, befehlZeilen, befoerderungZeilen, eliteZeilen, gegnerZeile, generalZeilen, gruende, merkmalZeilen, reliktZeilen, volkZeilen, wirkung, type Zeile } from '../run/wirkung.ts';
+import { SYMBOL, zeile, zeilen } from './wirkung.ts';
 
 /* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
 
@@ -157,39 +159,25 @@ const foot = (body: unknown) => html`<div class="rfoot">${body}</div>`;
 const RARITY_CLS = ['r0', 'r1', 'r2', 'r3'];
 const ROMAN = ['I', 'II', 'III', 'IV'];
 
-/** Reliktleiste: belegte und freie Plätze, Tipp öffnet die Detailansicht. */
-export function relicBar(run: Run, back?: () => void): TemplateResult {
+/** Reliktleiste: belegte und freie Plätze, Tipp öffnet die Detailansicht. kurz: nur Symbol und Stufe. */
+export function relicBar(run: Run, back?: () => void, kurz = false): TemplateResult {
   const free = Math.max(0, relicSlots(run) - run.relics.length);
   return html`<div class="relbar" aria-label="Reliktleiste ${run.relics.length} von ${relicSlots(run)}">
     ${run.relics.map(
-      (r) => html`<button class="tag rel ${RARITY_CLS[relicOf(r.id).rarity]}" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, back))}>
-        ${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small>${r.grow ? html` <small>+${r.grow}</small>` : ''}
+      (r) => html`<button class="tag rel ${RARITY_CLS[relicOf(r.id).rarity]}" aria-label="${relicOf(r.id).name} ${ROMAN[r.tier - 1]}" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, back))}>
+        ${kurz ? reliktZeilen(r.id, r.tier)[0]!.z.map((z) => icon(SYMBOL[z])) : relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small>${r.grow ? html` <small>+${r.grow}</small>` : ''}
       </button>`,
     )}
-    ${Array.from({ length: free }, () => html`<span class="tag rel empty">frei</span>`)}
+    ${Array.from({ length: free }, () => html`<span class="tag rel empty">${kurz ? '' : 'frei'}</span>`)}
   </div>`;
 }
-/** Hinweis an einem Angebot, das (teilweise) nichts mehr bringt */
-const warnung = (t: string) => (t ? html`<small class="nutzlos">${t}</small>` : '');
+/** „I → II“ hinter dem Namen, wenn der Kauf eine Stufe hebt */
+const stufen = (run: Run, o: { kind: Offer['kind']; id: string }) => {
+  const s = angebotStufen(run, o);
+  return s ? html` <span class="stufe">${s}</span>` : '';
+};
 
 const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte', building: 'Bau' } as const;
-
-function offerInfo(o: { kind: Offer['kind']; id: string }) {
-  if (o.kind === 'general') {
-    const g = generalOf(o.id);
-    return { name: g.name, sub: CLASS_NAMES[g.cls], text: g.text(1) };
-  }
-  if (o.kind === 'relic') {
-    const r = relicOf(o.id), have = S.run?.relics.find((x) => x.id === o.id), t = have ? Math.min(RELIC_MAX_TIER, have.tier + 1) : 1, x = relicText(o.id, t);
-    return { name: r.name, sub: have ? `du hast Stufe ${ROMAN[have.tier - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : '', text: x.text, haken: S.run ? hakenText(S.run, o.id, t) : x.haken };
-  }
-  if (o.kind === 'building') {
-    const b = buildingOf(o.id), have = S.run ? buildingTier(S.run, o.id) : 0, t = Math.min(BUILDING_MAX_TIER, have + 1);
-    return { name: b.name, sub: !have ? 'jedes Gefecht neu gesetzt' : have < t ? `du hast Stufe ${ROMAN[have - 1]}, Kauf hebt auf ${ROMAN[t - 1]}` : `du hast Stufe ${ROMAN[have - 1]}`, text: b.text(t) };
-  }
-  const c = orderOf(o.id);
-  return { name: c.name, sub: 'einmalig', text: c.text };
-}
 
 /** Belohnung in Worten, z. B. „4 Gold und eine zufällige Befehlskarte“ */
 function lohnText(run: Run, m: MissionOffer) {
@@ -271,20 +259,20 @@ export function openArmy() {
   const e = eff(run), mm = merkmalOf(run.merkmal), keys = Object.keys(STAT_NAMES) as StatKey[];
   void openModal(
     html`<h3>Dein Heer: ${paarName(run.volk, run.merkmal)}</h3>
-      <div class="army2">${wirkung(volkOf(run.volk).name, volkOf(run.volk))}${mm ? wirkung(mm.name, mm) : ''}</div>
+      <div class="army2">${block(volkOf(run.volk).name, volkZeilen(run.volk))}${mm ? block(mm.name, merkmalZeilen(mm.id)) : ''}</div>
       <div class="stats">
-        ${keys.map((k) => html`<div><span>${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
-        ${e.goldMul !== 1 ? html`<div><span>Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
-        ${e.rerolls ? html`<div><span>Neuwürfe pro Zug</span><b>${e.rerolls}</b></div>` : ''}
-        <div><span>Gebietsgold am Gefechtsende</span><b>${landRate(e.landGold)}</b></div>
-        <div><span>Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
+        ${keys.map((k) => html`<div><span>${icon(SYMBOL[STAT_ZEICHEN[k]])}${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
+        ${e.goldMul !== 1 ? html`<div><span>${icon('coin')}Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
+        ${e.rerolls ? html`<div><span>${icon('neuwurf')}Neuwürfe je Zug</span><b>${e.rerolls}</b></div>` : ''}
+        <div class="breit"><span>${icon('coin')}Gebietsgold</span><b>${landRate(e.landGold)}</b></div>
+        <div class="breit"><span>${icon('coin')}Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
       </div>
       <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
       ${run.generals.length
         ? run.generals.map(
             (g, i) => html`<div class="gen">
               <button class="linkb" @click=${act(() => openDetail({ kind: 'general', id: g.id, tier: g.tier }, openArmy))}><b>${generalOf(g.id).name} <small>${['I', 'II', 'III', 'IV'][g.tier - 1]}</small></b></button>
-              <span class="mute">${CLASS_NAMES[generalOf(g.id).cls]}: ${generalOf(g.id).text(g.tier)}</span>
+              ${zeilen(generalZeilen(g.id, g.tier))}
               ${run.stage === 'shop'
                 ? html`<button class="chip" @click=${act(() => {
                     sellGeneral(run, i);
@@ -303,7 +291,7 @@ export function openArmy() {
         ? run.relics.map(
             (r, i) => html`<div class="gen">
               <button class="linkb" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, openArmy))}><b>${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small></b></button>
-              <span class="mute">${relicText(r.id, r.tier).text}${hakenText(run, r.id, r.tier) ? `, ${hakenText(run, r.id, r.tier)}` : ''}</span>
+              ${zeilen(reliktZeilen(r.id, r.tier, run))}
               ${run.stage === 'shop'
                 ? html`<button class="chip" @click=${act(() => {
                     sellRelic(run, i);
@@ -319,7 +307,7 @@ export function openArmy() {
         ? run.buildings.map(
             (o, i) => html`<div class="gen">
               <button class="linkb" @click=${act(() => openDetail({ kind: 'building', id: o.id, tier: o.tier }, openArmy))}><b>${buildingOf(o.id).name} <small>${ROMAN[o.tier - 1]}</small></b></button>
-              <span class="mute">${buildingOf(o.id).text(o.tier)}</span>
+              ${zeilen(bauZeilen(o.id, o.tier))}
               ${run.stage === 'shop'
                 ? html`<button class="chip" @click=${act(() => {
                     sellBuilding(run, i);
@@ -331,7 +319,7 @@ export function openArmy() {
           )
         : html`<p class="mute">Keine. Es gibt sie im Shop.</p>`}
       <h4>Befehlskarten</h4>
-      ${run.orders.length ? html`<p>${run.orders.map((id) => html`<button class="tag" @click=${act(() => openDetail({ kind: 'order', id }, openArmy))}>${orderOf(id).name}</button> `)}</p>` : html`<p class="mute">Keine.</p>`}`,
+      ${run.orders.length ? run.orders.map((id) => html`<div class="gen"><button class="linkb" @click=${act(() => openDetail({ kind: 'order', id }, openArmy))}><b>${orderOf(id).name}</b></button>${zeilen(befehlZeilen(id))}</div>`) : html`<p class="mute">Keine.</p>`}`,
     ['Schließen'],
   );
 }
@@ -354,11 +342,11 @@ export function openOrders() {
       <div class="menu">
         ${run.orders.map((id, i) => {
           const why = canUseOrder(id);
-          return html`<button ?disabled=${!!why} @click=${act(() => useOrder(i))}><b>${orderOf(id).name}</b><br /><small class="mute">${why || orderOf(id).text}</small></button>`;
+          return html`<button ?disabled=${!!why} @click=${act(() => useOrder(i))}><b>${orderOf(id).name}</b>${zeilen(befehlZeilen(id))}${why ? html`<small class="mute">${why}</small>` : ''}</button>`;
         })}
         ${B.storms > 0
           ? html`<button ?disabled=${sel < 0 || G.cur !== ME} @click=${act(() => useStorm(sel))}>
-              <b>Sturmrufer (${B.storms}×)</b><br /><small class="mute">${sel >= 0 ? `${S.P!.T[sel]!.name} bis zu deinem nächsten Zug unangreifbar machen` : 'Wähle zuerst ein eigenes Gebiet'}</small>
+              <b>Sturmrufer</b>${zeilen([{ k: 'sturm', z: ['sturm'], wert: `${B.storms}×`, zusatz: 'Gebiet geschützt', gut: true }])}<small class="mute">${sel >= 0 ? `${S.P!.T[sel]!.name} bis zu deinem nächsten Zug unangreifbar machen` : 'Wähle zuerst ein eigenes Gebiet'}</small>
             </button>`
           : ''}
         <button class="pri" @click=${act(() => {})}>Schließen</button>
@@ -368,9 +356,19 @@ export function openOrders() {
 
 /* ---------- Bildschirme ---------- */
 
-/** Wirkung von Volk oder Merkmal: Stärke und Schwäche */
-const wirkung = (name: string, x: { staerke: string; schwaeche: string }) =>
-  html`<div class="wirk"><small>${name}</small><span class="plus">${x.staerke}</span><span class="minus">${x.schwaeche}</span></div>`;
+/** Wirkung von Volk oder Merkmal unter seinem Namen */
+const block = (name: string, L: Zeile[]) => html`<span class="wirk"><small>${name}</small>${zeilen(L)}</span>`;
+
+/** Alles zu einem Paar, was nicht auf die Karte passt */
+function paarDetails(p: Paar) {
+  const v = volkOf(p.volk), m = merkmalOf(p.merkmal)!;
+  void openModal(
+    html`<div class="detail"><h3>${paarName(p.volk, p.merkmal)}</h3>
+      ${[v, m].map((x) => html`<h4>${x.name}</h4><p class="plus">${x.staerke}</p><p class="minus"><b>Nachteil:</b> ${x.schwaeche}</p><p class="mute">Spielweise: ${x.stil}.</p>`)}
+      ${p.bau ? html`<h4>Dein Bau: ${buildingOf(p.bau).name}</h4><p>${buildingOf(p.bau).text(1)}. ${BUILDING_RULE}</p>` : ''}</div>`,
+    ['Schließen'],
+  );
+}
 
 /** Wahl vor dem Run: eins von drei Paaren aus Volk und Merkmal */
 function volkScreen(run: Run) {
@@ -381,12 +379,13 @@ function volkScreen(run: Run) {
     <div class="cards paare">
       ${L.map((x, i) => {
         const v = volkOf(x.volk), m = merkmalOf(x.merkmal)!;
-        return html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
-          <b>${paarName(x.volk, x.merkmal)}</b>
-          ${wirkung(v.name, v)}${wirkung(m.name, m)}
-          ${x.bau ? html`<span>Dein Bau: ${buildingOf(x.bau).name}, ${buildingOf(x.bau).text(1)}</span>` : ''}
-          <small class="stil">${v.stil}; ${m.stil}</small>
-        </button>`;
+        return html`<div class="rcard mission ${sel === i ? 'sel' : ''}">
+          <button class="waehl" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
+            <b>${paarName(x.volk, x.merkmal)}</b>
+            <span class="wirks">${block(v.name, volkZeilen(v.id))}${block(m.name, merkmalZeilen(m.id, x.bau))}</span>
+          </button>
+          <button class="mehr" aria-label="Mehr zu ${paarName(x.volk, x.merkmal)}" @click=${() => paarDetails(x)}>Mehr</button>
+        </div>`;
       })}
     </div>
     ${foot(html`<button class="tbtn pri" ?disabled=${!p} @click=${() => p && pickPaar(p)}>${p ? 'Feldzug beginnen' : 'Heer wählen'}</button>`)}
@@ -437,7 +436,7 @@ function missionScreen(run: Run) {
     ${run.foe.length || elite
       ? html`<div class="foe">
           <b>Die Gegner sind verstärkt:</b>
-          ${elite ? html`<span class="tag">${ELITE_INFO.rule}</span> ` : ''}${run.foe.map((f) => html`<span class="tag">${FOE_MODS[f].name}: ${FOE_MODS[f].text}</span> `)}
+          ${elite ? html`<button class="tag" @click=${() => eliteDetails(run.n)}>${zeilen(eliteZeilen())}</button>` : ''}${run.foe.map((f) => html`<button class="tag" @click=${() => void openModal(html`<h3>${FOE_MODS[f].name}</h3><p>In diesem Gefecht: ${FOE_MODS[f].text}.</p>`, ['Schließen'])}><small>${FOE_MODS[f].name}</small>${zeile(gegnerZeile(f))}</button>`)}
         </div>`
       : ''}
     ${boss
@@ -518,8 +517,9 @@ function generalWahl(run: Run) {
     <p><b>Wähle deinen General.</b></p>
     <div class="cards two">
       ${L.map((id, i) => html`<div class="rcard offer ${RARITY_CLS[generalOf(id).rarity]}">
-        <button class="linkb" @click=${() => openDetail({ kind: 'general', id })}><b>${generalOf(id).name}</b></button>
-        <small>${CLASS_NAMES[generalOf(id).cls]}</small><span>${generalOf(id).text(1)}</span>
+        <button class="karte" @click=${() => openDetail({ kind: 'general', id })}>
+          <small class="kind">${CLASS_NAMES[generalOf(id).cls]}</small><b>${generalOf(id).name}${stufen(run, { kind: 'general', id })}</b>${zeilen(angebotZeilen(run, { kind: 'general', id }))}
+        </button>
         <button class="pri" @click=${() => nimm(i)}>Nehmen</button>
       </div>`)}
     </div>
@@ -573,7 +573,7 @@ function resultScreen(run: Run) {
 }
 
 function promoScreen(run: Run) {
-  const e = eff(run), sel = chosen(run);
+  const sel = chosen(run), wahl = run.promo[sel];
   return html`<div class="rsheet">
     ${status(run)}
     ${progress(run)}
@@ -582,38 +582,47 @@ function promoScreen(run: Run) {
     <div class="cards">
       ${run.promo.map(
         (o, i) => html`<button class="rcard ${sel === i ? 'sel' : ''}" aria-pressed=${sel === i} @click=${() => choose(run, i)}>
-          <b>${STAT_NAMES[o.stat]} +${o.v}</b>
-          <span>${STAT_INFO[o.stat]}</span>
-          <small>jetzt ${e[o.stat]}</small>
-          ${warnung(defHinweis(run, { kind: 'promo', id: o.stat }))}
+          <b>${STAT_NAMES[o.stat]}</b>
+          ${zeilen(befoerderungZeilen(run, o))}
         </button>`,
       )}
     </div>
+    <p class="mute small erkl" aria-live="polite">${wahl ? `${STAT_NAMES[wahl.stat]}: ${STAT_INFO[wahl.stat]}. ${defHinweis(run, { kind: 'promo', id: wahl.stat })}` : ''}</p>
     ${foot(html`<button class="tbtn pri" ?disabled=${sel < 0} @click=${() => pickPromo(sel)}>${sel < 0 ? 'Verbesserung wählen' : 'Befördern'}</button>`)}
   </div>`;
 }
 
+/** Regeln zum Shop, die nicht auf den Bildschirm passen */
+const shopHinweise = () =>
+  void openModal(
+    html`<h3>So funktioniert der Shop</h3>
+      <p>Tippe eine Karte an, dann steht dort alles im Einzelnen.</p>
+      <p><b>Schloss:</b> Gesperrte Angebote bleiben beim Neuwürfeln und für den nächsten Shop liegen.</p>
+      <p><b>Generäle:</b> Zwei gleiche derselben Stufe werden automatisch zu einem der nächsten Stufe.</p>
+      <p><b>Relikte und Bauten:</b> Ein zweites Exemplar hebt die Stufe und braucht keinen Platz.</p>`,
+    ['Schließen'],
+  );
+
 function shopScreen(run: Run) {
-  const rc = rerollCost(run), owned = (id: string) => run.generals.filter((g) => g.id === id).map((g) => ['I', 'II', 'III', 'IV'][g.tier - 1]).join(', ');
+  const rc = rerollCost(run);
   return html`<div class="rsheet">
     ${status(run)}
-    ${progress(run)}
-    <h1>Shop</h1>
-    ${relicBar(run)}
+    ${progress(run, true)}
+    <h1>Shop <button class="ibtn" aria-label="Hinweise zum Shop" @click=${shopHinweise}>${icon('info')}</button></h1>
+    ${relicBar(run, undefined, true)}
     <div class="cards shop">
       ${run.shop.map((o, i) => {
-        const inf = offerInfo(o), why = o.sold ? null : canBuy(run, i);
+        const why = o.sold ? null : canBuy(run, i), kaufbar = !why || (why === 'Reliktleiste voll' && run.gold >= o.price);
         return html`<div class="rcard offer ${RARITY_CLS[o.rarity]} ${o.sold ? 'sold' : ''}">
-          <small class="kind">${KIND_NAMES[o.kind]} · ${RARITY_NAMES[o.rarity]}</small>
-          <button class="linkb" @click=${() => openDetail({ kind: o.kind, id: o.id })}><b>${inf.name}</b></button>
-          ${inf.sub ? html`<small>${inf.sub}${o.kind === 'general' && owned(o.id) ? `, du hast: ${owned(o.id)}` : ''}</small>` : ''}
-          <span>${inf.text}</span>
-          ${'haken' in inf && inf.haken ? html`<span class="minus">${inf.haken}</span>` : ''}
-          ${o.sold ? '' : warnung(defHinweis(run, o))}
+          <button class="karte" @click=${() => openDetail({ kind: o.kind, id: o.id }, undefined, o.sold ? [] : [...gruende(run, o), ...(why && !kaufbar && why !== 'Zu wenig Gold' ? [why] : [])])}>
+            <small class="kind">${KIND_NAMES[o.kind]} · ${RARITY_NAMES[o.rarity]}</small>
+            <b>${detailInfo(o).name}${o.sold ? '' : stufen(run, o)}</b>
+            ${o.sold ? '' : zeilen(angebotZeilen(run, o))}
+          </button>
           ${o.sold
             ? html`<em>gekauft</em>`
             : html`<div class="buyrow">
-                <button class="pri" ?disabled=${!!why && why !== 'Zu wenig Gold' && why !== 'Reliktleiste voll'} @click=${() => doBuy(i)}>${icon('coin')}${o.price}</button>
+                <button class="pri" ?disabled=${!kaufbar} aria-label="${why && why !== 'Reliktleiste voll' ? why : 'Kaufen'}: ${o.price} Gold" @click=${() => doBuy(i)}>${icon('coin')}${o.price}</button>
                 <button class="lockb ${o.locked ? 'on' : ''}" aria-label=${o.locked ? 'Entsperren' : 'Sperren'} @click=${() => {
                   toggleLock(run, i);
                   upd();
@@ -622,7 +631,6 @@ function shopScreen(run: Run) {
         </div>`;
       })}
     </div>
-    <p class="mute small">Gesperrte Angebote bleiben für den nächsten Shop liegen. Zwei gleiche Generäle derselben Stufe werden automatisch zusammengelegt. Generäle im Pool: ${GENERALS.length}.</p>
     ${foot(html`<div class="row shoprow">
       <button @click=${doReroll} ?disabled=${run.gold < rc}>${icon('reroll')}Neu würfeln (${rc})</button>
       <button class="pri" @click=${nextBattle}>Nächstes Gefecht ${icon('next')}</button>
@@ -634,7 +642,7 @@ function shopScreen(run: Run) {
 const lohnKnopf = (l: Lohn) => {
   const i = detailInfo({ kind: l.art, id: l.id });
   return html`<button class="lohn" @click=${() => openDetail({ kind: l.art, id: l.id })}>
-    <span><small>${ART_NAMES[l.art]}</small><b>${i.name}</b><em>${i.text}</em></span>${icon('next')}
+    <span><small>${ART_NAMES[l.art]}</small><b>${i.name}</b>${zeilen(wirkung({ kind: l.art, id: l.id }))}</span>${icon('next')}
   </button>`;
 };
 

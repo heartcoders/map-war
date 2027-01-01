@@ -7,7 +7,7 @@ import type { Game, Roll } from '../types.ts';
 import { reduced, rng, shuffle } from '../util.ts';
 import {
   AI_ANGRIFF_AB, AI_ANGRIFF_AB_LETZTE, AI_ELITE, AI_RUHE_RUNDEN, ERNTE_NACHSCHUB, GEFECHT_MODS, AI_GROWTH, AI_GROWTH_ACT2, AI_INCOME_MIN, AI_INCOME_MIN_START, BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, DEF_MAX, DEF_MAX_WUERFEL, CAPITAL_GRACE_ROUNDS, LAND_GRACE_ROUNDS, FOE_KASSE, HORDE_NAME, NACH_LAND_AB, NACH_LAND_JE, MISSIONS, NEUTRAL_NAME, OCCUPY_GOLD, OCCUPY_MAX, PLUENDERN_NACHSCHUB, REBEL_ARMIES, SIEGE_INCOME, SOELDNER_MAX, SOELDNER_PLUS, SOELDNER_PREIS, TAX_GOLD, THRON_DEF, TURN_LIMIT, UNREST_ARMIES, UNREST_NEED, UNREST_ROUNDS, WAVE_BASE, WAVE_ELITE, WAVE_PER_N, WAVE_PER_ROUND, WELLE_MEHR, WINTER_WEIT,
-  FESTUNG_ARMEEN, FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf,
+  FESTUNG_ARMEEN, FESTUNG_DEF, HAUPTSTADT_DEF, HELDENLIED_CAP, HELDENMAL_ATK, HINWEIS_BIS, MINE_GOLD, actEnds, buildingOf, isBoss, isElite, merkmalOf, orderOf, volkOf, BELAGERER_AB, bogenAb,
 } from './data.ts';
 import { halteChance, letzteAnsage, naechsterTermin, planGueltig, prozent, rollTermine } from './ereignisse.ts';
 import { TERRAIN_NAMES, battleLayout, pickRegion, terrainOf } from './mapgen.ts';
@@ -449,7 +449,7 @@ export function draengt(p: number) {
 /** Ab dieser echten Siegchance greift Fraktion p Gebiet t an */
 export const angriffAb = (p: number, t: number) => (S.G!.owner[t] === ME && draengt(p) ? AI_ANGRIFF_AB_LETZTE : AI_ANGRIFF_AB);
 
-/** Wie weit Spieler p verschieben darf: du nach deiner Beweglichkeit, alle anderen beliebig weit, im Winter alle nur WINTER_WEIT. */
+/** Wie weit Spieler p verschieben darf: du nach deiner Bewegung, alle anderen beliebig weit, im Winter alle nur WINTER_WEIT. */
 export function moveDepth(p: number) {
   if (B()?.mission.mod === 'winter') return WINTER_WEIT;
   return B() && p === ME ? eff(run()).beweglichkeit : Infinity;
@@ -651,7 +651,7 @@ export function kampfBoni(a: number, d: number, w?: number): Kampfboni {
       out.aB -= 1;
       note('Davids Krone', -1);
     }
-    if (e.tiers.belagerer && d >= 0 && G.armies[d]! >= 5) {
+    if (e.tiers.belagerer && d >= 0 && G.armies[d]! >= BELAGERER_AB) {
       out.aB += e.tiers.belagerer;
       note('Belagerungsmeister', e.tiers.belagerer);
     }
@@ -710,8 +710,8 @@ export function preAttack(a: number, d: number) {
   underdog(a, d);
   const t = eff(run()).top.bogen;
   if (!t || G.armies[d]! < 2) return;
-  const w = d6(), hit = w >= 7 - t, D = G.armies[d]!;
-  rep('ausloeser', `Pfeilhagel (Bogenhauptmann) auf ${S.P!.T[d]!.name}: Wurf ${w}, ${hit ? `Treffer (${D} → ${D - 1})` : `kein Treffer (braucht ${7 - t})`}`, ME, { d, wurf: w, treffer: hit });
+  const w = d6(), hit = w >= bogenAb(t), D = G.armies[d]!;
+  rep('ausloeser', `Pfeilhagel (Bogenhauptmann) auf ${S.P!.T[d]!.name}: Wurf ${w}, ${hit ? `Treffer (${D} → ${D - 1})` : `kein Treffer (braucht ${bogenAb(t)})`}`, ME, { d, wurf: w, treffer: hit });
   if (hit) {
     G.armies[d]!--;
     bus.fx({ type: 'txt', t: d, tx: 'Pfeilhagel −1', col: '#9fe6a0', dur: 1100 });

@@ -20,8 +20,9 @@ function sperre(d: DetailRef) {
 /**
  * Gemeinsame Detailansicht für Generäle, Relikte, Befehlskarten, Bauten, Völker und Merkmale.
  * back: danach dorthin zurück (z. B. in die Heeresübersicht). Sonst geht der Fokus dorthin zurück, wo er war.
+ * gruende: was in diesem Run anders ist, z. B. warum ein Nachteil Heer kostet
  */
-export async function openDetail(d: DetailRef, back?: () => void) {
+export async function openDetail(d: DetailRef, back?: () => void, gruende: string[] = []) {
   const i = detailInfo(d), vorher = document.activeElement as HTMLElement | null;
   const zu = openModal(
     html`<div class="detail r${i.rarity ?? ''}" role="dialog" aria-modal="true" aria-label=${i.name}>
@@ -32,6 +33,7 @@ export async function openDetail(d: DetailRef, back?: () => void) {
         ? html`<p><b>Wirkung je Stufe:</b></p><ol class="stufen">${i.stufen.map((s, k) => html`<li><b>${ROMAN[k]}</b><span>${s}</span></li>`)}</ol>`
         : html`<p><b>Wirkung:</b> ${i.text}</p>`}
       ${i.haken ? html`<p class="minus"><b>Nachteil:</b> ${i.haken}</p>` : ''}
+      ${gruende.map((g) => html`<p class="grund"><b>Bei dir:</b> ${g}.</p>`)}
       ${i.extra ? html`<p class="mute">${i.extra}</p>` : ''}
       ${sperre(d)}
     </div>`,

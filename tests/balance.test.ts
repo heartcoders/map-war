@@ -112,21 +112,21 @@ describe('C3: Gold im Gefecht', () => {
 });
 
 describe('C4: Nachteile kosten immer etwas', () => {
-  test('Schwere Rüstung kostet Heeresgröße, wenn die Beweglichkeit schon 1 ist', () => {
+  test('Schwere Rüstung kostet Heer, wenn die Bewegung schon 1 ist', () => {
     const { run } = gefecht('stein'), vor = eff(run);
     expect(vor.beweglichkeit).toBe(1);
     for (const t of [1, 2, 3]) {
       run.relics = [{ id: 'ruestung', tier: t, paid: 0 }];
       const e = eff(run);
       expect([e.beweglichkeit, e.heer]).toEqual([1, Math.max(3, vor.heer - BEWEG_ERSATZ_HEER * t)]);
-      expect(hakenText(run, 'ruestung', t)).toStartWith(`−${vor.heer - e.heer} Heeresgröße`);
+      expect(hakenText(run, 'ruestung', t)).toStartWith(`−${vor.heer - e.heer} Heer`);
     }
   });
-  test('wer Beweglichkeit hat, verliert erst sie', () => {
+  test('wer Bewegung hat, verliert erst sie', () => {
     const { run } = gefecht('land'), vor = eff(run);
     run.relics = [{ id: 'ruestung', tier: 1, paid: 0 }];
     expect([eff(run).beweglichkeit, eff(run).heer]).toEqual([vor.beweglichkeit - 1, vor.heer]);
-    expect(hakenText(run, 'ruestung', 1)).toBe('−1 Beweglichkeit');
+    expect(hakenText(run, 'ruestung', 1)).toBe('−1 Bewegung');
     run.relics[0]!.tier = 3;
     expect([eff(run).beweglichkeit, eff(run).heer]).toEqual([1, vor.heer - 2 * BEWEG_ERSATZ_HEER]);
     // Stiefel fangen den Verlust auf

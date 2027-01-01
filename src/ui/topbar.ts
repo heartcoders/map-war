@@ -42,7 +42,7 @@ export class KkTopbar extends DockedElement {
     const B = G.battle, res: [IconName, number | string, string][] = B
       ? [
           ['terr', terrOf(w).length, 'Gebiete'],
-          ['army', arm, 'Armeen'],
+          ['heer', arm, 'Armeen'],
           ['coin', kriegsgold(), 'Gold'],
           ['scroll', S.run!.orders.length, 'Befehle'],
           ['star', `${S.run!.relics.length}/${relicSlots(S.run!)}`, 'Relikte'],
@@ -68,7 +68,7 @@ export class KkTopbar extends DockedElement {
           </button>`,
         )}
       </div>
-      <div class="my ${bumpMy ? 'bump' : ''}" style=${styleMap(pc)}><b>${icon('army')}${arm}</b><span>+${income(w)} pro Zug</span></div>
+      <div class="my ${bumpMy ? 'bump' : ''}" style=${styleMap(pc)}><b>${icon(B ? 'heer' : 'army')}${arm}</b><span>+${income(w)} pro Zug</span></div>
       <div class="res" style=${styleMap(pc)}>
         <i class="crest"></i>
         ${res.map(([ic, v, l]) => {

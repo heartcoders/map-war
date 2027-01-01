@@ -40,7 +40,7 @@ const wert = (volk: VolkId, m?: MerkmalId) => {
 };
 
 describe('Merkmale: Wirkung und Schwäche', () => {
-  test('Beritten: zweimal verschieben, −2 Heeresgröße', () => {
+  test('Beritten: zweimal verschieben, −2 Heer', () => {
     expect(wert('land', 'beritten').heer).toBe(wert('land').heer + BERITTEN_HEER);
     const { G, B } = gefecht('land', 'beritten'), [a] = front(), b = S.P!.adj[a]!.find((v) => G.owner[v] === ME) ?? S.P!.adj[a]![0]!;
     G.owner[b] = ME;
@@ -103,7 +103,7 @@ describe('Merkmale: Wirkung und Schwäche', () => {
     }
   });
 
-  test('Verschanzt: +1 Verteidigung nur ohne Angriff, bis zu deinem nächsten Zug; −1 Beweglichkeit', () => {
+  test('Verschanzt: +1 Verteidigung nur ohne Angriff, bis zu deinem nächsten Zug; −1 Bewegung', () => {
     expect(wert('land', 'verschanzt').beweglichkeit).toBe(wert('land').beweglichkeit - 1);
     const { G, B } = gefecht('land', 'verschanzt'), [a, d] = front();
     G.armies[a] = G.armies[d] = 4;

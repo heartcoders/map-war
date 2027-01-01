@@ -89,7 +89,7 @@ export interface Mods {
   rerolls?: number;
   /** Faktor auf den Nachschub */
   nachMul?: number;
-  /** Faktor auf die Heeresgröße */
+  /** Faktor auf das Heer */
   heerMul?: number;
   /** Zusätzliche Einsätze des Sturmrufers */
   storms?: number;

@@ -342,6 +342,33 @@ button.tag{background:none;color:inherit;font:inherit;font-size:13px;cursor:poin
 @media(max-width:520px){.rfoot .shoprow{flex-wrap:nowrap;width:100%}.rfoot .shoprow button{flex:1 1 auto;justify-content:center;padding:0 8px;gap:5px;font-size:13px;letter-spacing:.03em;white-space:nowrap}}
 .small{font-size:13px}
 .gold{width:100%;display:flex;flex-direction:column;gap:4px;margin:4px 0}
+/* Kurze Wirkungszeilen: Symbole, Wert, Bedingung */
+.nurton{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.wzl{display:flex;flex-direction:column;gap:4px;width:100%}
+.wz{position:relative;display:flex;gap:6px;align-items:flex-start;line-height:1.25}
+.wz>i{flex:none;display:inline-flex;gap:2px;margin-top:1px;color:var(--ink)}
+.wz svg{width:16px;height:16px}
+.wz.plus{color:#9fe6a0}.wz.minus{color:#ff9a8a}.wz.voll{color:#ffd27a}.wz>span{font-weight:600}
+.stufe{white-space:nowrap;color:#ffe08a}
+.stats .breit{grid-column:1/-1}
+.stats div span{display:inline-flex;gap:6px;align-items:center}.stats svg{width:16px;height:16px;flex:none}
+.karte{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px;width:100%;flex:1}
+.karte:focus-visible{outline:2px solid var(--acc);outline-offset:4px}
+.rcard .waehl>span.wirks:not(.kopf){display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}.wirks .wirk+.wirk{padding-top:0;border-top:0}
+.erkl{min-height:1.4em}
+/* Shop: vier gleich hohe Karten, 2×2, mit Kaufzeile unten */
+.cards.shop{grid-template-columns:1fr 1fr;grid-auto-rows:1fr}
+.offer .karte .kind{line-height:1.2}
+.offer .buyrow{margin-top:auto}
+.offer .pri:disabled{opacity:1;background:none;border:1px solid var(--line2);color:var(--mute);box-shadow:none}
+.offer .pri:disabled svg{opacity:.5}
+.ibtn{width:44px;height:44px;min-height:0;padding:0;display:inline-grid;place-items:center;vertical-align:middle;border-radius:50%;background:none;border:0;box-shadow:none;color:#ecd9a8}
+.ibtn svg{width:22px;height:22px}
+.relbar .tag.rel{display:inline-flex;align-items:center;gap:4px}.relbar .tag svg{width:18px;height:18px}
+.relbar .empty{min-width:44px}
+
+.detail .plus{color:#9fe6a0}.detail .grund{color:#ffd27a}
+.foe .tag{display:inline-flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:44px;justify-content:center;text-transform:none;letter-spacing:0}
 .gold div,.stats div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
 .gold .sum{border-bottom:0;font-size:17px}
 kk-payout{display:flex;flex-direction:column;gap:4px;cursor:pointer}
@@ -448,7 +475,7 @@ kk-minimap canvas{display:block;width:100%;border:1px solid var(--line);backgrou
 :root .title .tbtn.pri{align-items:center}
 @media(max-width:520px){.cards{grid-template-columns:1fr 1fr}.cards.two,.cards.paare{grid-template-columns:1fr}.rcard{min-height:0}.offer{min-height:170px}}
 :root #phase em{position:absolute;top:100%;right:-1px;margin-top:4px;white-space:nowrap;font-size:12px;padding:3px 8px;background:var(--pn);border:1px solid #5b5038;text-shadow:none;color:#ecd9a8}
-.rcard b{overflow-wrap:anywhere;hyphens:auto}
+.rcard b{overflow-wrap:anywhere;hyphens:auto;hyphenate-limit-chars:12 4 4}
 @media(max-width:520px){.rcard b{font-size:15px}}
 /* Reliktleiste */
 .relbar{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin:4px 0 8px}
@@ -459,7 +486,6 @@ kk-minimap canvas{display:block;width:100%;border:1px solid var(--line);backgrou
 .pending{border:1px solid #ffc94d66;border-radius:10px;padding:6px 10px;margin:6px 0}
 .pending p{margin:0 0 6px}
 
-.nutzlos{color:#ffd27a!important}
 /* Handy hochkant: Befehle etwas flacher, der Platz geht an die Karte */
 @media(max-width:520px){#cmd{gap:5px;padding-bottom:max(8px,var(--sab))}#cmd .mid{gap:5px}#cmd .seal{width:74px;height:74px}}
 /* Handy im Querformat: Befehle links, Zeile unten auf der Karte, damit die Karte die Höhe behält */

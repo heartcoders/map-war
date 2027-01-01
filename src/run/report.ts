@@ -84,7 +84,7 @@ function headLines(h: RepHead): string[] {
     `Kronenfeldzug · Gefecht ${h.n} von ${h.len} · Akt ${h.akt}${h.elite ? ' · Elite' : ''}${h.boss ? ` · Boss ${h.boss}` : ''} · ${h.karte}`,
     `Version ${h.version} · ${h.datum} · Run-Seed ${h.seed} · Gefecht-Seed ${h.gseed}`,
     `Volk: ${h.volk}${h.merkmal ? ` · Merkmal: ${h.merkmal}` : ''} · Gold vorher ${h.gold}`,
-    `Werte: Heer ${w.heer}, Nachschub ${w.nachschub}, Angriff ${w.angriff}, Verteidigung ${w.verteidigung}, Beweglichkeit ${w.beweglichkeit}, Glück ${w.glueck}, Steuern ${w.steuern}, Neuwürfe ${w.rerolls}, Stürme ${w.storms}`,
+    `Werte: Heer ${w.heer}, Nachschub ${w.nachschub}, Angriff ${w.angriff}, Verteidigung ${w.verteidigung}, Bewegung ${w.beweglichkeit}, Glück ${w.glueck}, Steuern ${w.steuern}, Neuwürfe ${w.rerolls}, Stürme ${w.storms}`,
     `Relikte: ${list(h.relikte)}`,
     `Generäle: ${list(h.generaele)}`,
     `Set-Boni: ${list(h.sets)}`,

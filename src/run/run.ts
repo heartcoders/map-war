@@ -1,6 +1,6 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  AUFSTELLUNG_V, BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
+  AUFSTELLUNG_V, BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE, HEER_MIN, BRAND_GOLD, RELIKT_REGEL, GENERAL_MAX_TIER, QUARTIER_NACH, sturmZahl,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
@@ -265,8 +265,8 @@ export function eff(run: Run): Eff {
     const c = generalOf(g.id).cls;
     cnt[c] = (cnt[c] || 0) + 1;
   }
-  e.nachschub += 2 * (e.tiers.quartier || 0);
-  if (e.top.sturm) e.storms += e.top.sturm >= 3 ? 2 : 1;
+  e.nachschub += QUARTIER_NACH * (e.tiers.quartier || 0);
+  if (e.top.sturm) e.storms += sturmZahl(e.top.sturm);
   for (const [c, n] of Object.entries(cnt) as [GenClass, number][]) {
     const lv = Math.min(3, Math.floor(n / 2));
     if (lv) {
@@ -276,9 +276,9 @@ export function eff(run: Run): Eff {
   }
   e.rerolls += Math.floor(Math.max(0, e.glueck) / 3);
   e.nachschub = Math.max(1, Math.round(e.nachschub * mul.nach * (volkOf(run.volk).nachMul ?? 1)));
-  // Schwere Rüstung kostet immer etwas: Was die Beweglichkeit nicht mehr hergibt, geht von der Heeresgröße ab
+  // Schwere Rüstung kostet immer etwas: Was die Bewegung nicht mehr hergibt, geht vom Heer ab
   const ersatz = Math.min(relicTier(run, 'ruestung'), Math.max(0, 1 - e.beweglichkeit));
-  e.heer = Math.max(3, Math.round(e.heer * mul.heer) - BEWEG_ERSATZ_HEER * ersatz);
+  e.heer = Math.max(HEER_MIN, Math.round(e.heer * mul.heer) - BEWEG_ERSATZ_HEER * ersatz);
   e.beweglichkeit = Math.max(1, e.beweglichkeit);
   e.steuern = Math.max(0, e.steuern);
   e.lootBase = Math.max(0, e.lootBase);
@@ -294,7 +294,7 @@ export function statParts(run: Run, key: 'angriff' | 'verteidigung' | 'nachschub
   if (mm) out.push([mm.name, mm.mods?.stats?.[key] || 0]);
   for (const o of run.relics) out.push([relicOf(o.id).name, (relicOf(o.id).mods.stats?.[key] || 0) * (relicOf(o.id).fix ? 1 : o.tier)]);
   for (const [c, lv] of Object.entries(e.sets) as [GenClass, number][]) out.push([`Set ${CLASS_NAMES[c]}`, SET_BONUS[c].mods(lv).stats?.[key] || 0]);
-  if (key === 'nachschub') out.push(['Quartiermeister', 2 * (e.tiers.quartier || 0)]);
+  if (key === 'nachschub') out.push(['Quartiermeister', QUARTIER_NACH * (e.tiers.quartier || 0)]);
   const v = volkOf(run.volk), mal = key === 'nachschub' ? v.nachMul : undefined, vor = mal ? Math.round(e.nachschub / mal) : e[key];
   // Faktoren und Untergrenzen (z. B. Blutpakt), zuletzt der Faktor des Volks
   out.push(['Faktoren', vor - out.reduce((s, x) => s + x[1], 0)]);
@@ -331,7 +331,7 @@ export function defHinweis(run: Run, o: { kind: OfferKind | 'promo'; id: string 
 export function hakenText(run: Run, id: string, t: number): string | undefined {
   if (id !== 'ruestung') return relicText(id, t).haken;
   const ohne = run.relics.filter((x) => x.id !== id), a = eff({ ...run, relics: ohne }), b = eff({ ...run, relics: [...ohne, { id, tier: t, paid: 0 }] }), bew = a.beweglichkeit - b.beweglichkeit, heer = a.heer - b.heer;
-  return [bew ? `−${bew} Beweglichkeit` : '', heer ? `−${heer} Heeresgröße, weil deine Beweglichkeit nicht unter 1 fällt` : ''].filter(Boolean).join(', ');
+  return [bew ? `−${bew} Bewegung` : '', heer ? `−${heer} Heer, weil deine Bewegung nicht unter 1 fällt` : ''].filter(Boolean).join(', ');
 }
 
 /** Gold für gehaltene Gebiete am Gefechtsende. */
@@ -367,7 +367,8 @@ export function settle(run: Run, outcome: Outcome, earned: number, missionDone: 
 /** Zufälliges Belohnungs-Relikt aus den freigeschalteten; Relikte auf höchster Stufe kommen nicht mehr. */
 function randomRelic(run: Run, rarity: Rarity, r: Rnd) {
   const pool = RELICS.filter((x) => x.rarity === rarity && istFrei('relic', x.id) && (run.relics.find((o) => o.id === x.id)?.tier ?? 0) < RELIC_MAX_TIER);
-  return pool.length ? pool[(r() * pool.length) | 0]!.id : undefined;
+  const L = nuetzlich(run, pool.map((x) => ({ kind: 'relic' as const, id: x.id })));
+  return L.length ? L[(r() * L.length) | 0]!.id : undefined;
 }
 
 /** Belohnung der Schlüsselorte: ein zufälliger Bau, der auf einen freien Platz passt oder eine Stufe steigen kann; passt keiner, die Hälfte eines Preises in Gold. */
@@ -375,7 +376,7 @@ function schenkeBau(run: Run, r: Rnd): Pick<BattleResult, 'bau' | 'bauGold'> {
   const frei = BUILDINGS.filter((b) => istFrei('building', b.id)), pool = frei.filter((b) => {
     const t = buildingTier(run, b.id);
     return t ? t < BUILDING_MAX_TIER : run.buildings.length < buildingSlots(run);
-  }), L = pool.length ? pool : frei, b = L[(r() * L.length) | 0]!, paid = priceOf(run.n, 'building', b.rarity);
+  }), L = pool.length ? nuetzlich(run, pool.map((b) => ({ kind: 'building' as const, id: b.id }))).map((x) => buildingOf(x.id)) : frei, b = L[(r() * L.length) | 0]!, paid = priceOf(run.n, 'building', b.rarity);
   if (!pool.length) return { bauGold: Math.floor(paid / 2) };
   nimmBau(run, b.id, paid);
   return { bau: { id: b.id, tier: buildingTier(run, b.id) } };
@@ -383,7 +384,8 @@ function schenkeBau(run: Run, r: Rnd): Pick<BattleResult, 'bau' | 'bauGold'> {
 
 /** Belohnung des Hauptstadtsturms: k verschiedene Generäle zur Wahl, nur aus Seltenheiten, die es im Shop schon gibt */
 export function generalAuswahl(run: Run, k: number, r: Rnd = Math.random): string[] {
-  return shuffle(GENERALS.filter((g) => g.rarity <= maxRarity(run.n)), r).slice(0, k).map((g) => g.id);
+  const L = shuffle(GENERALS.filter((g) => g.rarity <= maxRarity(run.n)), r).map((g) => ({ kind: 'general' as const, id: g.id }));
+  return guteZuerst(run, L).slice(0, k).map((g) => g.id);
 }
 
 /** Ist für diesen General Platz, oder wird er gleich mit einem vorhandenen zusammengelegt? */
@@ -470,11 +472,11 @@ function openShop(run: Run, r: Rnd) {
 
 /* ---------- Beförderung ---------- */
 
-/** Beförderungsoptionen: k Werte (Sieg 4, Teilerfolg 2), das Landvolk bekommt eine mehr. */
+/** Beförderungsoptionen: k Werte (Sieg 4, Teilerfolg 2), das Landvolk bekommt eine mehr. Was dir nichts bringt, kommt nur, wenn sonst zu wenig übrig ist. */
 export function promoOptions(run: Run, r: Rnd = Math.random, k = PROMO_OPTIONS): PromoOption[] {
-  return shuffle(Object.keys(PROMO_STEP) as StatKey[], r)
+  return guteZuerst(run, shuffle(Object.keys(PROMO_STEP) as StatKey[], r).map((id) => ({ kind: 'promo' as const, id })))
     .slice(0, promoZahl(run, k))
-    .map((stat) => ({ stat, v: PROMO_STEP[stat] }));
+    .map(({ id }) => ({ stat: id, v: PROMO_STEP[id] }));
 }
 
 export function promote(run: Run, i: number, r: Rnd = Math.random) {
@@ -505,19 +507,62 @@ export const shopPool = (rar: Rarity): { kind: OfferKind; id: string }[] =>
     ...BUILDINGS.filter((x) => x.rarity === rar).map((x) => ({ kind: 'building' as const, id: x.id })),
   ].filter((x) => (x.kind !== 'relic' && x.kind !== 'building') || istFrei(x.kind, x.id));
 
-function rollOffer(run: Run, r: Rnd): Offer {
-  let rar = rollRarity(run, r), pool = shopPool(rar);
-  // Noch nichts freigeschaltet in dieser Stufe: eine darunter
-  while (!pool.length && rar > 0) pool = shopPool(--rar as Rarity);
+/** Ein Angebot, das nicht schon in da liegt und dir etwas bringt. Die Seltenheit wird wie immer ausgelost. */
+function rollOffer(run: Run, r: Rnd, da: Offer[]): Offer {
+  const offen = (x: Rarity) => shopPool(x).filter((p) => !da.some((o) => o.kind === p.kind && o.id === p.id));
+  let rar = rollRarity(run, r), pool = offen(rar);
+  // In dieser Seltenheit ist nichts freigeschaltet oder alles liegt schon da: eine darunter
+  while (!pool.length && rar > 0) pool = offen(--rar as Rarity);
+  pool = nuetzlich(run, pool);
   const p = pool[(r() * pool.length) | 0]!;
   return { ...p, rarity: rar, price: priceOf(run.n, p.kind, rar) };
 }
 
-/** Neue Angebote; gesperrte bleiben liegen. */
+/* ---------- Nützliche Angebote ---------- */
+
+/** Werte, von denen mehr immer besser ist; Verteidigung nur bis zur Obergrenze, Beute mit allen Faktoren */
+const nutzen = (run: Run): number[] => {
+  const e = eff(run);
+  return [e.heer, e.nachschub, e.angriff, Math.min(e.verteidigung, defMax(run)), e.beweglichkeit, e.glueck, e.steuern, e.goldMul, e.landGold, e.lootBase * e.lootMul + BRAND_GOLD * (e.tiers.brand || 0) * e.lootMul, e.rerolls];
+};
+const besser = (vor: Run, nach: Run) => {
+  const a = nutzen(vor);
+  return nutzen(nach).some((x, i) => x > a[i]!);
+};
+
+/** Bringt dir das jetzt nichts? Höchste Stufe, kein Platz oder kein Wert, der steigt. Eine volle Reliktleiste zählt nicht, du kannst tauschen. */
+export function bringtNichts(run: Run, o: { kind: OfferKind | 'promo'; id: string }): boolean {
+  switch (o.kind) {
+    case 'order': return false;
+    case 'general': return !generalPasst(run, o.id);
+    case 'promo': return !besser(run, { ...run, stats: { ...run.stats, [o.id]: run.stats[o.id as StatKey] + PROMO_STEP[o.id as StatKey] } });
+    case 'building': {
+      const t = buildingTier(run, o.id);
+      if (t ? t >= BUILDING_MAX_TIER : run.buildings.length >= buildingSlots(run)) return true;
+      return o.id === 'festung' && !t && eff(run).verteidigung >= defMax(run);
+    }
+    case 'relic': {
+      const t = relicTier(run, o.id);
+      if (t >= RELIC_MAX_TIER) return true;
+      if (RELIKT_REGEL.includes(o.id)) return false;
+      return !besser(run, { ...run, relics: [...run.relics.filter((x) => x.id !== o.id), { id: o.id, tier: t + 1, paid: 0 }] });
+    }
+  }
+}
+
+/** Was etwas bringt, steht vorn; der Rest füllt nur auf */
+const guteZuerst = <T extends { kind: OfferKind | 'promo'; id: string }>(run: Run, L: T[]) => [...L.filter((x) => !bringtNichts(run, x)), ...L.filter((x) => bringtNichts(run, x))];
+/** Nur, was etwas bringt; bleibt nichts übrig, alles */
+const nuetzlich = <T extends { kind: OfferKind | 'promo'; id: string }>(run: Run, L: T[]) => {
+  const gut = L.filter((x) => !bringtNichts(run, x));
+  return gut.length ? gut : L;
+};
+
+/** Neue Angebote; gesperrte bleiben liegen. Nichts liegt doppelt da. */
 export function rollShop(run: Run, r: Rnd = Math.random): Offer[] {
   const keep = run.shop.filter((o) => o.locked && !o.sold);
   const out = keep.slice(0, SHOP_SIZE);
-  while (out.length < SHOP_SIZE) out.push(rollOffer(run, r));
+  while (out.length < SHOP_SIZE) out.push(rollOffer(run, r, out));
   return out;
 }
 
@@ -545,7 +590,7 @@ export function mergeGenerals(run: Run) {
     for (let i = 0; i < run.generals.length && !changed; i++)
       for (let j = i + 1; j < run.generals.length; j++) {
         const a = run.generals[i]!, b = run.generals[j]!;
-        if (a.id === b.id && a.tier === b.tier && a.tier < 4) {
+        if (a.id === b.id && a.tier === b.tier && a.tier < GENERAL_MAX_TIER) {
           a.tier++;
           run.generals.splice(j, 1);
           changed = true;
