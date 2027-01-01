@@ -373,6 +373,8 @@ export const RELICS: RelicDef[] = [
     tt: (t) => ({ text: `in Unterzahl gewinnst du Gleichstände${t > 1 ? ` und bekommst +${t - 1} auf den höchsten Angriffswürfel` : ''}`, haken: '−1 Angriff, wenn du nicht in Unterzahl angreifst' }), mods: {},
   },
 ];
+/** Relikte mit eigener Regel: Sie bringen immer etwas, auch wenn kein Wert steigt */
+export const RELIKT_REGEL: readonly string[] = ['kundschafter', 'schleuder', 'heldenlied', 'todesmut', 'davidskrone'];
 export const relicOf = (id: string) => RELICS.find((r) => r.id === id)!;
 /** Wirkung und Nachteil eines Relikts auf Stufe t */
 export function relicText(id: string, t = 1) {
