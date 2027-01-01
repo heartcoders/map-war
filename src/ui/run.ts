@@ -4,7 +4,7 @@ import { hideDice } from '../dice/index.ts';
 import { fit } from '../render/camera.ts';
 import { ME, canUseOrder, startBattle, useOrder, useStorm } from '../run/battle.ts';
 import {
-  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_RULE, CLASS_NAMES, ELITE_INFO, ENDE_TEXT, FOE_MODS, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES,
+  BOSSES, BOSS_EREIGNIS_ALLE, BOSS_GOLD_BIS, BRAND_GOLD, BUILDING_RULE, CLASS_NAMES, ELITE_INFO, ENDE_TEXT, FOE_MODS, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_GOLD, MISSIONS, OCCUPY_MAX, PROMO_OPTIONS_TEIL, RARITY_NAMES, SET_BONUS, STAT_INFO, STAT_NAMES,
   actEnds, actOf, actRange, buildingOf, generalOf, isBoss, isElite, landRate, merkmalOf, orderOf, paarName, relicOf, volkOf, ZORN_AB,
 } from '../run/data.ts';
 import { kronen } from '../run/kronen.ts';
@@ -159,16 +159,16 @@ const foot = (body: unknown) => html`<div class="rfoot">${body}</div>`;
 const RARITY_CLS = ['r0', 'r1', 'r2', 'r3'];
 const ROMAN = ['I', 'II', 'III', 'IV'];
 
-/** Reliktleiste: belegte und freie Plätze, Tipp öffnet die Detailansicht. */
-export function relicBar(run: Run, back?: () => void): TemplateResult {
+/** Reliktleiste: belegte und freie Plätze, Tipp öffnet die Detailansicht. kurz: nur Symbol und Stufe. */
+export function relicBar(run: Run, back?: () => void, kurz = false): TemplateResult {
   const free = Math.max(0, relicSlots(run) - run.relics.length);
   return html`<div class="relbar" aria-label="Reliktleiste ${run.relics.length} von ${relicSlots(run)}">
     ${run.relics.map(
-      (r) => html`<button class="tag rel ${RARITY_CLS[relicOf(r.id).rarity]}" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, back))}>
-        ${relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small>${r.grow ? html` <small>+${r.grow}</small>` : ''}
+      (r) => html`<button class="tag rel ${RARITY_CLS[relicOf(r.id).rarity]}" aria-label="${relicOf(r.id).name} ${ROMAN[r.tier - 1]}" @click=${act(() => openDetail({ kind: 'relic', id: r.id, tier: r.tier }, back))}>
+        ${kurz ? reliktZeilen(r.id, r.tier)[0]!.z.map((z) => icon(SYMBOL[z])) : relicOf(r.id).name} <small>${ROMAN[r.tier - 1]}</small>${r.grow ? html` <small>+${r.grow}</small>` : ''}
       </button>`,
     )}
-    ${Array.from({ length: free }, () => html`<span class="tag rel empty">frei</span>`)}
+    ${Array.from({ length: free }, () => html`<span class="tag rel empty">${kurz ? '' : 'frei'}</span>`)}
   </div>`;
 }
 /** „I → II“ hinter dem Namen, wenn der Kauf eine Stufe hebt */
@@ -264,7 +264,7 @@ export function openArmy() {
         ${keys.map((k) => html`<div><span>${icon(SYMBOL[STAT_ZEICHEN[k]])}${STAT_NAMES[k]}</span><b>${e[k]}${k === 'verteidigung' && e[k] > defMax(run) ? html` <small>(höchstens ${defMax(run)} wirken)</small>` : ''}</b></div>`)}
         ${e.goldMul !== 1 ? html`<div><span>${icon('coin')}Gold</span><b>${e.goldMul > 1 ? '+' : ''}${Math.round((e.goldMul - 1) * 100)} %</b></div>` : ''}
         ${e.rerolls ? html`<div><span>${icon('neuwurf')}Neuwürfe je Zug</span><b>${e.rerolls}</b></div>` : ''}
-        <div class="breit"><span>${icon('coin')}Gebietsgold am Gefechtsende</span><b>${landRate(e.landGold)}</b></div>
+        <div class="breit"><span>${icon('coin')}Gebietsgold</span><b>${landRate(e.landGold)}</b></div>
         <div class="breit"><span>${icon('coin')}Beute je Eroberung</span><b>${Math.round((e.lootBase + BRAND_GOLD * (e.tiers.brand || 0)) * e.lootMul)}</b></div>
       </div>
       <h4>Generäle ${run.generals.length}/${GENERAL_SLOTS}</h4>
@@ -592,24 +592,37 @@ function promoScreen(run: Run) {
   </div>`;
 }
 
+/** Regeln zum Shop, die nicht auf den Bildschirm passen */
+const shopHinweise = () =>
+  void openModal(
+    html`<h3>So funktioniert der Shop</h3>
+      <p>Tippe eine Karte an, dann steht dort alles im Einzelnen.</p>
+      <p><b>Schloss:</b> Gesperrte Angebote bleiben beim Neuwürfeln und für den nächsten Shop liegen.</p>
+      <p><b>Generäle:</b> Zwei gleiche derselben Stufe werden automatisch zu einem der nächsten Stufe.</p>
+      <p><b>Relikte und Bauten:</b> Ein zweites Exemplar hebt die Stufe und braucht keinen Platz.</p>`,
+    ['Schließen'],
+  );
+
 function shopScreen(run: Run) {
   const rc = rerollCost(run);
   return html`<div class="rsheet">
     ${status(run)}
-    ${progress(run)}
-    <h1>Shop</h1>
-    ${relicBar(run)}
+    ${progress(run, true)}
+    <h1>Shop <button class="ibtn" aria-label="Hinweise zum Shop" @click=${shopHinweise}>${icon('info')}</button></h1>
+    ${relicBar(run, undefined, true)}
     <div class="cards shop">
       ${run.shop.map((o, i) => {
-        const why = o.sold ? null : canBuy(run, i);
+        const why = o.sold ? null : canBuy(run, i), kaufbar = !why || (why === 'Reliktleiste voll' && run.gold >= o.price);
         return html`<div class="rcard offer ${RARITY_CLS[o.rarity]} ${o.sold ? 'sold' : ''}">
-          <small class="kind">${KIND_NAMES[o.kind]} · ${RARITY_NAMES[o.rarity]}</small>
-          <button class="linkb" @click=${() => openDetail({ kind: o.kind, id: o.id }, undefined, o.sold ? [] : gruende(run, o))}><b>${detailInfo(o).name}${stufen(run, o)}</b></button>
-          ${zeilen(angebotZeilen(run, o))}
+          <button class="karte" @click=${() => openDetail({ kind: o.kind, id: o.id }, undefined, o.sold ? [] : [...gruende(run, o), ...(why && !kaufbar && why !== 'Zu wenig Gold' ? [why] : [])])}>
+            <small class="kind">${KIND_NAMES[o.kind]} · ${RARITY_NAMES[o.rarity]}</small>
+            <b>${detailInfo(o).name}${o.sold ? '' : stufen(run, o)}</b>
+            ${o.sold ? '' : zeilen(angebotZeilen(run, o))}
+          </button>
           ${o.sold
             ? html`<em>gekauft</em>`
             : html`<div class="buyrow">
-                <button class="pri" ?disabled=${!!why && why !== 'Zu wenig Gold' && why !== 'Reliktleiste voll'} @click=${() => doBuy(i)}>${icon('coin')}${o.price}</button>
+                <button class="pri" ?disabled=${!kaufbar} aria-label="${why && why !== 'Reliktleiste voll' ? why : 'Kaufen'}: ${o.price} Gold" @click=${() => doBuy(i)}>${icon('coin')}${o.price}</button>
                 <button class="lockb ${o.locked ? 'on' : ''}" aria-label=${o.locked ? 'Entsperren' : 'Sperren'} @click=${() => {
                   toggleLock(run, i);
                   upd();
@@ -618,7 +631,6 @@ function shopScreen(run: Run) {
         </div>`;
       })}
     </div>
-    <p class="mute small">Gesperrte Angebote bleiben für den nächsten Shop liegen. Zwei gleiche Generäle derselben Stufe werden automatisch zusammengelegt. Generäle im Pool: ${GENERALS.length}.</p>
     ${foot(html`<div class="row shoprow">
       <button @click=${doReroll} ?disabled=${run.gold < rc}>${icon('reroll')}Neu würfeln (${rc})</button>
       <button class="pri" @click=${nextBattle}>Nächstes Gefecht ${icon('next')}</button>
