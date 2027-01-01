@@ -1,10 +1,10 @@
 import {
-  AI_ELITE, BAUMEISTER_BAU, BAUMEISTER_RELIKT, BELAGERER_AB, BERITTEN_MOVES, BRAND_GOLD, FESTUNG_ARMEEN, FESTUNG_DEF, FOE_KASSE, HEER_MIN, HELDENLIED_CAP, HELDENMAL_ATK, LAND_JE_GOLD, LOOT_GOLD, MINE_GOLD, PLUENDERND_BEUTE, QUARTIER_NACH, STAT_NAMES, TOLLKUEHN_TOP, VERSCHANZT_DEF, WAVE_ELITE,
+  AI_ELITE, BUILDING_MAX_TIER, RELIC_MAX_TIER, BAUMEISTER_BAU, BAUMEISTER_RELIKT, BELAGERER_AB, BERITTEN_MOVES, BRAND_GOLD, FESTUNG_ARMEEN, FESTUNG_DEF, FOE_KASSE, HEER_MIN, HELDENLIED_CAP, HELDENMAL_ATK, LAND_JE_GOLD, LOOT_GOLD, MINE_GOLD, PLUENDERND_BEUTE, QUARTIER_NACH, STAT_NAMES, TOLLKUEHN_TOP, VERSCHANZT_DEF, WAVE_ELITE,
   base, bogenAb, buildingOf, merkmalOf, relicOf, sturmZahl, volkOf,
 } from './data.ts';
 import type { DetailRef } from './info.ts';
-import { eff, type Eff } from './run.ts';
-import type { FoeModId, MerkmalId, Mods, Run, StatKey, VolkId } from './types.ts';
+import { buildingTier, defHinweis, eff, hakenText, relicTier, type Eff } from './run.ts';
+import type { FoeModId, MerkmalId, Mods, OfferKind, PromoOption, Run, StatKey, VolkId } from './types.ts';
 
 /* ---------- Wirkungen als kurze Zeilen: Zeichen, Wert, Bedingung. Alle Zahlen kommen aus den Regeln. ---------- */
 
@@ -192,6 +192,28 @@ export const eliteZeilen = (): Zeile[] => [
   { k: 'elite', z: ['heer'], wert: `Gegner ${Math.round((AI_ELITE - 1) * 100)} % stärker`, gut: false },
   { k: 'wellen', z: ['welle'], wert: `Wellen ${Math.round((WAVE_ELITE - 1) * 100)} % größer`, gut: false },
 ];
+
+/* ---------- Angebote: was sie in diesem Run bringen ---------- */
+
+/** Beförderung: Zuwachs und dein Wert vorher und nachher */
+export function befoerderungZeilen(run: Run, o: PromoOption): Zeile[] {
+  const a = eff(run), b = eff({ ...run, stats: { ...run.stats, [o.stat]: run.stats[o.stat] + o.v } });
+  // Bewegung, die erst den Abzug der Schweren Rüstung ausgleicht, bringt Heer zurück
+  const s = a[o.stat] === b[o.stat] && a.heer !== b.heer ? 'heer' : o.stat;
+  return [{ k: o.stat, z: [STAT_ZEICHEN[o.stat]], wert: mitZeichen(o.v), gut: true }, { k: 'jetzt', z: [STAT_ZEICHEN[s]], ...(a[s] === b[s] ? {} : { alt: `${a[s]}` }), wert: `${b[s]}`, gut: true }];
+}
+
+/** Angebot im Shop: Wirkung der Stufe, die der Kauf bringt */
+export function angebotZeilen(run: Run, o: { kind: OfferKind; id: string }): Zeile[] {
+  const t = o.kind === 'relic' ? Math.min(RELIC_MAX_TIER, relicTier(run, o.id) + 1) : o.kind === 'building' ? Math.min(BUILDING_MAX_TIER, buildingTier(run, o.id) + 1) : 1;
+  return wirkung({ kind: o.kind, id: o.id, tier: t }, run);
+}
+
+/** Erklärungen zu einem Angebot für die Detailansicht: was in diesem Run anders ist als auf dem Papier */
+export function gruende(run: Run, o: { kind: OfferKind; id: string }): string[] {
+  const haken = o.kind === 'relic' && o.id === 'ruestung' ? hakenText(run, o.id, Math.min(RELIC_MAX_TIER, relicTier(run, o.id) + 1)) : '';
+  return [haken ? `Nachteil ${haken}` : '', defHinweis(run, o)].filter(Boolean);
+}
 
 /** Wirkung von allem, was man haben oder wählen kann. tier fehlt: Stufe I. run: Nachteile, wie sie diesen Run treffen. */
 export function wirkung(d: DetailRef, run?: Run): Zeile[] {
