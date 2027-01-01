@@ -1,6 +1,6 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
+  AUFSTELLUNG_V, BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
@@ -80,9 +80,22 @@ export function migrateRun(run: Run, b?: Pick<Battle, 'place' | 'razed'>) {
   if (run.bosses[1] && run.bosses[1] === run.bosses[0] && !(run.stage === 'battle' && run.n === run.length) && !run.history.some((h) => h.n === run.length)) run.bosses.length = 1;
   if (run.stage !== 'volk') rollBosses(run);
   else run.wahl ??= rollPaare(rng(run.seed));
+  // Gefecht noch nicht begonnen: Karte und Aufstellung können heute andere sein, die Angebote nennen dann falsche Gebiete
+  if (run.aufstellung !== AUFSTELLUNG_V && (run.stage === 'mission' || (run.stage === 'battle' && !b))) {
+    run.missions = run.missions.map((m) => erneuere(run, m));
+    if (run.mission) run.mission = erneuere(run, run.mission);
+    run.aufstellung = AUFSTELLUNG_V;
+  }
   // Angebote ohne feste Zielregion nachtragen
   if (run.stage === 'mission') for (const m of run.missions) if (m.id === 'region') m.region ??= previewRegion(run, true);
   return run;
+}
+
+/** Angebot mit derselben Mission und demselben Modifikator für die heutige Karte; geht sie dort nicht mehr, wird daraus die Belagerung. */
+function erneuere(run: Run, m: MissionOffer): MissionOffer {
+  if (m.id === 'boss') return m;
+  const region = m.id === 'region' ? previewRegion(run, true) : undefined, neu = missionAngebot(run, m.id) ?? (region ? { id: m.id, region } : defaultMission(run));
+  return { ...neu, kronen: kronen(run, neu), ...(m.mod ? { mod: m.mod } : {}) };
 }
 
 /**
@@ -126,6 +139,7 @@ export const bossOf = (run: Run, act = actOf(run.n, run.length)): BossId => run.
 export function prepareBattle(run: Run, r: Rnd = Math.random) {
   rollBosses(run, r);
   run.missions = rollMissions(run, r);
+  run.aufstellung = AUFSTELLUNG_V;
   merkeAngebot(run);
   run.mission = run.missions.length ? null : defaultMission(run);
   run.foe = rollFoe(run.n, r);

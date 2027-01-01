@@ -78,6 +78,16 @@ export const AI_GROWTH_ACT2 = 0.3;
 export const AI_ELITE = 1.2;
 /** Ab diesem Gefecht gibt es zwei KI-Fraktionen */
 export const TWO_FACTIONS_FROM = 3;
+/** Jede Fraktion beginnt mit mindestens so vielen Gebieten, auf kleinen Karten mit ihrem ganzen Anteil */
+export const FRAKTION_MIN = 3;
+/** Armeen aller Fraktionen zusammen zu Beginn, mindestens als Vielfaches deines Heeres: im Einstieg … */
+export const FRAKTION_ARMEEN_START = 1;
+/** … und ab Gefecht TWO_FACTIONS_FROM */
+export const FRAKTION_ARMEEN = 1.3;
+/** So oft wird höchstens eine neue Karte gezogen, wenn auf einer keine faire Aufstellung geht */
+export const KARTEN_MAX = 20;
+/** Fassung der Startaufstellung: Angebote aus Spielständen mit einer älteren werden neu berechnet */
+export const AUFSTELLUNG_V = 2;
 /** Besatzung der Freien Lande: NEUTRAL_BASE + floor(Gefecht / NEUTRAL_STEP) */
 export const NEUTRAL_BASE = 2;
 export const NEUTRAL_STEP = 4;
@@ -118,7 +128,11 @@ export const AI_CAPITAL_LUST = 2;
 export const AI_ZIEL_STREUUNG = 0.25;
 /** Fraktionen greifen erst ab dieser echten Siegchance an … */
 export const AI_ANGRIFF_AB = 0.55;
-/** … und brechen einen laufenden Angriff darunter ab */
+/** Ist nur noch eine Fraktion übrig und hat dich so viele Runden nicht angegriffen … */
+export const AI_RUHE_RUNDEN = 2;
+/** … greift sie dich schon ab dieser echten Siegchance an und lässt Freie Lande dafür liegen */
+export const AI_ANGRIFF_AB_LETZTE = 0.45;
+/** Fraktionen brechen einen laufenden Angriff unter dieser Siegchance ab */
 export const AI_ABBRUCH_UNTER = 0.3;
 /** Fraktionen lassen neben einem gegnerischen Stapel möglichst so viele Armeen im Gebiet … */
 export const AI_GARNISON = 2;
@@ -457,9 +471,12 @@ export const SCHLUESSEL_ORTE = 2;
 export const SCHLUESSEL_PUNKTE = 5;
 /** Schlüsselorte: angestrebte Entfernung von deiner Hauptstadt (Schritte) */
 export const SCHLUESSEL_ABSTAND = 2;
-/** Schlüsselorte: Zuschlag der Fraktionen beim Angreifen und Verstärken, und Garnison, die sie dort halten */
+/** Schlüsselorte: Zuschlag der Fraktionen beim Angreifen und Verstärken, und Garnison, die dort zu Beginn mindestens steht und die Fraktionen halten */
 export const SCHLUESSEL_LUST = 1.5;
 export const SCHLUESSEL_GARNISON = 3;
+
+/** Weiter plündern nach erfüllter Mission: zusätzlicher Nachschub je Runde für jede Fraktion */
+export const PLUENDERN_NACHSCHUB = 2;
 
 /** Spielweise der Missionen: Jedes Angebot nennt eine ruhige und eine gewagte */
 export const MISSION_STIL: Record<Exclude<MissionId, 'boss'>, 'ruhig' | 'gewagt'> = { halten: 'ruhig', schluessel: 'ruhig', landnahme: 'gewagt', region: 'gewagt', sturm: 'gewagt', blitz: 'gewagt', karawane: 'gewagt' };

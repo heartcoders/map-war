@@ -142,6 +142,8 @@ describe('C5: Fraktionen urteilen nach echter Siegchance', () => {
     const x = gefecht(volk), { run, G, B, a } = x, d = S.P!.adj[a]!.find((v) => G.owner[v] !== ME)!;
     run.stats.verteidigung = vert;
     G.turn = 3;
+    // Die Fraktion hat dich gerade erst angegriffen, sie drängt also nicht
+    B.letzterAngriff = { 1: 3 };
     B.terrain[a] = 'flach';
     for (const t of alive()) {
       if (t !== a) G.owner[t] = 1;

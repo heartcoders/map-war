@@ -4,8 +4,8 @@ import { genWorld } from '../core/worldgen.ts';
 import { S, alive, opt, regMembers } from '../state.ts';
 import type { Project } from '../types.ts';
 import { rng, shuffle } from '../util.ts';
-import { FACTION_NAMES, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, TWO_FACTIONS_FROM, actOf, isBoss } from './data.ts';
-import type { Aufstellung } from './aufstellung.ts';
+import { FACTION_NAMES, KARTEN_MAX, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, TWO_FACTIONS_FROM, actOf, isBoss } from './data.ts';
+import { gegner, type Aufstellung } from './aufstellung.ts';
 import type { RegionGoal, Run, Terrain } from './types.ts';
 
 /* ---------- Kronenfeldzug: frische Karte für jedes Gefecht ---------- */
@@ -85,10 +85,10 @@ export function distFrom(P: Project, s: number): number[] {
   return d;
 }
 
-/** Seed der Karte des aktuellen oder nächsten Gefechts */
-export const battleSeed = (run: Run) => (run.seed + run.n * 104729) >>> 0;
+/** Seed der Karte des aktuellen oder nächsten Gefechts; k: so oft wurde schon eine neue gezogen */
+export const battleSeed = (run: Run, k = 0) => (run.seed + run.n * 104729 + k * 15485863) >>> 0;
 
-/** Karte eines Gefechts; r ist der Zufall, mit dem die Aufstellung weiterrechnet, start das Ergebnis davon */
+/** Karte eines Gefechts; r ist der Zufall, mit dem die Aufstellung weiterrechnet, start das Ergebnis davon, versuch zählt verworfene Karten davor */
 export interface Layout {
   P: Project;
   r: () => number;
@@ -100,12 +100,23 @@ export interface Layout {
   style: number[];
   capital: number;
   mine: number[];
+  /** Steht fest, sobald die Karte gewählt ist */
   start?: Aufstellung;
+  versuch: number;
 }
 
-/** Karte und Startaufstellung von Gefecht n: Vorschau und Gefecht rechnen beide hiermit, also mit demselben Ergebnis. */
+/** Karte und Startaufstellung von Gefecht n: Vorschau und Gefecht rechnen beide hiermit, also mit demselben Ergebnis. Geht auf einer Karte keine faire Aufstellung, kommt die nächste. */
 function makeLayout(run: Run): Layout {
-  const n = run.n, seed = battleSeed(run), r = rng(seed), boss = isBoss(n, run.length), { P, coast } = karten.neu(seed, `Gefecht ${n}`);
+  for (let k = 0; ; k++) {
+    const L = zieheKarte(run, k), start = gegner(run, L);
+    if (start) return { ...L, start };
+    if (k >= KARTEN_MAX) throw new Error(`Keine faire Aufstellung für Seed ${run.seed}, Gefecht ${run.n}`);
+  }
+}
+
+/** Karte mit deinem Startland */
+function zieheKarte(run: Run, k: number): Layout {
+  const n = run.n, seed = battleSeed(run, k), r = rng(seed), boss = isBoss(n, run.length), { P, coast } = karten.neu(seed, `Gefecht ${n}`);
   S.P = P;
   const ids = alive(), nFac = boss ? 1 : n < TWO_FACTIONS_FROM ? 1 : 2, names = shuffle(FACTION_NAMES.slice(), r);
   // Würfelstil je Computer-Gegner: Fraktionen, Horde, Freie Lande, Boss
@@ -115,7 +126,7 @@ function makeLayout(run: Run): Layout {
   pool.sort((a, b) => P.adj[b]!.length - P.adj[a]!.length);
   const capital = pool[Math.min(pool.length - 1, (r() * Math.min(3, pool.length)) | 0)]!;
   const mine = [capital, ...shuffle(P.adj[capital]!.filter((t) => ids.includes(t)), r).slice(0, 2)];
-  return { P, r, seed, ids, coast, nFac, names, style, capital, mine };
+  return { P, r, seed, ids, coast, nFac, names, style, capital, mine, versuch: k };
 }
 
 /** Aufstellung aus der Vorschau, damit das Gefecht die Karte nicht noch einmal berechnen muss */

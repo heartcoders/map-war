@@ -720,6 +720,50 @@ Die Schwellen der vier neuen Missionen (`KRONEN_AB`) sind nach den Erfolgsquoten
    Offen und nicht gemessen: in Elitegefechten 4 statt 5 Punkte für die Schlüsselorte, und eine Belagerung, bei der auch die Nachbargebiete der Hauptstadt zählen.
 4. **Hauptstadtsturm so lassen:** `STURM_PER_N` 1 → 1,5 bremst die Aschenhorde kaum (79 / 82 → 71 / 72 %), trifft aber Landvolk (34 / 37 → 26 / 24 %) und Steinvolk (48 / 51 → 29 / 33 %) hart.
 
+## Messung: Faire Starts und früher Sieg
+
+Januar 2027. `bun scripts/sim.ts --run`, je 200 Seeds, alles freigeschaltet, kein Merkmal, Bot `halter` / Bot `region`. Bei 200 Seeds schwankt ein Wert um etwa ±3 bis 7 Prozentpunkte. „Vorher“ ist der Stand vor diesem Umbau mit denselben Seeds. Im Endstand fahren die Bots einen frühen Sieg sofort ein; die letzte Spalte (`--pluendern`) spielt immer bis zum Zuglimit weiter.
+
+| Volk | | Ziel | vorher | faire Starts | + Orte, letzte Fraktion | **Endstand** | weiter plündern |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Landvolk** | Gefecht 5 erreicht | 60–85 % | 93 / 91 % | 96 / 92 % | 95 / 92 % | 94 / 92 % | 95 / 93 % |
+|  | Elite 5 überstanden | 35–60 % | 52 / 50 % | 57 / 52 % | 54 / 54 % | 55 / 52 % | 55 / 54 % |
+|  | Boss 10 überstanden | 10–30 % | 30 / 26 % | 34 / 30 % | 31 / 29 % | 31 / 28 % | 33 / 27 % |
+|  | Run gewonnen | < 10 % | 4 / 5 % | 3 / 2 % | 2 / 4 % | 2 / 1 % | 1 / 3 % |
+|  | Gold Akt 1 | 12–18 | 14,3 / 14,6 | 14,7 / 14,5 | 14,2 / 15,0 | 14,3 / 14,6 | 14,4 / 15,0 |
+|  | Angriffe auf dich je Gefecht |  | 5,7 / 5,6 | 5,7 / 5,4 | 5,5 / 5,6 | 4,8 / 4,9 | 5,5 / 5,6 |
+|  | Gefechte mit Ausfall in Runde 1 | 0 | 1,7 / 1,6 % | 0,5 / 0,4 % | 0,3 / 0,4 % | 0,5 / 0,3 % | 0,2 / 0,4 % |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,18 / 1,22 | 1,15 / 1,17 | 1,17 / 1,19 | 1,17 / 1,18 | 1,14 / 1,16 |
+| **Steinvolk** | Gefecht 5 erreicht | 60–85 % | 99 / 98 % | 99 / 99 % | 99 / 98 % | 99 / 99 % | 99 / 98 % |
+|  | Elite 5 überstanden | 35–60 % | 63 / 66 % | 63 / 65 % | 61 / 66 % | 58 / 62 % | 60 / 66 % |
+|  | Boss 10 überstanden | 10–30 % | 40 / 46 % | 43 / 45 % | 38 / 44 % | 38 / 41 % | 40 / 43 % |
+|  | Run gewonnen | < 10 % | 5 / 6 % | 3 / 6 % | 6 / 7 % | 6 / 6 % | 6 / 7 % |
+|  | Gold Akt 1 | 12–18 | 17,5 / 18,9 | 18,0 / 19,1 | 17,6 / 18,7 | 17,3 / 18,4 | 17,5 / 18,1 |
+|  | Angriffe auf dich je Gefecht |  | 5,7 / 5,6 | 5,7 / 5,7 | 5,6 / 5,8 | 4,7 / 4,8 | 5,7 / 5,7 |
+|  | Gefechte mit Ausfall in Runde 1 | 0 | 2,1 / 2,7 % | 0,5 / 0,8 % | 0,4 / 0,5 % | 0,6 / 0,6 % | 0,6 / 0,3 % |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 1,24 / 1,26 | 1,23 / 1,26 | 1,23 / 1,24 | 1,22 / 1,23 | 1,16 / 1,18 |
+| **Aschenhorde** | Gefecht 5 erreicht | 60–85 % | 98 / 95 % | 98 / 98 % | 96 / 97 % | 97 / 97 % | 95 / 96 % |
+|  | Elite 5 überstanden | 35–60 % | 72 / 70 % | 75 / 74 % | 68 / 71 % | 71 / 73 % | 72 / 74 % |
+|  | Boss 10 überstanden | 10–30 % | 53 / 49 % | 62 / 52 % | 50 / 49 % | 54 / 51 % | 53 / 52 % |
+|  | Run gewonnen | < 10 % | 8 / 6 % | 8 / 6 % | 8 / 5 % | 12 / 8 % | 8 / 9 % |
+|  | Gold Akt 1 | 12–18 | 23,6 / 23,1 | 23,9 / 23,8 | 23,4 / 23,4 | 22,3 / 22,3 | 22,7 / 23,2 |
+|  | Angriffe auf dich je Gefecht |  | 7,6 / 7,3 | 7,9 / 7,3 | 7,5 / 7,3 | 6,2 / 5,9 | 7,8 / 7,7 |
+|  | Gefechte mit Ausfall in Runde 1 | 0 | 4,8 / 4,5 % | 2,2 / 2,8 % | 1,5 / 2,4 % | 1,9 / 2,2 % | 1,9 / 2,3 % |
+|  | Nachschub du / stärkste Fraktion | ≤ 1,5 | 2,18 / 2,15 | 2,10 / 2,15 | 2,15 / 2,15 | 2,03 / 2,08 | 1,98 / 1,98 |
+
+- **Die Run-Ziele verschieben sich kaum.** Die Unterschiede zwischen „vorher“ und Endstand liegen in der Schwankung. Erwartet war, dass die faireren Starts den Feldzug schwerer machen; das zeigt sich nicht.
+- **Ausfälle in Runde 1** gehen auf ein Fünftel bis die Hälfte zurück, aber **nicht auf 0**. Übrig sind Ketten von 3 bis 5 Eroberungen in einem Zug, meist mit der Aschenhorde, manchmal nimmt auch eine andere Fraktion das letzte Gebiet.
+- **Weniger Angriffe im Endstand** kommen daher, dass Gefechte nach einem frühen Sieg sofort enden. Wer weiter plündert, wird so oft angegriffen wie vorher.
+- **Weiter plündern lohnt sich für die Bots kaum:** höchstens 0,9 Gold mehr in Akt 1, bei gleicher Überlebensquote.
+
+### Kartenprüfung
+
+`tests/aufstellung1–4.test.ts` prüfen 560 Karten (Gefechte 1–20 mit Bossen, drei Völker, normales und um 40 größeres Heer). Alle Regeln halten. 32 Karten (5,7 %) brauchten einen neuen Entwurf, `KARTEN_MAX` = 20 wird nie erreicht. Ohne die neue Auswahl verletzten 29 % der Karten mindestens eine Regel. Mit vierfach gebremster CPU dauert eine Karte meist 0,5 bis 0,9 Sekunden, zwei von zwölf 1,3 bis 1,4 Sekunden.
+
+### Vorschlag, nicht umgesetzt
+
+**Kein Ausfall in Runde 1:** Das letzte Gebiet einer Fraktion lässt sich in Runde 1 nicht angreifen, auf der Karte sichtbar markiert. Nur damit wird der Wert sicher 0; mehr Armeen oder Gebiete zum Start machen ihn bloß seltener.
+
 ## Spätere Pakete (nicht Teil dieses Auftrags)
 
 Reihenfolge: Erst Paket 1 umsetzen und einige Runs testen, bis es sich wirklich schwer anfühlt. Danach kommen die Missionen (Paket 2), weil sie das Spiel schwerer machen. Neue Relikte (Paket 3) kommen zuletzt, sonst wird das Spiel nur noch leichter.

@@ -318,6 +318,8 @@ export interface Run {
   orders: string[];
   missions: MissionOffer[];
   mission: MissionOffer | null;
+  /** Fassung der Startaufstellung, für die die Angebote berechnet sind (fehlt in alten Spielständen) */
+  aufstellung?: number;
   /** In welchem Gefecht jede Mission zuletzt angeboten wurde (fehlt in alten Spielständen) */
   angebote?: Partial<Record<MissionId, number>>;
   promo: PromoOption[];
@@ -470,7 +472,11 @@ export interface Battle {
   region: number;
   /** Runde, in der Hauptstadtsturm, Karawane oder Schlüsselorte erfüllt waren; das bleibt so bis zum Ende */
   erfuellt?: number;
+  /** Nach erfüllter Mission hast du „Weiter plündern“ gewählt: Die Fraktionen bekommen mehr Nachschub */
+  weiter?: boolean;
   karawane?: Karawane;
+  /** Runde, in der dich eine Fraktion zuletzt angegriffen hat, je Spielerindex (fehlt in alten Spielständen) */
+  letzterAngriff?: Record<number, number>;
   /** Schlüsselorte: Punkte bisher */
   punkte?: number;
   /** Rabatt auf jeden Söldner in diesem Gefecht (Blitzkrieg davor) */
