@@ -318,6 +318,8 @@ export interface Run {
   orders: string[];
   missions: MissionOffer[];
   mission: MissionOffer | null;
+  /** Fassung der Startaufstellung, für die die Angebote berechnet sind (fehlt in alten Spielständen) */
+  aufstellung?: number;
   /** In welchem Gefecht jede Mission zuletzt angeboten wurde (fehlt in alten Spielständen) */
   angebote?: Partial<Record<MissionId, number>>;
   promo: PromoOption[];

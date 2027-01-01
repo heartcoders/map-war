@@ -1,5 +1,5 @@
 import type { Project } from '../types.ts';
-import { AI_START, AI_START_PER_N, NEUTRAL_BASE, NEBEL_ORTE, NEUTRAL_STEP, isBoss, isElite } from './data.ts';
+import { AI_START, AI_START_PER_N, FRAKTION_ARMEEN, FRAKTION_ARMEEN_START, FRAKTION_MIN, NEUTRAL_BASE, NEBEL_ORTE, NEUTRAL_STEP, TWO_FACTIONS_FROM, isBoss, isElite } from './data.ts';
 import { ME, aiDiff, waveSize } from './battle.ts';
 import { distFrom, layoutOf, type Layout } from './mapgen.ts';
 import { bossHeer, thronBesatzung } from './boss.ts';
@@ -24,16 +24,63 @@ export interface Aufstellung {
 
 /** Besitzer und Armeen zu Beginn von Gefecht run.n auf der Karte L */
 export function aufstellung(run: Run, L: Layout): Aufstellung {
-  const A = (L.start ??= gegner(run, L)), armies = A.armies.slice(), { capital, mine } = L;
+  const A = L.start!, armies = A.armies.slice(), { capital, mine } = L;
   // Dein Heer verteilen: 40 % in die Hauptstadt, der Rest gleichmäßig
   const total = Math.max(mine.length, eff(run).heer), capA = Math.max(1, Math.ceil(total * 0.4)), rest = total - capA;
   armies[capital] = capA;
   mine.slice(1).forEach((t, i, a) => (armies[t] = Math.max(1, Math.floor(rest / a.length) + (i < rest % a.length ? 1 : 0))));
+  fuelleAuf(L, A, armies, total * (run.n < TWO_FACTIONS_FROM ? FRAKTION_ARMEEN_START : FRAKTION_ARMEEN));
   return { ...A, armies };
 }
 
-/** Gegner und Freie Lande aufstellen; verbraucht den Zufall L.r, das Ergebnis bleibt deshalb in L.start. */
-function gegner(run: Run, L: Layout): Aufstellung {
+/** Die Fraktionen haben zusammen mindestens soll Armeen: Was fehlt, kommt einzeln an ihre jeweils schwächste Grenze. */
+function fuelleAuf({ P, ids }: Layout, { owner, nFac }: Aufstellung, armies: number[], soll: number) {
+  const land = ids.filter((t) => owner[t]! >= 1 && owner[t]! <= nFac), grenze = land.filter((t) => P.adj[t]!.some((v) => owner[v] !== owner[t]));
+  for (let k = Math.ceil(soll) - land.reduce((s, t) => s + armies[t]!, 0); k > 0 && grenze.length; k--) armies[grenze.reduce((x, y) => (armies[y]! < armies[x]! ? y : x))]!++;
+}
+
+/** Fraktionen wachsen gleichmäßig von ihren Startgebieten aus, weg von deiner Hauptstadt, bis jede quota Gebiete hat oder keins mehr frei ist. */
+function wachse({ P }: Layout, starts: number[], frei: number[], dCap: number[], quota: number): number[][] {
+  const out = starts.map((s) => [s]);
+  let free = frei.filter((t) => !starts.includes(t)), grew = true;
+  while (grew) {
+    grew = false;
+    for (const own of out) {
+      if (own.length >= quota) continue;
+      const t = free.filter((x) => P.adj[x]!.some((v) => own.includes(v))).sort((a, b) => dCap[b]! - dCap[a]!)[0];
+      if (t === undefined) continue;
+      own.push(t);
+      free = free.filter((x) => x !== t);
+      grew = true;
+    }
+  }
+  return out;
+}
+
+/**
+ * Land der Fraktionen: Die Startgebiete liegen möglichst fern von dir und voneinander. Es gilt die erste Wahl, bei der jede Fraktion genug Gebiete bekommt
+ * und mindestens eins davon nicht an dein Startland grenzt: So ist keine eingesperrt oder nach deinem ersten Angriff besiegt. null, wenn es auf dieser Karte keine gibt.
+ */
+function verteile(L: Layout, frei: number[], dCap: number[]): number[][] | null {
+  const { P, ids, nFac, mine } = L, quota = Math.max(2, Math.round(ids.length * (nFac === 1 ? 0.3 : 0.25))), min = Math.min(FRAKTION_MIN, quota);
+  const nah = (t: number) => P.adj[t]!.some((v) => mine.includes(v)), fair = (own: number[]) => own.length >= min && !own.every(nah);
+  const suche = (starts: number[], D: number[][]): number[][] | null => {
+    if (starts.length === nFac) {
+      const F = wachse(L, starts, frei, dCap, quota);
+      return F.every(fair) ? F : null;
+    }
+    const score = (t: number) => dCap[t]! + Math.min(9, ...D.map((d) => d[t]!)) * 1.5;
+    for (const t of frei.filter((x) => !starts.includes(x)).sort((a, b) => score(b) - score(a))) {
+      const F = suche([...starts, t], [...D, distFrom(P, t)]);
+      if (F) return F;
+    }
+    return null;
+  };
+  return suche([], []);
+}
+
+/** Gegner und Freie Lande auf einer neuen Karte aufstellen; verbraucht den Zufall L.r. null: Hier geht keine faire Aufstellung, es braucht eine andere Karte. */
+export function gegner(run: Run, L: Layout): Aufstellung | null {
   const { P, r, ids, coast, nFac, capital, mine } = L, n = run.n, hatBoss = isBoss(n, run.length), elite = isElite(n, run.length);
   const horde = 1 + nFac, neutral = horde + 1, boss = hatBoss ? neutral + 1 : -1, N = P.T.length, owner: number[] = Array(N).fill(-1), armies: number[] = Array(N).fill(0);
   const dCap = distFrom(P, capital);
@@ -74,31 +121,10 @@ function gegner(run: Run, L: Layout): Aufstellung {
     armies[hordeStart] = waveSize(n, 1, elite);
     free = free.filter((t) => t !== hordeStart);
   }
-  // Fraktionen wachsen von fernen Startpunkten aus
-  const seedD: number[][] = [];
-  const score = (t: number) => dCap[t]! + Math.min(9, ...seedD.map((d) => d[t]!)) * 1.5;
-  for (let f = 0; f < nFac && free.length; f++) {
-    const s = free.slice().sort((a, b) => score(b) - score(a))[0]!;
-    seedD.push(distFrom(P, s));
-    owner[s] = 1 + f;
-    free = free.filter((t) => t !== s);
-  }
-  // Jede Fraktion bekommt etwa ein Viertel der Karte, weg von deiner Hauptstadt
-  const quota = Math.max(2, Math.round(ids.length * (nFac === 1 ? 0.3 : 0.25)));
-  for (let guard = 0; free.length && guard < 200; guard++) {
-    let grew = false;
-    for (let f = 0; f < nFac; f++) {
-      const own = ids.filter((t) => owner[t] === 1 + f);
-      if (own.length >= quota) continue;
-      const cand = free.filter((t) => P.adj[t]!.some((v) => own.includes(v))).sort((a, b) => dCap[b]! - dCap[a]!);
-      const t = cand[0];
-      if (t === undefined) continue;
-      owner[t] = 1 + f;
-      free = free.filter((x) => x !== t);
-      grew = true;
-    }
-    if (!grew) break;
-  }
+  const land = verteile(L, free, dCap);
+  if (!land) return null;
+  land.forEach((own, f) => own.forEach((t) => (owner[t] = 1 + f)));
+  free = free.filter((t) => owner[t]! < 0);
   // Der Rest sind Freie Lande: schwach besetzt, ziehen nie
   for (const t of free) {
     owner[t] = neutral;

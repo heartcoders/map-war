@@ -78,6 +78,16 @@ export const AI_GROWTH_ACT2 = 0.3;
 export const AI_ELITE = 1.2;
 /** Ab diesem Gefecht gibt es zwei KI-Fraktionen */
 export const TWO_FACTIONS_FROM = 3;
+/** Jede Fraktion beginnt mit mindestens so vielen Gebieten, auf kleinen Karten mit ihrem ganzen Anteil */
+export const FRAKTION_MIN = 3;
+/** Armeen aller Fraktionen zusammen zu Beginn, mindestens als Vielfaches deines Heeres: im Einstieg … */
+export const FRAKTION_ARMEEN_START = 1;
+/** … und ab Gefecht TWO_FACTIONS_FROM */
+export const FRAKTION_ARMEEN = 1.3;
+/** So oft wird höchstens eine neue Karte gezogen, wenn auf einer keine faire Aufstellung geht */
+export const KARTEN_MAX = 20;
+/** Fassung der Startaufstellung: Angebote aus Spielständen mit einer älteren werden neu berechnet */
+export const AUFSTELLUNG_V = 2;
 /** Besatzung der Freien Lande: NEUTRAL_BASE + floor(Gefecht / NEUTRAL_STEP) */
 export const NEUTRAL_BASE = 2;
 export const NEUTRAL_STEP = 4;
