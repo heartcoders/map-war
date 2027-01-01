@@ -3,10 +3,10 @@ import { aiFortify, aiVerteilung, attackTargets, garnison } from '../src/game/ai
 import { applyMove, conquer, endTurn, fortify, gTap, terrOf } from '../src/game/rules.ts';
 import { vorschau } from '../src/run/aufstellung.ts';
 import { ME, announceWaves, battleIncome, defBoni, infoInhalt, missing, moveDepth, ergaenzeGefecht, finishBattle, isFaction, markInfo, missionDone, missionProgress, onBeginTurn, onRound, rundenInfo, soeldnerPreis, startBattle, zugLimit } from '../src/run/battle.ts';
-import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, ERNTE_NACHSCHUB, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, WINTER_WEIT, isBoss, isElite } from '../src/run/data.ts';
+import { AI_HAUPT_ANTEIL, BLITZ_RABATT, BLITZ_RUNDEN, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, ERNTE_NACHSCHUB, GEFECHT_MODS, GENERAL_SLOTS, KARAWANE_ABSTAND, KARAWANE_GOLD_MAX, KARAWANE_SCHRITTE, MISSIONS, MISSION_AB, MISSION_STIL, REGION_ANTEIL_MAX, REGION_FEHLT_MIN, SCHLUESSEL_GARNISON, SCHLUESSEL_PUNKTE, SOELDNER_PREIS, STURM_ABSTAND, STURM_DEF, WINTER_WEIT, isBoss, isElite } from '../src/run/data.ts';
 import { bekannteThrone, besitzerSicht, gesehen, landVerdeckt, moeglicheOrte, nebel } from '../src/run/boss.ts';
 import { distFrom, karten, layoutOf, pickRegion, previewRegion } from '../src/run/mapgen.ts';
-import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionKurz, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison } from '../src/run/missionen.ts';
+import { blitzZiel, karawaneKann, karawaneMuede, karawaneOrt, karawaneZiel, missionAngebot, missionInfo, missionKurz, missionZiel, schluessel, sturmBesatzung, sturmZiel, waehleKarawane, zielGarnison, zielOrte } from '../src/run/missionen.ts';
 import { reportFile, reportText } from '../src/run/report.ts';
 import { afterResult, chooseMission, chooseVolk, eff, generalPasst, migrateRun, missionFolge, missionLohn, newRun, prepareBattle, rollMissions, rollMod, settle, waehleGeneral } from '../src/run/run.ts';
 import type { GefechtModId, MissionId, Run } from '../src/run/types.ts';
@@ -101,11 +101,11 @@ describe('Neue Missionen: Angebot', () => {
       run.missions = [structuredClone(m)];
       chooseMission(run, 0);
       startBattle();
-      const G = S.G!, B = G.battle!, st = sturmZiel();
+      const G = S.G!, B = G.battle!, st = id === 'karawane' ? [] : zielOrte();
       expect(B.mission.orte).toEqual(m.orte);
       for (const o of m.orte ?? []) expect(S.P!.T[o.t]!.name).toBe(o.name);
       expect(G.owner).toEqual(vorher.owner);
-      expect(G.armies.filter((_, t) => t !== st)).toEqual(vorher.armies.filter((_, t) => t !== st));
+      expect(G.armies.filter((_, t) => !st.includes(t))).toEqual(vorher.armies.filter((_, t) => !st.includes(t)));
       expect(missionZiel(m)).not.toMatch(/[{}]|undefined/);
     }
   }, 30000);
@@ -122,6 +122,21 @@ describe('Neue Missionen: Angebot', () => {
     }
     expect([1, 3, 8].map(sturmBesatzung)).toEqual([5, 7, 12]);
   });
+
+  test('Schlüsselorte: höchstens einer grenzt an dein Startland, beide mit mindestens 3 Armeen', () => {
+    for (const n of [1, 2, 4, 7]) for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const run = runFuer(n, seed), m = missionAngebot(run, 'schluessel');
+      if (!m) continue;
+      run.missions = [m];
+      chooseMission(run, 0);
+      startBattle();
+      const G = S.G!, L = schluessel();
+      G.tok++;
+      expect(L).toHaveLength(2);
+      expect(L.filter((t) => S.P!.adj[t]!.some((v) => G.owner[v] === ME)).length).toBeLessThanOrEqual(1);
+      for (const t of L) expect(G.armies[t]).toBeGreaterThanOrEqual(SCHLUESSEL_GARNISON);
+    }
+  }, 30000);
 
   test('Karawane: Ziel ist das fernste Gebiet, Start deine Hauptstadt', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {

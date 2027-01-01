@@ -41,10 +41,10 @@ function sturmOrt(P: Project, A: Aufstellung, L: Layout, r: () => number): numbe
   return bestes(L2, (t) => d[t]!, r);
 }
 
-/** Zwei Orte, die dir nicht gehören, etwa gleich weit weg sind und nicht aneinandergrenzen */
+/** Zwei Orte, die dir nicht gehören, etwa gleich weit weg sind, nicht aneinandergrenzen und höchstens einer davon an dein Startland */
 function schluesselOrte(P: Project, A: Aufstellung, L: Layout, r: () => number): number[] | undefined {
   const d = distFrom(P, L.capital), frei = L.ids.filter((t) => A.owner[t] !== ME && A.owner[t] !== A.horde && Number.isFinite(d[t]!));
-  const paare = frei.flatMap((a, i) => frei.slice(i + 1).filter((b) => !P.adj[a]!.includes(b)).map((b) => [a, b]));
+  const nah = (t: number) => P.adj[t]!.some((v) => L.mine.includes(v)), paare = frei.flatMap((a, i) => frei.slice(i + 1).filter((b) => !P.adj[a]!.includes(b) && !(nah(a) && nah(b))).map((b) => [a, b]));
   // Gleiche Entfernung geht vor, dann möglichst SCHLUESSEL_ABSTAND weit
   return bestes(paare, ([a, b]) => Math.abs(d[a!]! - d[b!]!) * 100 + Math.abs(d[a!]! - SCHLUESSEL_ABSTAND) + Math.abs(d[b!]! - SCHLUESSEL_ABSTAND), r);
 }
@@ -112,10 +112,13 @@ export const zielOrte = () => [sturmZiel(), ...schluessel(), karawaneOrt(), kara
 /** Verteidigung der markierten Hauptstadt, solange eine Fraktion sie hält */
 export const sturmDef = (t: number) => (t === sturmZiel() && S.G!.owner[t] !== ME ? STURM_DEF : 0);
 
-/** Aufbau: Besatzung der markierten Hauptstadt, Karawane in deiner Hauptstadt, Punkte auf 0 */
+/** Armeen, die zu Beginn mindestens in den markierten Gebieten der Mission stehen; 0, wenn es keine eigene Besatzung gibt */
+export const startBesatzung = (id: MissionId, n: number) => (id === 'sturm' ? sturmBesatzung(n) : id === 'schluessel' ? SCHLUESSEL_GARNISON : 0);
+
+/** Aufbau: Besatzung der markierten Gebiete, Karawane in deiner Hauptstadt, Punkte auf 0 */
 export function missionStart() {
-  const b = B()!, G = S.G!, t = sturmZiel();
-  if (t >= 0) G.armies[t] = Math.max(G.armies[t]!, sturmBesatzung(b.n));
+  const b = B()!, G = S.G!;
+  for (const { t } of b.mission.orte ?? []) G.armies[t] = Math.max(G.armies[t]!, startBesatzung(b.mission.id, b.n));
   if (b.mission.id === 'karawane') b.karawane = { t: b.capital, schritte: KARAWANE_SCHRITTE };
   if (b.mission.id === 'schluessel') b.punkte = 0;
 }

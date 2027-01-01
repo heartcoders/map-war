@@ -467,7 +467,7 @@ export const SCHLUESSEL_ORTE = 2;
 export const SCHLUESSEL_PUNKTE = 5;
 /** Schlüsselorte: angestrebte Entfernung von deiner Hauptstadt (Schritte) */
 export const SCHLUESSEL_ABSTAND = 2;
-/** Schlüsselorte: Zuschlag der Fraktionen beim Angreifen und Verstärken, und Garnison, die sie dort halten */
+/** Schlüsselorte: Zuschlag der Fraktionen beim Angreifen und Verstärken, und Garnison, die dort zu Beginn mindestens steht und die Fraktionen halten */
 export const SCHLUESSEL_LUST = 1.5;
 export const SCHLUESSEL_GARNISON = 3;
 
