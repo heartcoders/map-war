@@ -28,7 +28,7 @@ import { icon } from './icons.ts';
 import { openKodex } from './kodex.ts';
 import { act, openModal } from './modal.ts';
 import { zielBalken } from './ziel.ts';
-import { STAT_ZEICHEN, angebotZeilen, bauZeilen, befehlZeilen, befoerderungZeilen, eliteZeilen, gegnerZeile, generalZeilen, gruende, merkmalZeilen, reliktZeilen, volkZeilen, wirkung, type Zeile } from '../run/wirkung.ts';
+import { STAT_ZEICHEN, angebotStufen, angebotZeilen, bauZeilen, befehlZeilen, befoerderungZeilen, eliteZeilen, gegnerZeile, generalZeilen, gruende, merkmalZeilen, reliktZeilen, volkZeilen, wirkung, type Zeile } from '../run/wirkung.ts';
 import { SYMBOL, zeile, zeilen } from './wirkung.ts';
 
 /* ---------- Kronenfeldzug: Bildschirme zwischen den Gefechten ---------- */
@@ -171,6 +171,12 @@ export function relicBar(run: Run, back?: () => void): TemplateResult {
     ${Array.from({ length: free }, () => html`<span class="tag rel empty">frei</span>`)}
   </div>`;
 }
+/** „I → II“ hinter dem Namen, wenn der Kauf eine Stufe hebt */
+const stufen = (run: Run, o: { kind: Offer['kind']; id: string }) => {
+  const s = angebotStufen(run, o);
+  return s ? html` <span class="stufe">${s}</span>` : '';
+};
+
 const KIND_NAMES = { general: 'General', relic: 'Relikt', order: 'Befehlskarte', building: 'Bau' } as const;
 
 /** Belohnung in Worten, z. B. „4 Gold und eine zufällige Befehlskarte“ */
@@ -512,7 +518,7 @@ function generalWahl(run: Run) {
     <div class="cards two">
       ${L.map((id, i) => html`<div class="rcard offer ${RARITY_CLS[generalOf(id).rarity]}">
         <button class="karte" @click=${() => openDetail({ kind: 'general', id })}>
-          <small class="kind">${CLASS_NAMES[generalOf(id).cls]}</small><b>${generalOf(id).name}</b>${zeilen(generalZeilen(id, 1))}
+          <small class="kind">${CLASS_NAMES[generalOf(id).cls]}</small><b>${generalOf(id).name}${stufen(run, { kind: 'general', id })}</b>${zeilen(angebotZeilen(run, { kind: 'general', id }))}
         </button>
         <button class="pri" @click=${() => nimm(i)}>Nehmen</button>
       </div>`)}
@@ -598,7 +604,7 @@ function shopScreen(run: Run) {
         const why = o.sold ? null : canBuy(run, i);
         return html`<div class="rcard offer ${RARITY_CLS[o.rarity]} ${o.sold ? 'sold' : ''}">
           <small class="kind">${KIND_NAMES[o.kind]} · ${RARITY_NAMES[o.rarity]}</small>
-          <button class="linkb" @click=${() => openDetail({ kind: o.kind, id: o.id }, undefined, o.sold ? [] : gruende(run, o))}><b>${detailInfo(o).name}</b></button>
+          <button class="linkb" @click=${() => openDetail({ kind: o.kind, id: o.id }, undefined, o.sold ? [] : gruende(run, o))}><b>${detailInfo(o).name}${stufen(run, o)}</b></button>
           ${zeilen(angebotZeilen(run, o))}
           ${o.sold
             ? html`<em>gekauft</em>`

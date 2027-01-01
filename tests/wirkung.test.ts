@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { BUILDINGS, BUILDING_MAX_TIER, FOE_MODS, GENERALS, LAND_GOLD, MERKMALE, ORDERS, RELICS, RELIC_MAX_TIER, STAT_NAMES, VOELKER } from '../src/run/data.ts';
 import { chooseVolk, eff, newRun } from '../src/run/run.ts';
 import type { FoeModId, Run, StatKey, VolkId } from '../src/run/types.ts';
-import { STAT_ZEICHEN, ZEILEN_MAX, ZEILE_LANG, eliteZeilen, gegnerZeile, generalZeilen, merkmalZeilen, reliktZeilen, vorlesen, wirkung, zeilenText, type Zeile } from '../src/run/wirkung.ts';
+import { STAT_ZEICHEN, angebotStufen, angebotZeilen, befoerderungZeilen, ZEILEN_MAX, ZEILE_LANG, eliteZeilen, gegnerZeile, generalZeilen, merkmalZeilen, reliktZeilen, vorlesen, wirkung, zeilenText, type Zeile } from '../src/run/wirkung.ts';
 import { rng } from '../src/util.ts';
 
 const neu = (volk: VolkId = 'land'): Run => {
@@ -84,5 +84,75 @@ describe('Wirkungen als kurze Zeilen', () => {
     expect(vorlesen(generalZeilen('bogen', 2)[0]!)).toBe('Bei 5 oder mehr: Gegner minus 1 Armee');
     expect(vorlesen(reliktZeilen('waage', 1)[0]!)).toBe('Gold plus 20 Prozent');
     for (const r of RELICS) for (const l of reliktZeilen(r.id, 2)) expect(vorlesen(l)).not.toMatch(/[+−×%→]/);
+  });
+});
+
+describe('Angebote zeigen, was sich ändert', () => {
+  const text = (run: Run, kind: 'relic' | 'general' | 'building', id: string) => angebotZeilen(run, { kind, id }).map(zeilenText);
+
+  test('Stufe II: alter und neuer Wert, Nachteile aus den echten Werten', () => {
+    const run = neu('stein');
+    run.relics = [{ id: 'ruestung', tier: 1, paid: 0 }];
+    expect(angebotStufen(run, { kind: 'relic', id: 'ruestung' })).toBe('I → II');
+    expect(text(run, 'relic', 'ruestung')).toEqual(['+1 → +2', '−2 → −4']);
+    run.buildings = [{ id: 'mine', tier: 2, paid: 0 }];
+    expect(text(run, 'building', 'mine')).toEqual(['+5 → +6 am Ende']);
+    expect(text(run, 'relic', 'trommel')).toEqual(['+1']);
+  });
+
+  test('Generäle: Zusammenlegen, Summe der Stufen und höchste Stufe', () => {
+    const run = neu();
+    run.generals = [{ id: 'quartier', tier: 1 }, { id: 'quartier', tier: 2 }];
+    expect(angebotStufen(run, { kind: 'general', id: 'quartier' })).toBe('I → III');
+    expect(text(run, 'general', 'quartier')).toEqual(['+6 → +8']);
+    run.generals = [{ id: 'bogen', tier: 1 }];
+    expect(text(run, 'general', 'bogen')).toEqual(['Bei 6 → 5+: Gegner −1 Armee']);
+    run.generals = [{ id: 'bogen', tier: 3 }];
+    expect(angebotStufen(run, { kind: 'general', id: 'bogen' })).toBe('');
+    expect(text(run, 'general', 'bogen')).toEqual(['Bei 4+: Gegner −1 Armee']);
+  });
+
+  test('voller Schild steht da statt mehr Verteidigung, bei der Aschenhorde schon bei 2', () => {
+    for (const [volk, max] of [['land', 3], ['asche', 2]] as const) {
+      const run = neu(volk);
+      run.stats.verteidigung = max;
+      const voll = `Schild voll (${max}/${max})`;
+      expect(text(run, 'relic', 'ruestung')[0]).toBe(voll);
+      expect(text(run, 'relic', 'kronbanner')).toContain(voll);
+      expect(text(run, 'building', 'festung')).toEqual([voll]);
+      expect(befoerderungZeilen(run, { stat: 'verteidigung', v: 1 }).map(zeilenText)).toEqual([voll]);
+      run.stats.verteidigung = max - 1;
+      expect(text(run, 'relic', 'ruestung')[0]).toBe('+1');
+    }
+  });
+
+  test('Beförderung nennt deinen Wert vorher und nachher', () => {
+    const run = neu('asche'), z = (stat: StatKey, v: number) => befoerderungZeilen(run, { stat, v }).map(zeilenText);
+    const vor = eff(run).nachschub, nach = eff({ ...run, stats: { ...run.stats, nachschub: run.stats.nachschub + 1 } }).nachschub;
+    expect(z('nachschub', 1)).toEqual(['+1', `${vor} → ${nach}`]);
+    // Bewegung, die nur die Rüstung ausgleicht, bringt Heer
+    run.stats.beweglichkeit = 1;
+    run.relics = [{ id: 'ruestung', tier: 1, paid: 0 }];
+    expect(z('beweglichkeit', 1)).toEqual(['+1', `${eff(run).heer} → ${eff(run).heer + 2}`]);
+  });
+
+  test('auch mit „alt → neu“ passt jede Zeile auf die Karte', () => {
+    for (const volk of ['land', 'stein', 'asche'] as const) for (const def of [0, 3]) for (const bew of [1, 2, 9]) for (const t of [1, 2]) {
+      const run = neu(volk);
+      Object.assign(run.stats, { verteidigung: def, beweglichkeit: bew, heer: 30, nachschub: 15 });
+      for (const r of RELICS) {
+        run.relics = [{ id: r.id, tier: t, paid: 0 }];
+        kurz(angebotZeilen(run, { kind: 'relic', id: r.id }), `${r.name} ${t}`);
+      }
+      run.relics = [];
+      for (const b of BUILDINGS) {
+        run.buildings = [{ id: b.id, tier: t, paid: 0 }];
+        kurz(angebotZeilen(run, { kind: 'building', id: b.id }), `${b.name} ${t}`);
+      }
+      for (const g of GENERALS) for (const voll of [[1], [1, 2], [3], [4, 4, 4, 4, 4, 1]]) {
+        run.generals = voll.map((tier) => ({ id: g.id, tier }));
+        kurz(angebotZeilen(run, { kind: 'general', id: g.id }), `${g.name} ${voll}`);
+      }
+    }
   });
 });

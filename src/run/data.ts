@@ -302,6 +302,10 @@ export const BELAGERER_AB = 5;
 export const QUARTIER_NACH = 2;
 /** Bogenhauptmann: Ab dieser Augenzahl verliert der Verteidiger 1 Armee, nach Stufe */
 export const bogenAb = (t: number) => 7 - t;
+/** Höchste Stufe eines Generals */
+export const GENERAL_MAX_TIER = 4;
+/** Bei diesen Generälen zählt die höchste Stufe, bei allen anderen die Summe der Stufen */
+export const NUR_HOECHSTE: readonly string[] = ['bogen', 'sturm'];
 /** Sturmrufer: Einsätze je Gefecht nach Stufe */
 export const sturmZahl = (t: number) => (t >= 3 ? 2 : 1);
 

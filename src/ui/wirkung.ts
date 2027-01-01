@@ -10,6 +10,6 @@ export const SYMBOL: Record<Zeichen, IconName> = {
 
 /** Eine Wirkung: Symbole und kurzer Text, für Vorleseprogramme ganze Wörter */
 export const zeile = (l: Zeile) =>
-  html`<span class="wz ${l.gut ? 'plus' : 'minus'}"><span class="nurton">${vorlesen(l)}</span><i aria-hidden="true">${l.z.map((z) => icon(SYMBOL[z]))}</i><span aria-hidden="true">${zeilenText(l)}</span></span>`;
+  html`<span class="wz ${l.voll ? 'voll' : l.gut ? 'plus' : 'minus'}"><span class="nurton">${vorlesen(l)}</span><i aria-hidden="true">${l.z.map((z) => icon(SYMBOL[z]))}</i><span aria-hidden="true">${zeilenText(l)}</span></span>`;
 /** Alle Wirkungen untereinander */
 export const zeilen = (L: Zeile[]) => html`<span class="wzl">${L.map(zeile)}</span>`;

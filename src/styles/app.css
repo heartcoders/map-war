@@ -348,7 +348,8 @@ button.tag{background:none;color:inherit;font:inherit;font-size:13px;cursor:poin
 .wz{position:relative;display:flex;gap:6px;align-items:flex-start;line-height:1.25}
 .wz>i{flex:none;display:inline-flex;gap:2px;margin-top:1px;color:var(--ink)}
 .wz svg{width:16px;height:16px}
-.wz.plus{color:#9fe6a0}.wz.minus{color:#ff9a8a}.wz>span{font-weight:600}
+.wz.plus{color:#9fe6a0}.wz.minus{color:#ff9a8a}.wz.voll{color:#ffd27a}.wz>span{font-weight:600}
+.stufe{white-space:nowrap;color:#ffe08a}
 .stats .breit{grid-column:1/-1}
 .stats div span{display:inline-flex;gap:6px;align-items:center}.stats svg{width:16px;height:16px;flex:none}
 .karte{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px;width:100%;flex:1}

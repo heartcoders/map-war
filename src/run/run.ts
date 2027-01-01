@@ -1,6 +1,6 @@
 import { rng, shuffle } from '../util.ts';
 import {
-  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, HEER_MIN, QUARTIER_NACH, sturmZahl, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
+  BEWEG_ERSATZ_HEER, BLITZ_RABATT, BUILDINGS, BUILDING_MAX_TIER, BUILDING_SLOTS, BOSSES, DEF_MAX, DEF_MAX_WUERFEL, FESTUNG_DEF, HEER_MIN, GENERAL_MAX_TIER, QUARTIER_NACH, sturmZahl, CLASS_NAMES, FOE_MODS, FOE_MODS_FROM, GEFECHT_MODS, GENERALS, GENERAL_SLOTS, LAND_GOLD, MERKMALE, PAARE, VOELKER, LOOT_GOLD, MISSIONS, MISSION_AB, MISSION_STIL, MOD_CHANCE, OHNE_GOLD, ORDERS, PRICE_GROWTH, PROMO_OPTIONS, PROMO_OPTIONS_TEIL, PROMO_STEP, RARITY_FROM, RARITY_PRICE, RELICS, RELIC_MAX_TIER, RELIC_SLOTS, RUN_LENGTH, SET_BONUS, SHOP_SIZE, SOLD_BASE, SOLD_PER_N, STURM_GENERAELE,
   actOf, buildingOf, generalOf, isBoss, isElite, isPflicht, merkmalOf, paarErlaubt, relicOf, relicText, volkOf,
 } from './data.ts';
 import { kronen } from './kronen.ts';
@@ -531,7 +531,7 @@ export function mergeGenerals(run: Run) {
     for (let i = 0; i < run.generals.length && !changed; i++)
       for (let j = i + 1; j < run.generals.length; j++) {
         const a = run.generals[i]!, b = run.generals[j]!;
-        if (a.id === b.id && a.tier === b.tier && a.tier < 4) {
+        if (a.id === b.id && a.tier === b.tier && a.tier < GENERAL_MAX_TIER) {
           a.tier++;
           run.generals.splice(j, 1);
           changed = true;

@@ -1,9 +1,9 @@
 import {
-  AI_ELITE, BUILDING_MAX_TIER, RELIC_MAX_TIER, BAUMEISTER_BAU, BAUMEISTER_RELIKT, BELAGERER_AB, BERITTEN_MOVES, BRAND_GOLD, FESTUNG_ARMEEN, FESTUNG_DEF, FOE_KASSE, HEER_MIN, HELDENLIED_CAP, HELDENMAL_ATK, LAND_JE_GOLD, LOOT_GOLD, MINE_GOLD, PLUENDERND_BEUTE, QUARTIER_NACH, STAT_NAMES, TOLLKUEHN_TOP, VERSCHANZT_DEF, WAVE_ELITE,
+  AI_ELITE, GENERAL_MAX_TIER, NUR_HOECHSTE, BUILDING_MAX_TIER, RELIC_MAX_TIER, BAUMEISTER_BAU, BAUMEISTER_RELIKT, BELAGERER_AB, BERITTEN_MOVES, BRAND_GOLD, FESTUNG_ARMEEN, FESTUNG_DEF, FOE_KASSE, HEER_MIN, HELDENLIED_CAP, HELDENMAL_ATK, LAND_JE_GOLD, LOOT_GOLD, MINE_GOLD, PLUENDERND_BEUTE, QUARTIER_NACH, STAT_NAMES, TOLLKUEHN_TOP, VERSCHANZT_DEF, WAVE_ELITE,
   base, bogenAb, buildingOf, merkmalOf, relicOf, sturmZahl, volkOf,
 } from './data.ts';
 import type { DetailRef } from './info.ts';
-import { buildingTier, defHinweis, eff, hakenText, relicTier, type Eff } from './run.ts';
+import { buildingTier, defHinweis, defMax, eff, hakenText, relicTier, type Eff } from './run.ts';
 import type { FoeModId, MerkmalId, Mods, OfferKind, PromoOption, Run, StatKey, VolkId } from './types.ts';
 
 /* ---------- Wirkungen als kurze Zeilen: Zeichen, Wert, Bedingung. Alle Zahlen kommen aus den Regeln. ---------- */
@@ -32,6 +32,8 @@ export interface Zeile {
   zusatz?: string;
   /** Vorteil (grün) oder Nachteil (rot) */
   gut: boolean;
+  /** Obergrenze erreicht: bringt nichts mehr */
+  voll?: boolean;
 }
 
 /** Zahl mit Vorzeichen, z. B. „+2“ oder „−1“ */
@@ -200,13 +202,59 @@ export function befoerderungZeilen(run: Run, o: PromoOption): Zeile[] {
   const a = eff(run), b = eff({ ...run, stats: { ...run.stats, [o.stat]: run.stats[o.stat] + o.v } });
   // Bewegung, die erst den Abzug der Schweren Rüstung ausgleicht, bringt Heer zurück
   const s = a[o.stat] === b[o.stat] && a.heer !== b.heer ? 'heer' : o.stat;
+  const voll = o.stat === 'verteidigung' ? schildVoll(run) : undefined;
+  if (voll) return [voll];
   return [{ k: o.stat, z: [STAT_ZEICHEN[o.stat]], wert: mitZeichen(o.v), gut: true }, { k: 'jetzt', z: [STAT_ZEICHEN[s]], ...(a[s] === b[s] ? {} : { alt: `${a[s]}` }), wert: `${b[s]}`, gut: true }];
 }
 
-/** Angebot im Shop: Wirkung der Stufe, die der Kauf bringt */
+/** Neue Zeilen mit „alt → neu“, wo sich der Wert gegenüber alt ändert */
+const vergleiche = (alt: Zeile[], neu: Zeile[]) =>
+  neu.map((l) => {
+    const v = alt.find((x) => x.k === l.k);
+    return v && zeilenText(v) !== zeilenText(l) ? { ...l, alt: v.wert } : l;
+  });
+
+/** Der Schild ist voll: Mehr Verteidigung verfällt. Sonst undefined. */
+function schildVoll(run: Run): Zeile | undefined {
+  const max = defMax(run);
+  return eff(run).verteidigung >= max ? { k: 'verteidigung', z: ['verteidigung'], wert: 'Schild voll', zusatz: `(${max}/${max})`, gut: true, voll: true } : undefined;
+}
+const mitSchild = (run: Run, L: Zeile[]) => {
+  const voll = L.some((l) => l.gut && l.k === 'verteidigung') ? schildVoll(run) : undefined;
+  return voll ? L.map((l) => (l.gut && l.k === 'verteidigung' ? voll : l)) : L;
+};
+
+/** Stufe, die der Kauf bringt, und die bisherige, wenn er etwas Vorhandenes hebt (bei Generälen durch Zusammenlegen) */
+export function angebotStufe(run: Run, o: { kind: OfferKind; id: string }): { alt?: number; neu: number } {
+  if (o.kind === 'order') return { neu: 1 };
+  if (o.kind === 'general') {
+    if (!run.generals.some((g) => g.id === o.id && g.tier === 1)) return { neu: 1 };
+    // Zusammenlegen zieht gleiche Stufen nach oben durch: I und II mit einer neuen I ergeben III
+    let neu = 1;
+    while (neu < GENERAL_MAX_TIER && run.generals.some((g) => g.id === o.id && g.tier === neu)) neu++;
+    return { alt: 1, neu };
+  }
+  const t = o.kind === 'relic' ? relicTier(run, o.id) : buildingTier(run, o.id), max = o.kind === 'relic' ? RELIC_MAX_TIER : BUILDING_MAX_TIER;
+  return t ? { ...(t < max ? { alt: t } : {}), neu: Math.min(max, t + 1) } : { neu: 1 };
+}
+
+/** Name eines Angebots, bei einer Verbesserung mit Stufen, z. B. „Mine I → II“ */
+export function angebotStufen(run: Run, o: { kind: OfferKind; id: string }) {
+  const s = angebotStufe(run, o);
+  return s.alt ? `${ROEMISCH[s.alt - 1]} → ${ROEMISCH[s.neu - 1]}` : '';
+}
+const ROEMISCH = ['I', 'II', 'III', 'IV'];
+
+/** Angebot im Shop oder als Belohnung: Wirkung nach dem Kauf, mit „alt → neu“ für alles, was du schon hast */
 export function angebotZeilen(run: Run, o: { kind: OfferKind; id: string }): Zeile[] {
-  const t = o.kind === 'relic' ? Math.min(RELIC_MAX_TIER, relicTier(run, o.id) + 1) : o.kind === 'building' ? Math.min(BUILDING_MAX_TIER, buildingTier(run, o.id) + 1) : 1;
-  return wirkung({ kind: o.kind, id: o.id, tier: t }, run);
+  const { alt, neu } = angebotStufe(run, o), auf = (tier: number) => wirkung({ kind: o.kind, id: o.id, tier }, run);
+  let L = alt ? vergleiche(auf(alt), auf(neu)) : auf(neu);
+  if (o.kind === 'general') {
+    // Generäle zählen zusammen, bei Bogenhauptmann und Sturmrufer gilt die höchste Stufe
+    const e = eff(run), summe = !NUR_HOECHSTE.includes(o.id), da = (summe ? e.tiers : e.top)[o.id] ?? 0;
+    L = da ? vergleiche(auf(da), auf(summe ? da + 1 : Math.max(da, neu))) : auf(neu);
+  }
+  return mitSchild(run, L);
 }
 
 /** Erklärungen zu einem Angebot für die Detailansicht: was in diesem Run anders ist als auf dem Papier */
